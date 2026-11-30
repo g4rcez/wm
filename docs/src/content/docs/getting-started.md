@@ -62,7 +62,7 @@ make install CODESIGN_IDENTITY="<name>"    # build, sign, copy to /Applications/
 ```
 
 - `make` lists the other tasks, such as `make test` and `make identities` (lists your code-signing certificates).
-- `make install` uses `CODESIGN_IDENTITY`, else the release certificate when your keychain has it, else the first "Apple Development" certificate. It stops when there is none.
+- `make install` uses `CODESIGN_IDENTITY`, else the release certificate when your keychain has it, else the first "Apple Development" certificate, else a local "wm Local Dev" one ([Development](/docs/development#signing-of-local-builds)). It stops when there is none.
 - `./build-app.sh` builds `.build/wm.app` and starts it. `NO_START=1` skips the start, `debug` makes a debug build.
 
 ### Signing
@@ -70,7 +70,7 @@ make install CODESIGN_IDENTITY="<name>"    # build, sign, copy to /Applications/
 macOS keeps the Accessibility and Screen Recording grants of an app by its signature. An ad hoc signature changes at every build, so macOS asks for the permissions again.
 
 - Every release is signed with the same Developer ID and notarized by Apple, so Gatekeeper accepts it and the Homebrew install keeps its grants through `brew upgrade wm`. You grant the permissions once.
-- A build you make yourself with `./build-app.sh` or `make install` is signed with your "Apple Development" certificate, or ad hoc without one. `brew install --HEAD` builds are ad hoc. Ad hoc loses the grants at every build. Sign with your own certificate to keep them: `codesign --force --sign "<certificate>" "$(brew --prefix)/opt/wm/wm.app"`.
+- A build you make yourself with `./build-app.sh` or `make install` is signed with your "Apple Development" or "wm Local Dev" certificate, or ad hoc without one. `brew install --HEAD` builds are ad hoc. Ad hoc loses the grants at every build. Sign with your own certificate to keep them: `codesign --force --sign "<certificate>" "$(brew --prefix)/opt/wm/wm.app"`.
 - The maintainer's Mac holds the release certificate, and its builds use it ([Development](/docs/development#signing-of-local-builds)).
 - Do not mix copies. macOS keeps one grant for the bundle id `local.wm`, and a copy with another signature (for example your own `/Applications/wm.app` from `make install`) replaces it.
 
@@ -87,7 +87,7 @@ The first time wm starts, it opens a **setup window**. It moves no window until 
 | Permission | Needed | Used for |
 | --- | --- | --- |
 | Accessibility | Required | Moving windows. System Settings > Privacy & Security > Accessibility. |
-| Screen Recording | Optional | Window pictures in the Alt+Tab switcher and the overview (otherwise the app icon and title), and `wm select` on windows that draw their own text. |
+| Screen Recording | Optional | Window pictures in the Alt+Tab switcher and the overview (otherwise the app icon and title), `wm select` on windows that draw their own text, and the [picture animation](/docs/config#smooth-moves-with-pictures) of window moves. |
 | Automation | Optional | The palette reads and selects browser tabs (and brings Rex to the front). macOS asks once for each app. System Settings > Privacy & Security > Automation > `wm`. |
 
 wm checks Accessibility for as long as it runs. When you remove it, wm stops listening for keys and gives macOS back Cmd+Tab and CapsLock; when you grant it again, wm listens again without a restart.

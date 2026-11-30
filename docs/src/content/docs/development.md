@@ -98,7 +98,10 @@ team or bundle id makes every user grant the permissions again: change the pin o
 
 1. the Developer ID Application certificate of the team in `scripts/signing-team-id`;
 2. without it, the first "Apple Development" certificate (not for a release);
-3. without any, `build-app.sh` signs ad hoc and `make install` stops.
+3. without both, the self-signed "wm Local Dev" certificate of `~/Library/Keychains/wm-local.keychain-db` (not for a
+   release). The script unlocks that keychain with the password in `wm-local.password`, next to it. The keychain must be in
+   your search list (`security list-keychains`). Any program of your user can read the password and sign with the certificate;
+4. without any, `build-app.sh` signs ad hoc and `make install` stops.
 
 `CODESIGN_IDENTITY` overrides the choice. On the release Mac, a local build and a release have the same designated requirement,
 so the permissions stay when you go from `make install` to the Homebrew install and back. A local build has no secure timestamp
