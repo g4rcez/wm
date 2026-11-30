@@ -117,6 +117,7 @@
 ---@class (exact) wm.WindowsAnimation
 ---@field enabled? boolean `false`: these moves jump. Default true.
 ---@field rate? number Spring stiffness for these moves, >= 0.1. Default: the `rate` of `animations`.
+---@field pictures? boolean Slide pictures of the windows and move the real windows once, underneath: smooth with slow apps. The content is still during the slide, and the slide starts after the capture, later than a live move. Needs Screen Recording; without it the windows move live. Default false.
 
 --- The animation of the windows that a workspace switch (`workspaces`) or a special workspace toggle (`special`) shows.
 ---@class (exact) wm.WorkspaceAnimation

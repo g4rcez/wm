@@ -349,8 +349,9 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
                 settings.animations.overlays.duration = seconds
             }
         }
-        if let windows = try animations.table("windows", allowed: ["enabled", "rate"]) {
+        if let windows = try animations.table("windows", allowed: ["enabled", "rate", "pictures"]) {
             try animationKind(windows, into: &settings.animations.windows)
+            if let flag = try windows.bool("pictures") { settings.animations.windows.pictures = flag }
         }
         for (key, keyPath) in [("workspaces", \AnimationSettings.workspaces), ("special", \AnimationSettings.special)] {
             guard let table = try animations.table(key, allowed: ["enabled", "rate", "style"]) else { continue }

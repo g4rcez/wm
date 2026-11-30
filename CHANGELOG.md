@@ -23,6 +23,8 @@ refuses to release while `Unreleased` is empty.
 
 ### Added
 
+- **Smooth window moves with pictures** (`animations.windows.pictures`, off by default): wm slides pictures of the windows at the
+  rate of the display and moves the real windows once, underneath. Needs Screen Recording.
 - `WM_DEBUG=1` makes `wm daemon status` show how long wm's own work and the relayouts took during the last animation.
 - **A space opens while a window is dragged.** Drag a tiled window by its title bar (or with `mouse.move_modifier`): its
   neighbours move aside live and a placeholder shows the slot. Near a side of another window it goes beside it, on its middle
@@ -35,6 +37,8 @@ refuses to release while `Unreleased` is empty.
 
 ### Fixed
 
+- **Smoother window animations**, most visible with Chromium and Electron apps: each frame asks less of the app, so fewer
+  frames are dropped.
 - Hiding an app (Cmd-H) no longer moves its windows to the workspace on screen when it shows again.
 - An app that restarts (an update, a crash, a quit and an open within 5 minutes) gets its windows back on their workspaces,
   instead of on the workspace on screen.

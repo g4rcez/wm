@@ -149,6 +149,7 @@ final class WindowManager {
     /// Whether the window shows on a monitor now: not on a hidden workspace, parked, minimized, hidden with its app or swallowed.
     func isOnScreen(_ id: WindowID) -> Bool { lastVisible.contains(id) && !lastParked.contains(id) }
     private let tabIndicator = TabIndicatorOverlay()
+    private lazy var pictureSlides = PictureSlides(manager: self)
     private var clock: DisplayClock?
     private var lastTick = CACurrentMediaTime()
     private var refreshing = false
@@ -1904,12 +1905,18 @@ final class WindowManager {
         if !settings.animations.windows.enabled { snap.formUnion(targets.keys) }
         if let drag = modifierDrag, drag.picture { snap.insert(drag.window) }
         snap.subtract(slides.keys)
+        // Pictures slide only for a change that moves or resizes the windows that already show.
+        let animations = settings.animations
+        let pictures = animations.enabled && animations.windows.enabled && animations.windows.pictures && !snapAll && slides.isEmpty
+            && modifierDrag == nil && dragDrop == nil && visible == lastVisible && parkedNow == lastParked && pictureSlides.isAllowed()
+        if pictures { snap.formUnion(targets.keys) }
+        let from = animator.frames
         lastVisible = visible
         lastParked = parkedNow
         for id in visible where !parkedNow.contains(id) { lastShownFrame[id] = targets[id] }
         animator.setTargets(targets, snap: snapAll ? Set(targets.keys) : snap)
         if !snapAll { for (id, slide) in slides { animator.start(id, from: slide.from, rate: slide.rate) } }
-        applier.send(animator.frames, windows: windows)
+        if !pictureSlides.relayout(from: from, eligible: pictures) { applier.send(animator.frames, windows: windows) }
         startClockIfNeeded()
         updateBorder()
         updateDim()
@@ -2025,7 +2032,9 @@ final class WindowManager {
         return nil
     }
 
-    private func updateTabIndicator() {
+    func updateTabIndicator() {
+        // The windows are under their pictures: a layer at their new place would show too early.
+        if pictureSlides.isActive { return tabIndicator.hide() }
         // A float group shows its tabs like a tabbed column.
         if settings.tabIndicator.enabled, let focused, let managed = windows[focused], managed.floating, isVisible(managed.workspace),
            let members = floatGroups.group(of: focused), let index = members.firstIndex(of: focused), let frame = currentFrame(of: focused) {
@@ -2063,7 +2072,7 @@ final class WindowManager {
     }
 
     func updateBorder() {
-        guard let focused, let managed = windows[focused], !managed.isOutOfLayout, settings(forWorkspace: managed.workspace).border.enabled,
+        guard !pictureSlides.isActive, let focused, let managed = windows[focused], !managed.isOutOfLayout, settings(forWorkspace: managed.workspace).border.enabled,
               let frame = borderLiveFrame.flatMap({ $0.id == focused ? $0.frame : nil }) ?? currentFrame(of: focused),
               isVisible(managed.workspace) else {
             border.hide()
@@ -2078,6 +2087,7 @@ final class WindowManager {
     }
 
     func restoreAll() {
+        pictureSlides.cancel()
         let group = DispatchGroup()
         for (id, managed) in windows where parkedForRestore(id, managed) && (!managed.isOutOfLayout || managed.swallowedBy != nil) {
             let size = lastShownFrame[id]?.size ?? managed.info.frame.size

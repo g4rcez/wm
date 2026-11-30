@@ -112,6 +112,8 @@ public struct AnimationKind: Sendable, Equatable {
     public var enabled = true
     public var rate: Double?
     public var style: WorkspaceSlide.Style = .none
+    /// Only `windows` has it: the moves slide pictures of the windows (Screen Recording) and not the windows themselves.
+    public var pictures = false
     public init() {}
 }
 

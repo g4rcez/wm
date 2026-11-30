@@ -55,7 +55,7 @@ All the animations of wm are in `animations`. `animations.enabled = false` is th
 
 | Animation | Key | What it does |
 |---|---|---|
-| Window moves | `animations.windows` (`enabled`, `rate`) | A window that opens, closes, resizes or moves in the layout glides to its place. |
+| Window moves | `animations.windows` (`enabled`, `rate`, `pictures`) | A window that opens, closes, resizes or moves in the layout glides to its place. |
 | Workspace switch | `animations.workspaces` (`enabled`, `rate`, `style`) | The windows that a workspace switch shows slide in. Off by default (`style = "none"`). |
 | Special workspace | `animations.special` (`enabled`, `rate`, `style`) | The same for a special workspace toggle. |
 | Overlays | `animations.overlays` (`enabled`, `duration`) | The fades of the window switcher, the overview and the cheatsheet panel. `duration` is in seconds, 0 to 2 (default 0.12). `appearance.animation` is the same setting and is used when `duration` is not set. |
@@ -71,6 +71,25 @@ wm.config { animations = {
   overlays   = { enabled = true, duration = 0.12 }, -- the fades of the switcher, the overview and the cheatsheet
 } }
 ```
+
+#### Smooth moves with pictures
+
+wm moves real windows, and some apps (browsers and Electron apps) take fewer moves per second than the display shows, so their
+slide stutters. With `animations.windows.pictures = true` wm takes a picture of each window, covers the screen with them, moves
+the real windows once underneath, and macOS slides the pictures at the rate of the display.
+
+```lua
+wm.config { animations = { windows = { pictures = true } } }
+```
+
+- It needs the Screen Recording permission. Without it the windows move live, and `wm logs` says why. macOS shows its own sign
+  that the screen is recorded.
+- The content of the windows stands still during the slide. A window that is partly or fully off screen when the slide starts
+  shows the picture that wm took of it last, with a fresh picture of the part in sight on top.
+- The slide starts after the capture. The first slide of a window that is off screen takes longer than the later ones.
+- It is for moves and resizes of windows that already show. A window that opens or closes, a workspace switch and a drag with
+  the mouse work as without it. When a picture cannot be taken in 0.3 s, the windows jump.
+- `rate` sets the speed, as for the live moves.
 
 `style` is `"none"` (the default: windows jump), `"slide"` (new windows come in from the right, or the left for an earlier workspace) or `"slidevert"` (from the bottom). wm moves real windows, so it cannot fade them.
 
