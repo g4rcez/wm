@@ -5,8 +5,8 @@ CONFIG ?= release
 APP_DIR ?= /Applications
 BIN_DIR ?= $(HOME)/.local/bin
 # The certificate that signs the app: a name or a SHA-1 hash from `make identities`. Without it, the one that
-# scripts/signing-identity.sh picks: the release certificate, else an "Apple Development" one. A stable signature keeps the
-# Accessibility permission between builds.
+# scripts/signing-identity.sh picks: the release certificate, else an "Apple Development" one, else the local "wm Local Dev"
+# one. A stable signature keeps the Accessibility permission between builds.
 CODESIGN_IDENTITY ?=
 IDENTITY = $(or $(CODESIGN_IDENTITY),$(shell scripts/signing-identity.sh))
 # Tests that hang must not hold the terminal: use timeout (or gtimeout) when there is one.

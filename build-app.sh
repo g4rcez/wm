@@ -37,7 +37,7 @@ cp "$bin/wm" "$staging/Contents/MacOS/wm"
 # identity makes it "this bundle id, signed by this team or certificate", which does not change between builds.
 #
 # CODESIGN_IDENTITY (a certificate name or its SHA-1 hash) picks the identity; without it scripts/signing-identity.sh does
-# (the release certificate, else an "Apple Development" one); without any the signature is ad hoc.
+# (the release certificate, else an "Apple Development" one, else "wm Local Dev"); without any the signature is ad hoc.
 identity="${CODESIGN_IDENTITY:-}"
 if [ -z "$identity" ]; then
     identity="$(scripts/signing-identity.sh)"
