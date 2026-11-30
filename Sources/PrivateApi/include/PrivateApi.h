@@ -19,7 +19,8 @@ typedef void (*WMTouchFrameHandler)(const WMTouch *touches, int32_t count, doubl
 bool wm_multitouch_start(WMTouchFrameHandler handler, void *context);
 void wm_multitouch_stop(void);
 
-CGImageRef wm_capture_window(uint32_t window_id) CF_RETURNS_RETAINED;
+// With `full_resolution` the picture has the pixels of the display, else one pixel per point.
+CGImageRef wm_capture_window(uint32_t window_id, bool full_resolution) CF_RETURNS_RETAINED;
 
 int32_t wm_window_space(uint32_t window_id);
 

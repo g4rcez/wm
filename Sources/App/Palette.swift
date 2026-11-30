@@ -229,7 +229,7 @@ final class PaletteController {
         tabEntries = tabs.enumerated().map { PaletteEntry(kind: .tabs, title: $1.title, detail: $1.detail, key: String($0)) }
         let windows = paletteWindows()
         let recent = manager.recent
-        let recency = { (id: WindowID) in recent.firstIndex(of: id) ?? Int.max }
+        func recency(_ id: WindowID) -> Int { recent.firstIndex(of: id) ?? Int.max }
         var owners: [String: pid_t?] = [:]
         let ownerOf = { (tab: PaletteTab) -> pid_t? in
             let name: String

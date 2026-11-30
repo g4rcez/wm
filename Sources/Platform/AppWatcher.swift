@@ -3,7 +3,8 @@ import ApplicationServices
 import Core
 import PrivateApi
 
-/// Watches one application through the Accessibility API. Every AX call runs on the watcher's own thread.
+/// Watches one application through the Accessibility API. Every AX call runs on the watcher's own thread, except the frame writes,
+/// which have a queue per window (`FrameWriter`).
 public final class AppWatcher: @unchecked Sendable {
     public let pid: pid_t
     private let thread: AXThread
@@ -16,9 +17,13 @@ public final class AppWatcher: @unchecked Sendable {
     private var observer: AXObserver?
     private var elements: [WindowID: AXUIElement] = [:]
     private var observed: Set<WindowID> = []
-    private var lastSize: [WindowID: CGSize] = [:]
+    private var interface: EnhancedInterface?
     /// Whether a title change of a window is reported (see `watchTitles`).
     private var titleWatching = false
+
+    // Used by the caller's thread and the watcher thread, under `writersLock`.
+    private let writersLock = NSLock()
+    private var writers: [WindowID: FrameWriter] = [:]
 
     private static let appNotifications = [
         kAXWindowCreatedNotification, kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification,
@@ -44,6 +49,7 @@ public final class AppWatcher: @unchecked Sendable {
         // A hung app must fail fast instead of blocking its thread for the default 6 seconds.
         AXUIElementSetMessagingTimeout(element, 1)
         app = element
+        interface = EnhancedInterface(app: element)
 
         var created: AXObserver?
         let callback: AXObserverCallback = { _, _, _, context in
@@ -87,6 +93,7 @@ public final class AppWatcher: @unchecked Sendable {
             observer = nil
             app = nil
             elements = [:]
+            writersLock.withLock { writers = [:] }
             thread.stop()
         }
     }
@@ -102,6 +109,7 @@ public final class AppWatcher: @unchecked Sendable {
     /// window bookkeeping alone, so it cannot replace `snapshot` for the refresh.
     public func frames() async -> [WindowID: CGRect] {
         await thread.run(orElse: [:]) { [self] in
+            finishWrites()
             guard let app, let list: [AXUIElement] = attribute(app, kAXWindowsAttribute) else { return [:] }
             var result: [WindowID: CGRect] = [:]
             for window in list {
@@ -121,35 +129,24 @@ public final class AppWatcher: @unchecked Sendable {
         }
     }
 
-    /// Moves and resizes a window. `completion` runs on the watcher thread when the AX calls are done, with the
-    /// time they took in seconds.
+    /// Moves and resizes a window. `completion` runs on a background queue when the AX calls are done, with the
+    /// time they took in seconds (0 for a window that is not known).
     public func setFrame(_ id: WindowID, _ frame: CGRect, completion: @escaping @Sendable (Double) -> Void) {
-        thread.async { [self] in
-            let start = DispatchTime.now().uptimeNanoseconds
-            defer { completion(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9) }
-            guard let app, let window = elements[id] else { return }
-            // Apps with "enhanced user interface" animate AX moves themselves, which fights the animator.
-            let enhanced: Bool? = attribute(app, "AXEnhancedUserInterface")
-            if enhanced == true { AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanFalse) }
-            defer {
-                if enhanced == true { AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) }
-            }
-            // Size, position, size: some apps clamp a size change against the old position (AeroSpace #143).
-            if lastSize[id] != frame.size {
-                setValue(window, kAXSizeAttribute, frame.size)
-                setValue(window, kAXPositionAttribute, frame.origin)
-                setValue(window, kAXSizeAttribute, frame.size)
-                lastSize[id] = frame.size
-            } else {
-                setValue(window, kAXPositionAttribute, frame.origin)
-            }
-        }
+        guard let writer = writer(id) else { return thread.async { completion(0) } }
+        writer.write(frame, completion: completion)
     }
 
     /// Forgets the size that `setFrame` set last, so the next call writes size, position and size again. For a window whose real
     /// size changed behind wm's back.
     public func forgetSize(_ id: WindowID) {
-        thread.async { [self] in lastSize[id] = nil }
+        writer(id)?.forgetSize()
+    }
+
+    private func writer(_ id: WindowID) -> FrameWriter? { writersLock.withLock { writers[id] } }
+
+    /// A read sees every frame that was sent before it, as if the writes ran on the watcher thread.
+    private func finishWrites() {
+        for writer in writersLock.withLock({ Array(writers.values) }) { writer.finish() }
     }
 
     public func raise(_ id: WindowID) {
@@ -187,6 +184,7 @@ public final class AppWatcher: @unchecked Sendable {
     // MARK: - AX helpers (watcher thread only)
 
     private func readWindows() -> [WindowInfo]? {
+        finishWrites()
         guard let app, let list: [AXUIElement] = attribute(app, kAXWindowsAttribute) else { return nil }
         var infos: [WindowInfo] = []
         var alive: Set<WindowID> = []
@@ -194,6 +192,7 @@ public final class AppWatcher: @unchecked Sendable {
             guard let id = windowID(window) else { continue }
             alive.insert(id)
             elements[id] = window
+            addWriter(id, window)
             subscribe(window, id)
             let position: CGPoint = point(window, kAXPositionAttribute) ?? .zero
             let size: CGSize = size(window, kAXSizeAttribute) ?? .zero
@@ -213,8 +212,15 @@ public final class AppWatcher: @unchecked Sendable {
         }
         elements = elements.filter { alive.contains($0.key) }
         observed.formIntersection(alive)
-        lastSize = lastSize.filter { alive.contains($0.key) }
+        writersLock.withLock { writers = writers.filter { alive.contains($0.key) } }
         return infos
+    }
+
+    private func addWriter(_ id: WindowID, _ window: AXUIElement) {
+        guard let interface else { return }
+        if let old = writer(id), CFEqual(old.window, window) { return }
+        let new = FrameWriter(window: window, id: id, interface: interface)
+        writersLock.withLock { writers[id] = new }
     }
 
     private func subscribe(_ window: AXUIElement, _ id: WindowID) {
@@ -252,17 +258,5 @@ public final class AppWatcher: @unchecked Sendable {
               let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         var result = CGSize.zero
         return AXValueGetValue(value as! AXValue, .cgSize, &result) ? result : nil
-    }
-
-    private func setValue(_ element: AXUIElement, _ name: String, _ point: CGPoint) {
-        var point = point
-        guard let value = AXValueCreate(.cgPoint, &point) else { return }
-        AXUIElementSetAttributeValue(element, name as CFString, value)
-    }
-
-    private func setValue(_ element: AXUIElement, _ name: String, _ size: CGSize) {
-        var size = size
-        guard let value = AXValueCreate(.cgSize, &size) else { return }
-        AXUIElementSetAttributeValue(element, name as CFString, value)
     }
 }

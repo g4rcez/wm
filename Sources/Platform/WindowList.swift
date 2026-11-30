@@ -38,6 +38,17 @@ public enum WindowList {
         return nil
     }
 
+    /// The normal windows of other processes that are on screen, from the front to the back.
+    public static func stacking() -> [(id: WindowID, frame: CGRect)] {
+        others().compactMap { entry in
+            guard (entry[kCGWindowLayer as String] as? Int) == 0,
+                  let number = entry[kCGWindowNumber as String] as? Int,
+                  let bounds = (entry[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0 as CFDictionary) })
+            else { return nil }
+            return (WindowID(number), bounds)
+        }
+    }
+
     public static func bounds(of id: WindowID) -> CGRect? {
         let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(id)) as? [[String: Any]] ?? []
         guard let entry = list.first(where: { ($0[kCGWindowNumber as String] as? Int) == Int(id) }),

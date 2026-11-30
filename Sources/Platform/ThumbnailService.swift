@@ -40,7 +40,9 @@ public actor ThumbnailService {
             var pending = windows.map(Target.init).makeIterator()
             func addNext() {
                 guard let target = pending.next() else { return }
-                group.addTask { (target.window.windowID, await Self.shoot(target.window, maxPixel: maxPixel)) }
+                let size = target.window.frame.size
+                let scale = CGFloat(maxPixel) / max(size.width, size.height, 1)
+                group.addTask { (target.window.windowID, await Self.shoot(target.window, size: size, scale: scale)) }
             }
             for _ in 0..<Self.maxConcurrent { addNext() }
             while let (id, image) = await group.next() {
@@ -58,13 +60,57 @@ public actor ThumbnailService {
         return result
     }
 
+    /// Full pictures of windows of the sizes given in points, at 2 pixels per point, for a slide: also of a window that is partly
+    /// or fully off screen. A window that cannot be captured is left out.
+    public func pictures(_ sizes: [WindowID: CGSize]) async -> [WindowID: CGImage] {
+        guard Self.hasPermission, !sizes.isEmpty else { return [:] }
+        let windows = await resolve(Array(sizes.keys)) ?? []
+        return await withTaskGroup(of: (WindowID, Image?).self) { group in
+            for window in windows {
+                guard let size = sizes[window.windowID] else { continue }
+                let target = Target(window: window)
+                group.addTask { (target.window.windowID, await Self.shoot(target.window, size: size, scale: 2)) }
+            }
+            var result: [WindowID: CGImage] = [:]
+            for await (id, image) in group { if let image { result[id] = image.value } }
+            return result
+        }
+    }
+
+    /// Pictures of windows as the display shows them, much faster than `pictures`. Of a window that is partly off screen only the
+    /// part on screen is in its picture. A window that cannot be captured is left out.
+    public func screenPictures(_ ids: [WindowID]) async -> [WindowID: CGImage] {
+        guard Self.hasPermission, !ids.isEmpty else { return [:] }
+        return await withTaskGroup(of: (WindowID, Image?).self) { group in
+            for id in ids {
+                group.addTask {
+                    guard let image = wm_capture_window(id, true), !Self.isBlank(image) else { return (id, nil) }
+                    return (id, Image(value: image))
+                }
+            }
+            var result: [WindowID: CGImage] = [:]
+            for await (id, image) in group { if let image { result[id] = image.value } }
+            return result
+        }
+    }
+
+    /// The desktop of a display with nothing on it: the wallpaper and the icons. `nil` without the permission.
+    public func backdrop(display id: UInt32) async -> CGImage? {
+        guard Self.hasPermission, let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
+              let display = content.displays.first(where: { $0.displayID == id }) else { return nil }
+        return await Self.shoot(display, SCContentFilter(display: display, including: content.windows.filter { $0.windowLayer < 0 }))
+    }
+
     /// A picture of a whole display at its own resolution, for the select mode. The windows of wm itself are not in it.
     /// `nil` without the permission.
     public func captureDisplay(_ id: UInt32) async -> CGImage? {
         guard Self.hasPermission, let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
               let display = content.displays.first(where: { $0.displayID == id }) else { return nil }
         let own = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
-        let filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
+        return await Self.shoot(display, SCContentFilter(display: display, excludingApplications: own, exceptingWindows: []))
+    }
+
+    private static func shoot(_ display: SCDisplay, _ filter: SCContentFilter) async -> CGImage? {
         let config = SCStreamConfiguration()
         config.width = Int(CGFloat(display.width) * CGFloat(filter.pointPixelScale))
         config.height = Int(CGFloat(display.height) * CGFloat(filter.pointPixelScale))
@@ -74,7 +120,7 @@ public actor ThumbnailService {
 
     /// The picture of a window that is not on screen. Blank pictures are left out, like in `shoot`.
     private static func shootOffScreen(_ id: WindowID, maxPixel: Int) -> Image? {
-        guard let image = wm_capture_window(id), let scaled = scaled(image, maxPixel: maxPixel), !isBlank(scaled) else { return nil }
+        guard let image = wm_capture_window(id, false), let scaled = scaled(image, maxPixel: maxPixel), !isBlank(scaled) else { return nil }
         return Image(value: scaled)
     }
 
@@ -105,10 +151,9 @@ public actor ThumbnailService {
         return content == nil ? nil : found()
     }
 
-    private static func shoot(_ window: SCWindow, maxPixel: Int) async -> Image? {
-        let width = window.frame.width, height = window.frame.height
+    private static func shoot(_ window: SCWindow, size: CGSize, scale: CGFloat) async -> Image? {
+        let width = size.width, height = size.height
         guard width >= 1, height >= 1 else { return nil }
-        let scale = CGFloat(maxPixel) / max(width, height)
         let config = SCStreamConfiguration()
         config.width = max(1, Int((width * scale).rounded()))
         config.height = max(1, Int((height * scale).rounded()))

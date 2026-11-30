@@ -47,7 +47,7 @@ extension Settings {
         return [
             AnimationStatus(
                 name: "windows", enabled: all.enabled && all.windows.enabled,
-                detail: "\(spring(all.windows)), \(String(format: "%g", all.fps)) fps"),
+                detail: "\(spring(all.windows)), \(String(format: "%g", all.fps)) fps\(all.windows.pictures ? ", pictures" : "")"),
             workspaces(slide(all.workspaces)),
             named("special", slide(all.special)),
             AnimationStatus(
