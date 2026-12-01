@@ -57,7 +57,10 @@ extension WindowManager {
             continueDrag(drag, to: event.location)
             return true
         case .up:
-            guard let drag = modifierDrag, drag.button == event.button else { return false }
+            guard let drag = modifierDrag, drag.button == event.button else {
+                if event.button == .left { nativeDragEnded(at: event.location) }
+                return false
+            }
             endDrag(drag, at: event.location)
             return true
         }
@@ -94,16 +97,21 @@ extension WindowManager {
     private func continueDrag(_ start: ModifierDrag, to pointer: CGPoint) {
         var drag = start
         let delta = CGPoint(x: pointer.x - drag.startPointer.x, y: pointer.y - drag.startPointer.y)
+        // Over the sidebar the window has no place in the layout: the sidebar shows where it goes.
+        let overSidebar = drag.kind == .move && sidebarHover(drag.window, pointer)
+        if overSidebar { clearDropPreview() }
         switch drag.kind {
         case .move where drag.picture:
-            // Only the picture moves: the window waits out of sight, and its neighbours make room.
+            // Only the picture moves: the window waits out of sight, and its neighbours make room. On the sidebar its shadow
+            // there takes the place of the picture.
+            dragPicture.isHidden = overSidebar
             dragPicture.move(to: pointer)
-            _ = updateDrop(of: drag.window, pointer: pointer, native: false)
+            if !overSidebar { _ = updateDrop(of: drag.window, pointer: pointer, native: false) }
             modifierDrag = drag
             return
         case .move:
             drag.frame = drag.startFrame.offsetBy(dx: delta.x, dy: delta.y)
-            if !drag.floating, !updateDrop(of: drag.window, pointer: pointer, native: false) { showMovePreview(of: drag.window, pointer: pointer) }
+            if !overSidebar, !drag.floating, !updateDrop(of: drag.window, pointer: pointer, native: false) { showMovePreview(of: drag.window, pointer: pointer) }
         case .resize where drag.floating:
             drag.frame = MonitorGeometry.resized(drag.startFrame, edges: drag.edges, by: delta, minimum: Self.minimumDragSize)
         case .resize:
@@ -126,7 +134,7 @@ extension WindowManager {
             relayout(snapAll: true)
             return
         }
-        if drag.kind == .move, drag.floating { updateFloatDrop(of: drag.window, pointer: pointer, native: false) }
+        if !overSidebar, drag.kind == .move, drag.floating { updateFloatDrop(of: drag.window, pointer: pointer, native: false) }
         modifierDrag = drag
         if drag.floating { setFloatFrame(drag.window, drag.frame) }
         animator.place(drag.window, at: drag.frame)
@@ -137,6 +145,14 @@ extension WindowManager {
     private func endDrag(_ drag: ModifierDrag, at pointer: CGPoint) {
         modifierDrag = nil
         movePreview.hide()
+        if drag.kind == .move, sidebarHover(drag.window, pointer) {
+            let from = drag.picture ? dragPicture.frame : drag.frame
+            if drag.picture { dragPicture.stop() }
+            returnFromSidebar(drag.window, from: from, floatStart: drag.floating ? drag.startFrame : nil)
+            sidebarDrop(drag.window, pointer)
+            endLayoutChange()
+            return
+        }
         if drag.kind == .move, drag.floating, finishFloatDrop(from: drag.frame) {
             endLayoutChange()
             return

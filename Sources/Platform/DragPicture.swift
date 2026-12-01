@@ -48,9 +48,16 @@ public final class DragPicture {
     /// Where the picture is now, in Accessibility coordinates.
     public private(set) var frame: CGRect = .zero
 
+    /// Out of sight while something else shows the drag.
+    public var isHidden: Bool {
+        get { panel.alphaValue == 0 }
+        set { panel.alphaValue = newValue ? 0 : 1 }
+    }
+
     /// Shows the picture of `window` (of `windowSize`, owned by `pid`) centred on `pointer`.
     public func start(window: WindowID, windowSize: CGSize, pid: pid_t, at pointer: CGPoint, live: Bool) {
         stop()
+        isHidden = false
         size = Self.pictureSize(of: windowSize)
         CATransaction.begin()
         CATransaction.setDisableActions(true)

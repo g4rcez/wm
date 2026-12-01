@@ -22,7 +22,7 @@ struct NonFiniteInputTests {
     private func engines() -> [any LayoutEngine] {
         var list: [any LayoutEngine] = [
             DwindleEngine(settings: Settings()), ScrollingEngine(settings: Settings()), MasterEngine(settings: Settings()),
-            MonocleEngine(settings: Settings()),
+            MonocleEngine(settings: Settings()), GridEngine(settings: Settings()),
         ]
         for index in list.indices {
             for id: WindowID in 1...3 { list[index].insert(id, after: id == 1 ? nil : id - 1) }

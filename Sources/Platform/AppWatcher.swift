@@ -130,10 +130,18 @@ public final class AppWatcher: @unchecked Sendable {
     }
 
     /// Moves and resizes a window. `completion` runs on a background queue when the AX calls are done, with the
-    /// time they took in seconds (0 for a window that is not known).
-    public func setFrame(_ id: WindowID, _ frame: CGRect, completion: @escaping @Sendable (Double) -> Void) {
+    /// time they took in seconds (0 for a window that is not known). With `glideFrom`, the frame the window has now, the app
+    /// draws the move itself.
+    public func setFrame(
+        _ id: WindowID, _ frame: CGRect, glideFrom: CGRect? = nil, completion: @escaping @Sendable (Double) -> Void
+    ) {
         guard let writer = writer(id) else { return thread.async { completion(0) } }
-        writer.write(frame, completion: completion)
+        writer.write(frame, glideFrom: glideFrom, completion: completion)
+    }
+
+    /// For the end of wm: an app that wm left without its "enhanced user interface" gets it back.
+    public func restoreInterface() {
+        writersLock.withLock { writers.values.first }?.restoreInterface()
     }
 
     /// Forgets the size that `setFrame` set last, so the next call writes size, position and size again. For a window whose real

@@ -48,7 +48,7 @@ struct LayoutHistoryTests {
         #expect(history.take(.undo, of: "1", from: step(live), settings: settings) == nil)
     }
 
-    @Test(arguments: [LayoutKind.tiling, .scrolling, .master])
+    @Test(arguments: [LayoutKind.tiling, .scrolling, .master, .grid])
     func undoAndRedoOfASwap(kind: LayoutKind) throws {
         var history = LayoutHistory()
         var live = engine(kind, [1, 2, 3])

@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import Core
 
@@ -95,5 +96,51 @@ struct ScrollingOrientationTests {
             1: CGRect(x: 0, y: 0, width: 400, height: 1000),
             2: CGRect(x: 400, y: 0, width: 400, height: 1000),
         ])
+    }
+
+    @Test func theOrientationOfTheWorkspaceWinsAndToggleTurnsWhatTheScreenShows() {
+        var engine = engine(2, .auto)
+        let turned = engine.perform(.stripOrientation(nil), focused: nil, in: portrait)
+        #expect(turned)
+        #expect(!engine.runsVertically(in: portrait))
+        #expect(engine.frames(in: portrait, focused: 1)[2] == CGRect(x: 400, y: 0, width: 400, height: 1000))
+        let back = engine.perform(.stripOrientation(.vertical), focused: nil, in: landscape)
+        #expect(back)
+        #expect(engine.runsVertically(in: landscape))
+        let again = engine.perform(.stripOrientation(.vertical), focused: nil, in: landscape)
+        #expect(!again)
+    }
+
+    @Test func theStripScrollsToTheFocusedWindowAfterATurn() {
+        var engine = engine(4, .horizontal)
+        _ = engine.frames(in: landscape, focused: 4)
+        _ = engine.perform(.stripOrientation(.vertical), focused: 4, in: landscape)
+        #expect(engine.frames(in: landscape, focused: 4)[4] == CGRect(x: 0, y: 400, width: 1000, height: 400))
+    }
+
+    @Test func theChosenOrientationAndSideSurviveAReloadAndSaving() throws {
+        var engine = engine(2, .horizontal)
+        _ = engine.perform(.stripOrientation(.vertical), focused: nil, in: landscape)
+        _ = engine.perform(.stripSide(nil), focused: nil, in: landscape)
+
+        #expect(ScrollingEngine(settings: Settings(), keeping: engine).runsVertically(in: landscape))
+        let data = try JSONEncoder().encode(engine.state)
+        let state = try JSONDecoder().decode(LayoutState.self, from: data)
+        let copy = try #require(makeEngine(restoring: state, settings: Settings()) as? ScrollingEngine)
+        #expect(copy.runsVertically(in: landscape))
+        // The setting is on the right, so the toggle chose the left; another toggle is a change back.
+        var toggled = copy
+        let changed = toggled.perform(.stripSide(.left), focused: nil, in: landscape)
+        #expect(!changed)
+    }
+
+    @Test func aStateSavedWithoutAChoiceFollowsTheConfig() throws {
+        let data = try JSONEncoder().encode(engine(1, .horizontal).state)
+        #expect(!String(decoding: data, as: UTF8.self).contains("orientation"))
+        let state = try JSONDecoder().decode(LayoutState.self, from: data)
+        var settings = Settings()
+        settings.scrolling.orientation = .vertical
+        let copy = try #require(makeEngine(restoring: state, settings: settings) as? ScrollingEngine)
+        #expect(copy.runsVertically(in: landscape))
     }
 }

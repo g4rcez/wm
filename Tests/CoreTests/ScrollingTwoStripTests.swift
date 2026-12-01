@@ -57,6 +57,23 @@ struct ScrollingTwoStripTests {
         return workspace
     }
 
+    // MARK: Side
+
+    @Test func theSideZoneCanMoveToTheOtherSide() {
+        let workspace = workspace(columns: [1], rows: [2])
+        #expect(workspace.frames(in: context, focused: 1)[2]?.minX == 750)
+        #expect(workspace.perform(.stripSide(nil), focused: nil, in: context))
+        #expect(workspace.frames(in: context, focused: 1)[2]?.minX == 0)
+    }
+
+    @Test func withAVerticalMainStripTheSideZoneIsAtTheBottom() {
+        let workspace = workspace(columns: [1], rows: [2])
+        #expect(workspace.perform(.stripOrientation(.vertical), focused: nil, in: context))
+        let frames = workspace.frames(in: context, focused: 1)
+        #expect(frames[2]?.minY == 600)
+        #expect(frames[1]?.maxY ?? 0 <= 600)
+    }
+
     // MARK: Balance
 
     @Test(arguments: [WindowID?.some(1), nil])

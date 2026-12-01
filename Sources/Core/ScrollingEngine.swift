@@ -20,6 +20,10 @@ public struct ScrollingEngine: LayoutEngine {
     /// Width of the vertical zone as a fraction of the tiling area. Starts at the setting; a mouse resize changes it.
     public private(set) var verticalWidth: Double
 
+    /// What `layout strip` chose for this workspace; `nil` follows the config.
+    private var orientation: ScrollOrientation?
+    private var side: Direction?
+
     /// Strip x of the left edge of the horizontal zone.
     public var scrollOffset: CGFloat { horizontal.scrollOffset }
     /// Strip y of the top edge of the vertical zone.
@@ -51,9 +55,13 @@ public struct ScrollingEngine: LayoutEngine {
         var horizontal: Strip
         var vertical: Strip
         var verticalWidth: Double
+        var orientation: ScrollOrientation?
+        var side: Direction?
     }
 
-    private var savedState: State { State(horizontal: horizontal, vertical: vertical, verticalWidth: verticalWidth) }
+    private var savedState: State {
+        State(horizontal: horizontal, vertical: vertical, verticalWidth: verticalWidth, orientation: orientation, side: side)
+    }
 
     public var state: LayoutState { .scrolling(savedState) }
 
@@ -62,6 +70,8 @@ public struct ScrollingEngine: LayoutEngine {
         horizontal = state.horizontal
         vertical = state.vertical
         verticalWidth = Self.clampedVerticalWidth(state.verticalWidth)
+        orientation = state.orientation
+        side = state.side
         applyStripSettings()
     }
 
@@ -166,7 +176,7 @@ public struct ScrollingEngine: LayoutEngine {
 
     private var usesBothStrips: Bool { !horizontal.lanes.isEmpty && !vertical.lanes.isEmpty }
 
-    private var verticalOnLeft: Bool { settings.scrolling.vertical.side == .left }
+    private var verticalOnLeft: Bool { (side ?? settings.scrolling.vertical.side) == .left }
 
     /// The cell of a strip: the whole tiling area, or one of the two halves of it when both strips have windows.
     private func zoneRect(of orientation: Orientation, in context: LayoutContext) -> CGRect {
@@ -197,9 +207,9 @@ public struct ScrollingEngine: LayoutEngine {
 
     /// The strip runs down the screen: the engine then works in a space with x and y swapped, and swaps the results back.
     /// Only the entry points know about this; everything below them thinks in columns.
-    /// Whether the main strip runs down this screen (see `scrolling.orientation`).
+    /// Whether the main strip runs down this screen (see `scrolling.orientation` and `layout strip orientation`).
     public func runsVertically(in context: LayoutContext) -> Bool {
-        switch settings.scrolling.orientation {
+        switch orientation ?? settings.scrolling.orientation {
         case .horizontal: false
         case .vertical: true
         case .auto: context.viewport.height > context.viewport.width
@@ -214,6 +224,22 @@ public struct ScrollingEngine: LayoutEngine {
 
     public mutating func perform(_ command: LayoutCommand, focused: WindowID?, in context: LayoutContext) -> Bool {
         guard command.isFinite else { return false }
+        // These two choose the space that the others work in, so they come before the swap of x and y.
+        switch command {
+        case .stripOrientation(let wanted):
+            let next = wanted ?? (runsVertically(in: context) ? .horizontal : .vertical)
+            guard next != orientation else { return false }
+            orientation = next
+            horizontal.hold = nil
+            vertical.hold = nil
+            return true
+        case .stripSide(let wanted):
+            let next = wanted ?? (verticalOnLeft ? .right : .left)
+            guard next != side else { return false }
+            side = next
+            return true
+        default: break
+        }
         guard runsVertically(in: context) else { return run(command, focused: focused, in: context) }
         return run(command.transposed, focused: focused, in: context.transposed)
     }

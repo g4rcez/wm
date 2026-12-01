@@ -7,8 +7,12 @@ final class FrameWriter: @unchecked Sendable {
     let window: AXUIElement
     private let queue: DispatchQueue
     private let interface: EnhancedInterface
-    /// The size that was written last. Confined to `queue`.
-    private var lastSize: CGSize?
+    /// The frame that was written last. Confined to `queue`.
+    private var last: CGRect?
+    /// Counts the writes: only the newest one checks where a move ended. Confined to `queue`.
+    private var turn = 0
+    /// The app may be drawing a move until this time. Confined to `queue`.
+    private var glideEnd = DispatchTime(uptimeNanoseconds: 1)
 
     init(window: AXUIElement, id: WindowID, interface: EnhancedInterface) {
         self.window = window
@@ -18,34 +22,65 @@ final class FrameWriter: @unchecked Sendable {
         AXUIElementSetMessagingTimeout(window, 1)
     }
 
-    /// `completion` runs on the writer's queue with the time of the AX calls in seconds.
-    func write(_ frame: CGRect, completion: @escaping @Sendable (Double) -> Void) {
+    /// With `glideFrom` the app draws the move to `frame` itself; it is where the window is when this writer has not written it
+    /// yet. `completion` runs on the writer's queue with the time of the AX calls in seconds.
+    func write(_ frame: CGRect, glideFrom: CGRect? = nil, completion: @escaping @Sendable (Double) -> Void) {
         queue.async { [self] in
             let start = DispatchTime.now().uptimeNanoseconds
-            interface.pause()
-            for write in FrameWrite.order(from: lastSize, to: frame.size) {
-                switch write {
-                case .size:
-                    var size = frame.size
-                    set(kAXSizeAttribute, AXValueCreate(.cgSize, &size))
-                case .position:
-                    var origin = frame.origin
-                    set(kAXPositionAttribute, AXValueCreate(.cgPoint, &origin))
-                }
+            turn += 1
+            if let from = glideFrom, let plan = FrameWrite.glide(from: last ?? from, to: frame) {
+                jump(plan.jump, to: frame)
+                interface.animated { set(plan.glide, of: frame) }
+                glideEnd = .now() + FrameWrite.glideTime
+            } else {
+                jump(FrameWrite.order(from: last?.size, to: frame.size), to: frame)
             }
-            lastSize = frame.size
-            interface.resume()
+            last = frame
+            if glideEnd > .now() { checkAfterGlide(turn) }
             completion(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9)
         }
     }
 
     func forgetSize() {
-        queue.async { [self] in lastSize = nil }
+        queue.async { [self] in last = nil }
     }
 
     /// Returns when every write that was asked for before this call is done.
     func finish() {
         queue.sync {}
+    }
+
+    /// Turns the app's "enhanced user interface" on again now, if wm has it off: for the end of wm.
+    func restoreInterface() {
+        interface.restore()
+    }
+
+    /// Writes that the window takes at once.
+    private func jump(_ writes: [FrameWrite], to frame: CGRect) {
+        guard !writes.isEmpty else { return }
+        interface.pause()
+        interface.instant { for write in writes { set(write, of: frame) } }
+        interface.resume()
+    }
+
+    /// A write that arrives while the app draws a move does not stop the move, and the app can end it in the wrong place: when
+    /// the move is over, the whole frame is written once more.
+    private func checkAfterGlide(_ expected: Int) {
+        queue.asyncAfter(deadline: glideEnd) { [self] in
+            guard turn == expected, let last else { return }
+            jump(FrameWrite.order(from: nil, to: last.size), to: last)
+        }
+    }
+
+    private func set(_ write: FrameWrite, of frame: CGRect) {
+        switch write {
+        case .size:
+            var size = frame.size
+            set(kAXSizeAttribute, AXValueCreate(.cgSize, &size))
+        case .position:
+            var origin = frame.origin
+            set(kAXPositionAttribute, AXValueCreate(.cgPoint, &origin))
+        }
     }
 
     private func set(_ name: String, _ value: AXValue?) {
@@ -54,44 +89,96 @@ final class FrameWriter: @unchecked Sendable {
     }
 }
 
-/// Apps with "enhanced user interface" animate AX moves themselves, which fights the animator: it is off while any window of the
-/// app is written, and on again when the last write is done.
+/// Apps with "enhanced user interface" animate AX moves themselves. That fights the animator of wm: it is off from the first
+/// write of an animation until `restoreDelay` after the last one. Not around each write: in Chrome the two changes of the
+/// attribute cost more than the resize between them, and frames are lost. For a move that the app must draw (`animated`) it is on
+/// for that one write.
 final class EnhancedInterface: @unchecked Sendable {
-    private let app: AXUIElement
+    private let read: () -> Bool
+    private let write: (Bool) -> Void
+    private let restoreDelay: Double
     private let lock = NSLock()
+    /// Writes that jump run side by side; one that the app draws runs alone, so no other write falls into its time with the
+    /// attribute on.
+    private let gate = DispatchQueue(label: "ax-enhanced", attributes: .concurrent)
     private var enhanced = false
+    /// wm turned the attribute off and has not turned it on again.
+    private var off = false
     private var writing = 0
     private var lastWrite: UInt64 = 0
     /// After this long without a write (in nanoseconds) the next one reads the attribute again. Not before: the read waits for
     /// the app's main thread, which costs frames.
     private static let maxAge: UInt64 = 500_000_000
 
-    init(app: AXUIElement) {
-        self.app = app
+    /// `restoreDelay` (in seconds) is longer than the time between two frames of an animation.
+    init(restoreDelay: Double = 0.25, read: @escaping () -> Bool, write: @escaping (Bool) -> Void) {
+        self.restoreDelay = restoreDelay
+        self.read = read
+        self.write = write
+    }
+
+    convenience init(app: AXUIElement) {
+        let name = "AXEnhancedUserInterface" as CFString
+        self.init(
+            read: {
+                var value: CFTypeRef?
+                return AXUIElementCopyAttributeValue(app, name, &value) == .success && value as? Bool == true
+            },
+            write: { AXUIElementSetAttributeValue(app, name, $0 ? kCFBooleanTrue : kCFBooleanFalse) })
+    }
+
+    func instant(_ body: () -> Void) {
+        gate.sync(execute: body)
+    }
+
+    /// Runs `body` with the attribute on, so the app draws what it writes, and sets it back.
+    func animated(_ body: () -> Void) {
+        gate.sync(flags: .barrier) {
+            lock.withLock {
+                if !off, DispatchTime.now().uptimeNanoseconds - lastWrite > Self.maxAge { enhanced = read() }
+                write(true)
+                body()
+                write(off ? false : enhanced)
+            }
+        }
+    }
+
+    /// Ends the time with the attribute off now.
+    func restore() {
+        lock.withLock {
+            guard off else { return }
+            write(true)
+            off = false
+        }
     }
 
     func pause() {
         lock.withLock {
-            if writing == 0 {
-                if DispatchTime.now().uptimeNanoseconds - lastWrite > Self.maxAge {
-                    var value: CFTypeRef?
-                    let read = AXUIElementCopyAttributeValue(app, Self.name, &value)
-                    enhanced = read == .success && value as? Bool == true
-                }
-                if enhanced { AXUIElementSetAttributeValue(app, Self.name, kCFBooleanFalse) }
-            }
             writing += 1
+            guard !off else { return }
+            if DispatchTime.now().uptimeNanoseconds - lastWrite > Self.maxAge { enhanced = read() }
+            if enhanced {
+                write(false)
+                off = true
+            }
         }
     }
 
     func resume() {
-        lock.withLock {
+        let stamp = DispatchTime.now().uptimeNanoseconds
+        let restore = lock.withLock {
             writing -= 1
-            guard writing == 0 else { return }
-            if enhanced { AXUIElementSetAttributeValue(app, Self.name, kCFBooleanTrue) }
-            lastWrite = DispatchTime.now().uptimeNanoseconds
+            lastWrite = stamp
+            return off && writing == 0
+        }
+        guard restore else { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + restoreDelay) { [self] in
+            lock.withLock {
+                // A newer write has its own turn.
+                guard off, writing == 0, lastWrite == stamp else { return }
+                write(true)
+                off = false
+            }
         }
     }
-
-    private static var name: CFString { "AXEnhancedUserInterface" as CFString }
 }
