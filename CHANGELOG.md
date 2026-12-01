@@ -20,9 +20,23 @@ refuses to release while `Unreleased` is empty.
   off while a config is only checked.
 - Tiling a sticky window ends sticky. Minimizing a window ends its fullscreen.
 - A Lua C module loads only from the config folder unless the config sets `package.cpath`.
+- The default `animations.rate` is 22 (it was 16), closer to the pace of macOS.
 
 ### Added
 
+- **A status bar on any screen edge**, configured in Lua with `wm.bar`: widgets for workspaces, the front app, clock,
+  battery, volume, Wi-Fi, the menu bar icons and more, plus your own. `menubar.hide_native` covers the menu bar of macOS.
+- **A month calendar** under the clock of the bar (`wm calendar`), with your events and the holidays. Needs Calendar access.
+- **Color themes** with a picker: `wm theme pick|list|set`. Colors that your config sets still win.
+- **A sidebar** (`wm sidebar`) with the workspaces and the windows of the focused one, sorted into **named groups**
+  (`wm group`). Drag windows onto it to group them or to send them to a workspace.
+- **Grid layout**: every window gets the same size, in rows (`wm layout set grid`).
+- **Scrolling layout strips:** `wm layout strip orientation|side` and `wm focus strip`.
+- **Native window animations** (`animations.windows.native`, off by default): each app draws its own moves.
+- **Lua:** `wm.every`, `wm.cancel`, `wm.spawn`, `wm.date`, `wm.theme`, the `volume` and `tray` queries, and events for apps,
+  wake, volume, the menu bar and window groups.
+- `wm menu apple` and `wm menu wm` show the Apple menu and the menu of wm.
+- The palette groups its rows into sections and shows the selected action in a bottom bar.
 - **Smooth window moves with pictures** (`animations.windows.pictures`, off by default): wm slides pictures of the windows at the
   rate of the display and moves the real windows once, underneath. Needs Screen Recording.
 - `WM_DEBUG=1` makes `wm daemon status` show how long wm's own work and the relayouts took during the last animation.
