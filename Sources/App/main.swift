@@ -23,6 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let prefixLabel = PrefixLabel()
     /// The steps of a sequence that waits for its next key; the label lists the keys that can follow while it waits.
     private var pendingSteps: [Chord]?
+    /// Runs while the label waits for `prefix.label.delay`. More keys do not start it again.
+    private var labelTimer: Timer?
     /// A message from `wm notify`, which takes the label's place until its time is up.
     private var notice: String?
     private var noticeTimer: Timer?
@@ -142,10 +144,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return LabelContent(badge: manager.mode, entries: keys)
     }
 
-    private func refreshLabel() {
+    private func refreshLabel(delayOver: Bool = false) {
         let label = manager.settings.prefix.label
         // A message that was asked for shows even when the key label is turned off.
-        if let content = labelContent(), label.enabled || notice != nil, let monitor = manager.focusedMonitor {
+        let content = label.enabled || notice != nil ? labelContent() : nil
+        // A message does not wait, and a label that is on screen changes at once.
+        if content != nil, notice == nil, !delayOver, !prefixLabel.isShown, label.delay > 0 {
+            guard labelTimer == nil else { return }
+            labelTimer = Timer.scheduledTimer(withTimeInterval: label.delay, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshLabel(delayOver: true) }
+            }
+            return
+        }
+        labelTimer?.invalidate()
+        labelTimer = nil
+        if let content, let monitor = manager.focusedMonitor {
             prefixLabel.show(content, settings: label, style: manager.settings.overlayStyle(), on: monitor.workArea)
         } else {
             prefixLabel.hide()

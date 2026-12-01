@@ -1003,9 +1003,12 @@ struct LuaHostTests {
     @Test func theLabelListsKeysByDefault() throws {
         let defaults = try host.load(configURL: dir.write("init.lua", ""))
         #expect(defaults.settings.prefix.label.showKeys)
+        #expect(defaults.settings.prefix.label.delay == 1)
         #expect(defaults.settings.prefix.label.position == .bottomCenter)
         let config = try host.load(configURL: dir.write("init.lua", "wm.config { prefix = { label = { show_keys = false } } }"))
         #expect(!config.settings.prefix.label.showKeys)
+        let instant = try host.load(configURL: dir.write("init.lua", "wm.config { prefix = { label = { delay = 0 } } }"))
+        #expect(instant.settings.prefix.label.delay == 0)
     }
 
     @Test func aBindCanBeHiddenFromTheKeyList() throws {
@@ -1019,6 +1022,7 @@ struct LuaHostTests {
 
     @Test(arguments: [
         ("wm.config { prefix = { label = { show_keys = 'yes' } } }", "'prefix.label.show_keys' must be true or false"),
+        ("wm.config { prefix = { label = { delay = -1 } } }", "'prefix.label.delay' must be at least 0"),
         ("wm.bind('alt-a', 'x', { hidden = 'yes' })", "'hidden' must be true or false"),
     ])
     func labelOptionErrorsNameTheProblem(script: String, expected: String) throws {

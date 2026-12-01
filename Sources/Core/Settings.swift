@@ -229,6 +229,8 @@ public struct PrefixLabelSettings: Sendable, Equatable {
     public var offsetX: CGFloat = 0
     public var offsetY: CGFloat = 0
     public var showKeys = true
+    /// Seconds a prefix or a mode waits before the label shows.
+    public var delay = 1.0
     public init() {}
 }
 

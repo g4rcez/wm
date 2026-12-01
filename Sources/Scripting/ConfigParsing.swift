@@ -432,7 +432,7 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
     if let prefix = try top.table("prefix", allowed: ["timeout", "menubar", "label"]) {
         _ = try prefix.number("timeout", min: 0.1)
         if let flag = try prefix.bool("menubar") { settings.prefix.menuBar = flag }
-        if let label = try prefix.table("label", allowed: ["enabled", "position", "offset", "show_keys"]) {
+        if let label = try prefix.table("label", allowed: ["enabled", "position", "offset", "show_keys", "delay"]) {
             if let flag = try label.bool("enabled") { settings.prefix.label.enabled = flag }
             if let value = try label.choice("position", LabelPosition.self, aliases: LabelPosition.aliases) { settings.prefix.label.position = value }
             if let offset = try label.table("offset", allowed: ["x", "y"]) {
@@ -440,6 +440,7 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
                 if let y = try offset.number("y") { settings.prefix.label.offsetY = CGFloat(y) }
             }
             if let flag = try label.bool("show_keys") { settings.prefix.label.showKeys = flag }
+            if let delay = try label.number("delay", min: 0) { settings.prefix.label.delay = delay }
         }
     }
 

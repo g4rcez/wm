@@ -232,6 +232,7 @@
 ---@class (exact) wm.PrefixLabel
 ---@field enabled? boolean Show the panel for a prefix and for a binding mode. Default true.
 ---@field show_keys? boolean List the keys that can be pressed next (inside a mode, or after a prefix). Default true.
+---@field delay? number Seconds a prefix or a mode waits before the panel shows, >= 0. 0: at once. Default 1.
 ---@field position? wm.LabelPosition Default "bottom-center". "top" and "bottom" are the centered positions. The keys of the hints, scroll and select modes show at this place too.
 ---@field offset? wm.PrefixOffset Moves the label from `position`.
 
