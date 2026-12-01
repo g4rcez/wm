@@ -37,6 +37,26 @@ final class FakeBridge: HostBridge, @unchecked Sendable {
         }
     }
     func log(_ message: String) { lock.withLock { _logs.append(message) } }
+
+    private var _bars: [BarSpec] = []
+    private var _barGeneration = 0
+    var bars: [BarSpec] { lock.withLock { _bars } }
+    var barGeneration: Int { lock.withLock { _barGeneration } }
+    func updateBars(_ bars: [BarSpec], generation: Int) {
+        lock.withLock {
+            _bars = bars
+            _barGeneration = generation
+        }
+    }
+
+    private var _spawned: [(command: String, completion: @Sendable (String, Int32) -> Void)] = []
+    var spawned: [String] { lock.withLock { _spawned.map(\.command) } }
+    func spawn(_ command: String, completion: @escaping @Sendable (String, Int32) -> Void) {
+        lock.withLock { _spawned.append((command, completion)) }
+    }
+    func finishSpawn(_ index: Int, output: String, status: Int32) {
+        lock.withLock { _spawned[index].completion }(output, status)
+    }
 }
 
 struct ConfigDir {

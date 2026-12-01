@@ -64,7 +64,7 @@
 ---| "window pseudo"
 ---| "workspace next" | "workspace prev" | "workspace empty" | "window send workspace next" | "window send workspace prev" | "window send workspace empty"
 ---| "layout tile" | "layout tile 2" | "layout tile 3" | "layout tile 2+1" | "layout tile 1+2" | "layout tile 4" | "layout tile 5" | "layout tile 6" | "layout tile 2/3" | "layout tile 3/4" | "layout tile 1/4" | "layout tile chain"
----| "menu" | "palette" | "palette windows" | "palette apps" | "palette tabs" | "palette reset" | "palette commands" | "palette menu" | "palette --cmdtab" | "palette --cmdtab --reverse"
+---| "menu" | "menu apple" | "volume toggle" | "volume mute" | "volume unmute" | "palette" | "palette windows" | "palette apps" | "palette tabs" | "palette reset" | "palette commands" | "palette menu" | "palette --cmdtab" | "palette --cmdtab --reverse"
 ---| "switcher" | "switcher next" | "switcher prev" | "switcher commit" | "switcher cancel" | "switcher --all"
 ---| "overview" | "overview open" | "overview close"
 ---| "hints" | "hints open" | "hints close"
@@ -309,6 +309,8 @@
 ---@field current? string The workspace in focus. Default `{mode}:{name}`, as in `T:1`.
 ---@field other? string Every other workspace of the list. Default `{name}`.
 ---@field separator? string Between two workspaces. Default one space.
+---@field hide_native? boolean Cover the menu bar of macOS, so a bar of `wm.bar` can take its place. Default false.
+---@field compact? boolean `true`: less room around the menu bar icons, so macOS hides fewer; `false`: the room of macOS. Takes effect after a logout.
 ---@field modes? wm.MenuBarModes The text of `{mode}` for each layout, for example `{ tiling = "tiling", scrolling = "S" }`.
 
 --- What `{mode}` says in the menu bar. A layout that is missing keeps its letter. `floating` is also the text while the focused window floats.
@@ -557,7 +559,13 @@
 ---| "displays_changed"
 ---| "layout_changed"
 ---| "mode_changed"
+---| "menubar_changed"
 ---| "config_reloaded"
+---| "app_launched"
+---| "app_terminated"
+---| "front_app_changed"
+---| "system_woke"
+---| "volume_changed"
 
 --- Match fields for `wm.on`. The handler runs only when every field equals the same field of the event.
 ---@class (exact) wm.EventFilter
@@ -574,6 +582,7 @@
 ---@field native? boolean
 ---@field layout? wm.Layout
 ---@field mode? string
+---@field pid? integer
 ---@field seconds? number For `idle`: the idle time that the handler waits for. Required there, and the only field.
 
 ---@class wm.WindowOpenEvent
@@ -633,6 +642,18 @@
 ---@field name string
 ---@field missing string Bundle ids still without a window, with spaces between them. Empty when every window was placed.
 
+--- `app_launched`, `app_terminated` and `front_app_changed`, for apps with a Dock icon.
+---@class wm.AppEvent
+---@field app string Bundle id.
+---@field name string
+---@field pid integer
+
+---@class wm.SystemWokeEvent
+
+---@class wm.VolumeEvent
+---@field volume integer 0 to 100.
+---@field muted boolean
+
 ---@class wm.IdleEvent
 ---@field seconds number The threshold that the idle time passed.
 
@@ -677,6 +698,9 @@
 
 ---@class wm.ModeChangedEvent
 ---@field mode string
+
+---@class wm.MenubarChangedEvent
+---@field text string The text of the menu bar icon, as in "T:1 2 5".
 
 ---@class wm.ConfigReloadedEvent
 
@@ -743,7 +767,26 @@
 ---@field version string Version of the Lua API.
 ---@field commands? wm.CommandsConfig `wm.commands = { mode = "persistent", timeout = 800 }`: the same as `wm.config { commands = ... }`.
 ---@field templates wm.BuiltInTemplates The built-in tile templates, to mix with your own in `templates`.
+---@field ui wm.Ui The nodes of a bar.
+---@field theme? wm.Theme The colors of the theme that `wm theme` or the picker chose; nil without one.
 wm = {}
+
+--- The colors of a theme, as `#rrggbb`. See https://wm.garcez.dev/docs/bar#themes
+---@class (exact) wm.Theme
+---@field name string
+---@field dark boolean
+---@field background string The bar and the panels.
+---@field surface string What sits on the background: popups, cards, the selected row.
+---@field foreground string
+---@field muted string Text that matters less.
+---@field accent string The focused window, the active workspace, the selection.
+---@field red string
+---@field orange string
+---@field yellow string
+---@field green string
+---@field cyan string
+---@field blue string
+---@field purple string
 
 --- Sets options. Only while the config file loads.
 ---@param options wm.Config
@@ -862,8 +905,20 @@ function wm.workspace(name, spec) end
 ---@overload fun(event: "layout_changed", filter: wm.EventFilter, handler: fun(e: wm.LayoutChangedEvent))
 ---@overload fun(event: "mode_changed", handler: fun(e: wm.ModeChangedEvent))
 ---@overload fun(event: "mode_changed", filter: wm.EventFilter, handler: fun(e: wm.ModeChangedEvent))
+---@overload fun(event: "menubar_changed", handler: fun(e: wm.MenubarChangedEvent))
+---@overload fun(event: "menubar_changed", filter: wm.EventFilter, handler: fun(e: wm.MenubarChangedEvent))
 ---@overload fun(event: "config_reloaded", handler: fun(e: wm.ConfigReloadedEvent))
 ---@overload fun(event: "config_reloaded", filter: wm.EventFilter, handler: fun(e: wm.ConfigReloadedEvent))
+---@overload fun(event: "app_launched", handler: fun(e: wm.AppEvent))
+---@overload fun(event: "app_launched", filter: wm.EventFilter, handler: fun(e: wm.AppEvent))
+---@overload fun(event: "app_terminated", handler: fun(e: wm.AppEvent))
+---@overload fun(event: "app_terminated", filter: wm.EventFilter, handler: fun(e: wm.AppEvent))
+---@overload fun(event: "front_app_changed", handler: fun(e: wm.AppEvent))
+---@overload fun(event: "front_app_changed", filter: wm.EventFilter, handler: fun(e: wm.AppEvent))
+---@overload fun(event: "system_woke", handler: fun(e: wm.SystemWokeEvent))
+---@overload fun(event: "system_woke", filter: wm.EventFilter, handler: fun(e: wm.SystemWokeEvent))
+---@overload fun(event: "volume_changed", handler: fun(e: wm.VolumeEvent))
+---@overload fun(event: "volume_changed", filter: wm.EventFilter, handler: fun(e: wm.VolumeEvent))
 ---@param event wm.EventName
 ---@param filter wm.EventFilter|fun(e: table)
 ---@param handler? fun(e: table)
@@ -876,6 +931,11 @@ function wm.on(event, filter, handler) end
 ---@return string? stderr Only when the command failed.
 function wm.dispatch(command, options) end
 
+--- A piece of the text of the menu bar icon.
+---@class wm.MenubarSegment
+---@field text string
+---@field current boolean The piece that the icon draws on a background: the workspace in focus, or a binding mode.
+
 --- Reads the state of wm.
 ---@overload fun(kind: "windows"): wm.Window[]
 ---@overload fun(kind: "focused"): wm.Window?
@@ -884,7 +944,10 @@ function wm.dispatch(command, options) end
 ---@overload fun(kind: "monitor"): wm.Monitor?
 ---@overload fun(kind: "memory"): wm.MemorizedWindow[]
 ---@overload fun(kind: "keyboards"): wm.Keyboard[]
----@param kind "windows"|"focused"|"workspaces"|"monitors"|"monitor"|"memory"|"keyboards"
+---@overload fun(kind: "volume"): wm.VolumeEvent?
+---@overload fun(kind: "tray"): wm.MenuExtra[]
+---@overload fun(kind: "menubar"): wm.MenubarSegment[]
+---@param kind "windows"|"focused"|"workspaces"|"monitors"|"monitor"|"memory"|"keyboards"|"volume"|"tray"|"menubar"
 ---@return table?
 function wm.query(kind) end
 
@@ -894,6 +957,200 @@ function wm.query(kind) end
 ---@param options? wm.ExecOptions
 function wm.exec(command, options) end
 
+---@class wm.Timer
+---@field cancel fun()
+
+--- Runs `handler` every `seconds` (0.1 to 86400), until `cancel` or a config reload.
+---@param seconds number
+---@param handler fun()
+---@return wm.Timer
+function wm.every(seconds, handler) end
+
+--- Runs a shell command and gives `handler` its standard output and exit status. A command that runs longer than 10 seconds is
+--- stopped.
+---@param command string
+---@param handler fun(output: string, status: integer)
+function wm.spawn(command, handler) end
+
+-- Bar ----------------------------------------------------------------------------------------------------------
+
+--- A color like "#rrggbb" or "#rrggbbaa".
+---@alias wm.Color string
+
+---@class wm.NodeStyle
+---@field id? string To find the node with `wm.ui.find` and `wm bar set`.
+---@field spacing? number Between the children.
+---@field padding? number|number[] A number, { vertical, horizontal } or { top, right, bottom, left }.
+---@field align? "start"|"center"|"end"|"stretch" Where the children are across the container. Default "center".
+---@field grow? number The share of the free space of the container.
+---@field width? number
+---@field height? number
+---@field min_width? number
+---@field max_width? number
+---@field min_height? number
+---@field max_height? number
+---@field color? wm.Color Text and symbols. Inherited by the children.
+---@field background? wm.Color With `material`, the tint of the glass.
+---@field material? "glass"|"clear" Glass behind the node. Text with no `color` takes the label color of macOS.
+---@field radius? number
+---@field border_color? wm.Color
+---@field border_width? number
+---@field font? string Inherited by the children.
+---@field font_size? number Inherited by the children. Default 13.
+---@field font_weight? "regular"|"medium"|"semibold"|"bold" Inherited by the children.
+---@field hidden? boolean
+---@field on_click? fun(e: wm.ClickEvent, node: wm.Node)
+---@field on_scroll? fun(e: wm.ScrollEvent, node: wm.Node)
+---@field on_hover? fun(e: wm.HoverEvent, node: wm.Node)
+---@field on_drop? fun(e: wm.DropEvent, node: wm.Node) A dragged node was released on this one.
+---@field drag? string|number The node can be dragged; the node that it is dropped on gets this as `e.data`.
+---@field drag_mods? ("cmd"|"alt"|"ctrl"|"shift")[] One of these keys must be held to start the drag. Default none.
+---@field popup? wm.Node A click opens this tree in a panel that grows out of the bar. Only when the node is made.
+---@field closes? boolean A click on this node, in a popup, closes the popup.
+
+---@class (exact) wm.ContainerSpec: wm.NodeStyle
+---@field [integer] wm.Node The children.
+
+---@class (exact) wm.TextSpec: wm.NodeStyle
+---@field text? string|number|boolean
+
+---@class (exact) wm.IconSpec: wm.NodeStyle
+---@field symbol? wm.Symbol The name of an SF Symbol.
+---@field app? string A bundle id: the icon of that app.
+---@field text? string A glyph, when there is no symbol.
+
+---@class (exact) wm.ImageSpec: wm.NodeStyle
+---@field path? string An image file.
+
+---@class (exact) wm.SliderSpec: wm.NodeStyle
+---@field value? number 0 to 100.
+---@field on_change? fun(e: wm.ChangeEvent, node: wm.Node) The slider was moved, by a click or a drag.
+
+---@class (exact) wm.ChangeEvent
+---@field value integer 0 to 100.
+
+---@class (exact) wm.AliasSpec: wm.NodeStyle
+---@field item? string The `id` of a menu extra of `wm.query("tray")`.
+
+---@class (exact) wm.MenuExtra
+---@field id string
+---@field app string Bundle id of the owner.
+---@field app_name string
+---@field name string "wifi", "battery", "clock" and the like for an icon of macOS, else what the app says about its icon (often empty).
+
+---@class (exact) wm.DropEvent
+---@field data string The `drag` of the node that was dropped.
+---@field after boolean The pointer was in the second half of the node (right, or bottom in a vertical bar).
+
+---@class (exact) wm.ClickEvent
+---@field button "left"|"right"|"middle"
+---@field x? number The node on screen, in points from the top left. A click from `wm bar trigger` has none.
+---@field y? number
+---@field w? number
+---@field h? number
+
+---@class (exact) wm.ScrollEvent
+---@field delta integer 1 for a scroll up or left, -1 for down or right.
+
+---@class (exact) wm.HoverEvent
+---@field inside boolean
+
+---@class wm.Node
+---@field id? string
+---@field set fun(self: wm.Node, props: table) Changes props; an item also takes `icon`, `label`, `icon_color` and `label_color`.
+---@field add fun(self: wm.Node, child: wm.Node): wm.Node
+---@field clear fun(self: wm.Node) Removes the children.
+---@field remove fun(self: wm.Node)
+
+---@class wm.Item: wm.Node
+---@field output? string The output of the last run of `command`.
+---@field refresh fun() Runs `script` (and `command`) now.
+
+---@class (exact) wm.ItemSpec: wm.NodeStyle
+---@field icon? wm.Icon "sf:<symbol name>", or a glyph.
+---@field label? string|number
+---@field icon_color? wm.Color
+---@field label_color? wm.Color
+---@field command? string A shell command; its output is the label, or goes to `script`.
+---@field script? fun(item: wm.Item, payload: any, status?: integer) Runs at load, every `update` seconds and on `events`.
+---@field update? number Seconds between two runs of `script` or `command`.
+---@field events? (wm.EventName|string)[] Also the names of `wm bar trigger`.
+
+---@class (exact) wm.BarSettings
+---@field position? "top"|"bottom"|"left"|"right" Default "top".
+---@field size? number The height of a horizontal bar, the width of a vertical one. Default 32.
+---@field margin? number The space to the edges of the screen.
+---@field displays? "all"|"main"|"secondary"|"tertiary"|string|integer A monitor selector, as in `wm.rule`. Default "all".
+---@field reserve? boolean Windows stay out of the bar. Default true.
+---@field blur? number The radius, 0 to 100, of the blur behind a see-through `background`, popups too. Not with `material`. Default 0.
+---@field spacing? number
+---@field padding? number|number[]
+---@field radius? number
+---@field background? wm.Color With `material`, the tint of the glass.
+---@field material? "glass"|"clear" A glass bar, as macOS draws it; its popups too. Default: a solid bar.
+---@field color? wm.Color
+---@field border_color? wm.Color
+---@field border_width? number
+---@field font? string
+---@field font_size? number
+---@field font_weight? "regular"|"medium"|"semibold"|"bold"
+
+---@alias wm.WidgetName "apple"|"theme"|"notifications"|"workspaces"|"indicator"|"front_app"|"clock"|"battery"|"volume"|"wifi"|"cpu"|"memory"|"now_playing"|"tray"|string
+
+--- The keys of an item, which replace those of the widget, and the keys of a widget.
+---@class wm.WidgetSpec: wm.ItemSpec
+---@field format? string `clock`: a format of date-fns, with other zones as in Calendr: "HH:mm | HH:mm@GMT-5 'work'" (see `wm.date`). Default "HH:mm". A format with `%` is one of `os.date`.
+---@field calendar? boolean `clock`: `true` (default) opens the calendar on a click; `false` opens Notification Center.
+---@field interface? string `wifi`: default "en0".
+---@field native? boolean `wifi`, `battery`, `volume`: `true` (default) opens the menu of macOS under the widget; `false` opens a popup of wm.
+---@field icons? table<string, wm.Icon> The icon of each state, in place of the built-in one. `battery`: charging, full, high, half, low, empty. `volume`: muted, low, medium, high. `wifi`: connected, disconnected, off. `tray`: an app name, a bundle id or an icon name = an icon in place of its picture.
+---@field collapsed? boolean `tray`: all the icons go to the panel of the button. Default false.
+---@field inline? string[] `tray`: the apps or icon names that stay in the bar; the others go to the panel of a button. Default all.
+---@field order_file? string `tray`: where the order of a drag is kept. Default `$XDG_STATE_HOME/wm/<id>-order.txt`, else `~/.local/state/wm/<id>-order.txt`.
+---@field limit? integer `tray`: at most this many icons stay in the bar, the first ones from the left; the others go to the panel.
+---@field only? string[] `tray`: the apps or icon names to show. Default all.
+---@field exclude? string[] `tray`: the apps or icon names to leave out.
+---@field active? { background?: wm.Color, color?: wm.Color, border_color?: wm.Color, border_width?: number } `workspaces`, `indicator`: the look of the one in focus.
+---@field always? (string|integer)[] `workspaces`: workspaces that show even when empty.
+
+---@class wm.Bar
+---@field left fun(self: wm.Bar, build: fun()) What `build` adds to the bar goes to the left group. The default.
+---@field center fun(self: wm.Bar, build: fun())
+---@field right fun(self: wm.Bar, build: fun())
+---@field top fun(self: wm.Bar, build: fun()) The same as `left`, for a vertical bar.
+---@field bottom fun(self: wm.Bar, build: fun()) The same as `right`, for a vertical bar.
+---@field add fun(self: wm.Bar, node: wm.Node): wm.Node
+---@field item fun(self: wm.Bar, id: string, spec?: wm.ItemSpec): wm.Item
+---@field tray fun(self: wm.Bar, spec?: wm.WidgetSpec): wm.Node The same as `widget("tray", spec)`.
+---@field widget fun(self: wm.Bar, name: wm.WidgetName, spec?: wm.WidgetSpec): wm.Node A built-in widget of `wm.ui.widgets`.
+
+--- Adds a bar. Only while the config file loads.
+---@param spec? wm.BarSettings
+---@return wm.Bar
+function wm.bar(spec) end
+
+---@class wm.Ui
+---@field row fun(spec?: wm.ContainerSpec): wm.Node
+---@field column fun(spec?: wm.ContainerSpec): wm.Node
+---@field box fun(spec?: wm.ContainerSpec): wm.Node A row in a horizontal bar, a column in a vertical one.
+---@field text fun(spec?: wm.TextSpec): wm.Node
+---@field icon fun(spec?: wm.IconSpec): wm.Node
+---@field image fun(spec?: wm.ImageSpec): wm.Node
+---@field alias fun(spec?: wm.AliasSpec): wm.Node A picture of a menu bar icon.
+---@field slider fun(spec?: wm.SliderSpec): wm.Node A track with a knob, for a value from 0 to 100.
+---@field spacer fun(spec?: wm.NodeStyle): wm.Node Takes the free space of its container.
+---@field find fun(id: string): wm.Node?
+---@field widgets table<string, fun(bar: wm.Bar, spec: wm.WidgetSpec): wm.Node> Add your own, or replace a built-in one.
+
+
 --- Writes to the wm log (`wm logs`, level info, source `lua`). Arguments are joined with a space.
 ---@param ... any
 function wm.log(...) end
+
+--- A time as text, in a format of date-fns (https://date-fns.org/docs/format): `EEE d MMM HH:mm`, `do MMMM`, `PPpp`.
+--- `HH:mm@GMT-5` (or `@UTC+5:30`, `@America/New_York`) shows the text before the `@`, up to a space, at that zone.
+--- Text in single quotes is shown as it is. An unknown zone is an error.
+---@param format string
+---@param time? number Seconds, as `os.time()` gives them. Default now.
+---@return string
+function wm.date(format, time) end

@@ -9,8 +9,9 @@ private let timeLimit: Int64 = 2_000_000_000
 private let deadlineKey = "wm.deadline"
 
 private let prelude = """
-local native, version, templates = ...
-local wm = { version = version, templates = templates }
+local native, version, templates, theme = ...
+-- `theme`: the colors of the theme that `wm theme` chose, or nil.
+local wm = { version = version, templates = templates, theme = theme }
 -- True once the config file has run (`wm.floating._install` sets it): `wm.profile` is for the config only.
 local configLoaded = false
 
@@ -136,6 +137,28 @@ function wm.exec(command, options)
   expect(type(command) == "string", "wm.exec expects a command string")
   expect(options == nil or type(options) == "table", "wm.exec expects a table as its 2nd argument")
   done(native.exec(command, options))
+end
+
+function wm.every(seconds, handler)
+  expect(type(seconds) == "number" and seconds >= 0.1 and seconds <= 86400, "wm.every expects a number of seconds from 0.1 to 86400")
+  expect(type(handler) == "function", "wm.every expects a function")
+  local id = native.every(seconds, handler)
+  return { cancel = function() native.cancel(id) end }
+end
+
+function wm.spawn(command, handler)
+  expect(type(command) == "string", "wm.spawn expects a command string")
+  expect(type(handler) == "function", "wm.spawn expects a function")
+  native.spawn(command, handler)
+end
+
+-- `time` is in seconds, as os.time gives it; the default is now.
+function wm.date(format, time)
+  expect(type(format) == "string", "wm.date expects a format, like 'HH:mm | HH:mm@GMT-5'")
+  expect(time == nil or type(time) == "number", "wm.date expects a number of seconds as its 2nd argument")
+  local text, problem = native.date(format, time)
+  if not text then error(problem, 2) end
+  return text
 end
 
 function wm.log(...)
@@ -312,16 +335,22 @@ final class LuaState {
     private var handlers: [Handler] = []
     /// The `seconds` of the handlers of the `idle` event.
     fileprivate var idleThresholds: [Double] = []
+    fileprivate unowned let host: LuaHost
+    /// The function of each running `wm.every` timer, by its id.
+    fileprivate var timerRefs: [Int: Int32] = [:]
+    fileprivate var lastTimer = 0
     /// `wm.config`, `wm.bind`, `wm.mode`, `wm.rule` and `wm.workspace` work only while the config file runs.
     fileprivate var loading = true
 
-    init(bridge: HostBridge, generation: Int) throws {
+    init(bridge: HostBridge, generation: Int, host: LuaHost, theme: ColorTheme? = nil) throws {
         guard let state = luaL_newstate() else { throw ConfigError(message: "cannot create a Lua state") }
         self.L = state
         self.bridge = bridge
         self.generation = generation
+        self.host = host
+        if let theme { settings.apply(theme) }
         luaL_openlibs(L)
-        try installAPI()
+        try installAPI(theme: theme)
         if !bridge.runsConfigEffects { try disableEffects() }
     }
 
@@ -393,6 +422,56 @@ final class LuaState {
     func call(ref: Int32) {
         lua_rawgeti(L, registryIndex, lua_Integer(ref))
         if let message = protectedCall(arguments: 0) { bridge.logError("function failed: \(message)") }
+        flushBars()
+    }
+
+    /// Gives the host the bars, when a call into Lua changed them.
+    func flushBars() {
+        pushFunction("_flush")
+        if let message = protectedCall(arguments: 0) { bridge.logError("bar update failed: \(message)") }
+    }
+
+    func barEvent(key: Int, name: String, payload: [String: LuaValue]) {
+        pushFunction("_event")
+        pushValue(L, .number(Double(key)))
+        pushValue(L, .string(name))
+        pushValue(L, .table(payload))
+        if let message = protectedCall(arguments: 3) { bridge.logError("bar \(name) handler failed: \(message)") }
+        flushBars()
+    }
+
+    /// Returns the error message, or `nil` on success.
+    func barSet(id: String, props: [String: LuaValue]) -> String? {
+        pushFunction("_set")
+        pushValue(L, .string(id))
+        pushValue(L, .table(props))
+        let message = protectedCall(arguments: 2)
+        flushBars()
+        return message
+    }
+
+    /// Pushes `wm.ui.<name>`.
+    private func pushFunction(_ name: String) {
+        lua_getglobal(L, "wm")
+        lua_getfield(L, -1, "ui")
+        lua_getfield(L, -1, name)
+        lua_rotate(L, -3, 1)
+        lua_settop(L, -3)
+    }
+
+    func tick(ref: Int32) {
+        lua_rawgeti(L, registryIndex, lua_Integer(ref))
+        if let message = protectedCall(arguments: 0) { bridge.logError("timer failed: \(message)") }
+        flushBars()
+    }
+
+    func finishSpawn(ref: Int32, output: String, status: Int32) {
+        lua_rawgeti(L, registryIndex, lua_Integer(ref))
+        luaL_unref(L, registryIndex, ref)
+        pushValue(L, .string(output))
+        pushValue(L, .number(Double(status)))
+        if let message = protectedCall(arguments: 2) { bridge.logError("function of wm.spawn failed: \(message)") }
+        flushBars()
     }
 
     func fire(event: String, payload: [String: LuaValue]) {
@@ -403,9 +482,11 @@ final class LuaState {
                 bridge.logError("handler for event '\(event)' failed: \(message)")
             }
         }
+        flushBars()
     }
 
     func functionID(ref: Int32) -> Int { generation << 32 | Int(ref) }
+    func functionID(timer id: Int) -> Int { generation << 32 | id }
 
     // MARK: Calls
 
@@ -426,11 +507,13 @@ final class LuaState {
 
     // MARK: API
 
-    private func installAPI() throws {
-        guard luaL_loadstring(L, prelude) == LUA_OK else { throw ConfigError(message: popError()) }
+    private func installAPI(theme: ColorTheme?) throws {
+        guard luaL_loadstring(L, prelude + "\n" + barPrelude + "\n" + barWidgets) == LUA_OK else { throw ConfigError(message: popError()) }
         let functions: [(String, lua_CFunction)] = [
             ("config", nativeConfig), ("bind", nativeBind), ("shortcuts", nativeShortcuts), ("gesture", nativeGesture), ("reset_mode", nativeResetMode), ("rule", nativeRule), ("workspace", nativeWorkspace),
             ("on", nativeOn), ("dispatch", nativeDispatch), ("query", nativeQuery), ("exec", nativeExec), ("log", nativeLog),
+            ("every", nativeEvery), ("cancel", nativeCancel), ("spawn", nativeSpawn),
+            ("bar_check", nativeBarCheck), ("bar_commit", nativeBarCommit), ("date", nativeDate),
         ]
         lua_createtable(L, 0, Int32(functions.count))
         let owner = Unmanaged.passUnretained(self).toOpaque()
@@ -441,7 +524,11 @@ final class LuaState {
         }
         lua_pushstring(L, LuaHost.apiVersion)
         pushValue(L, builtInTemplates)
-        if let message = protectedCall(arguments: 3) { throw ConfigError(message: message) }
+        pushValue(L, theme.map { theme in
+            LuaValue.table(Dictionary(uniqueKeysWithValues: theme.roles.map { ($0.0, LuaValue.string($0.1)) })
+                .merging(["name": .string(theme.name), "dark": .bool(theme.isDark)]) { first, _ in first })
+        } ?? .nil)
+        if let message = protectedCall(arguments: 4) { throw ConfigError(message: message) }
     }
 
     /// A chord cannot be bound by itself and also start a sequence, and a sequence cannot start a longer one.
@@ -829,6 +916,75 @@ private func nativeExec(_ L: OpaquePointer?) -> Int32 {
         } else {
             state.bridge.exec(command)
         }
+    }
+}
+
+/// The prelude checks the arguments of the next three. A config that is only checked starts nothing.
+private func nativeEvery(_ L: OpaquePointer?) -> Int32 {
+    let state = owner(L)
+    state.lastTimer += 1
+    let id = state.lastTimer
+    if state.bridge.runsConfigEffects {
+        lua_pushvalue(L, 2)
+        let ref = luaL_ref(L, registryIndex)
+        state.timerRefs[id] = ref
+        state.host.startTimer(state.functionID(timer: id), interval: lua_tonumberx(L, 1, nil), ref: ref)
+    }
+    lua_pushinteger(L, lua_Integer(id))
+    return 1
+}
+
+private func nativeCancel(_ L: OpaquePointer?) -> Int32 {
+    let state = owner(L)
+    let id = Int(lua_tointegerx(L, 1, nil))
+    if let ref = state.timerRefs.removeValue(forKey: id) {
+        state.host.cancelTimer(state.functionID(timer: id))
+        luaL_unref(L, registryIndex, ref)
+    }
+    return 0
+}
+
+private func nativeSpawn(_ L: OpaquePointer?) -> Int32 {
+    let state = owner(L)
+    guard state.bridge.runsConfigEffects, let command = readString(L, 1) else { return 0 }
+    lua_pushvalue(L, 2)
+    state.host.spawn(command, generation: state.generation, ref: luaL_ref(L, registryIndex))
+    return 0
+}
+
+private func nativeBarCheck(_ L: OpaquePointer?) -> Int32 {
+    reply(L) { _ in
+        let kind = readString(L, 1) ?? ""
+        if kind == "bar" {
+            _ = try parseBarSettings(readValue(L, 2))
+        } else if let kind = BarNode.Kind(rawValue: kind) {
+            _ = try parseBarProps(kind: kind, readValue(L, 2))
+        } else {
+            throw ConfigError(message: "wm.ui: there is no node '\(kind)'")
+        }
+    }
+}
+
+private func nativeBarCommit(_ L: OpaquePointer?) -> Int32 {
+    reply(L) { state in
+        state.bridge.updateBars(try parseBars(readValue(L, 1)), generation: state.generation)
+    }
+}
+
+/// The text, or nil and the problem.
+private func nativeDate(_ L: OpaquePointer?) -> Int32 {
+    let date = lua_type(L, 2) == LUA_TNUMBER ? Date(timeIntervalSince1970: lua_tonumberx(L, 2, nil)) : Date()
+    do {
+        lua_pushstring(L, try DateFormat.render(readString(L, 1) ?? "", date: date))
+        return 1
+    } catch let error as DateFormat.UnknownZone {
+        lua_pushnil(L)
+        lua_pushstring(L, "wm.date: there is no time zone '\(error.name)'; use GMT-5, UTC+5:30 or a name like America/New_York")
+        return 2
+    } catch {
+        lua_pushnil(L)
+        lua_pushstring(L, "wm.date: \(error)")
+        return 2
     }
 }
 

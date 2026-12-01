@@ -310,6 +310,10 @@ public protocol HostBridge: AnyObject, Sendable {
     func query(_ what: String) -> LuaValue
     func exec(_ command: String)
     func exec(_ command: String, options: ExecOptions)
+    /// Runs a shell command and calls `completion` with its standard output and exit status.
+    func spawn(_ command: String, completion: @escaping @Sendable (String, Int32) -> Void)
+    /// The bars of the config that runs, after it loads and after each change. Called on the Lua thread.
+    func updateBars(_ bars: [BarSpec], generation: Int)
     func log(_ message: String)
     func logError(_ message: String)
     /// `false` when the config only loads to be checked or read (`wm config check`, `wm doctor`, the cheatsheet without a
@@ -322,4 +326,6 @@ public extension HostBridge {
     var runsConfigEffects: Bool { true }
     func logError(_ message: String) { log(message) }
     func exec(_ command: String, options: ExecOptions) { exec(command) }
+    func spawn(_ command: String, completion: @escaping @Sendable (String, Int32) -> Void) {}
+    func updateBars(_ bars: [BarSpec], generation: Int) {}
 }

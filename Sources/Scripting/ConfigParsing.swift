@@ -117,18 +117,7 @@ struct Fields {
     }
 }
 
-func parseColor(_ text: String) -> Color? {
-    guard text.hasPrefix("#") else { return nil }
-    let digits = text.dropFirst()
-    guard digits.count == 6 || digits.count == 8, digits.allSatisfy({ $0.isASCII && $0.isHexDigit }),
-          let number = UInt32(digits, radix: 16)
-    else { return nil }
-    let hasAlpha = digits.count == 8
-    func channel(_ shift: UInt32) -> Double { Double((number >> shift) & 0xff) / 255 }
-    return hasAlpha
-        ? Color(red: channel(24), green: channel(16), blue: channel(8), alpha: channel(0))
-        : Color(red: channel(16), green: channel(8), blue: channel(0))
-}
+func parseColor(_ text: String) -> Color? { Color(hex: text) }
 
 private func hintLetters(_ text: String) throws -> [Character] {
     let letters = Array(text)
@@ -453,7 +442,9 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
         }
     }
 
-    if let menubar = try top.table("menubar", allowed: ["workspaces", "current", "other", "separator", "modes"]) {
+    if let menubar = try top.table("menubar", allowed: ["workspaces", "current", "other", "separator", "modes", "hide_native", "compact"]) {
+        if let flag = try menubar.bool("hide_native") { settings.menuBar.hideNative = flag }
+        if let flag = try menubar.bool("compact") { settings.menuBar.compact = flag }
         if let value = try menubar.choice("workspaces", MenuBarSettings.Workspaces.self) { settings.menuBar.workspaces = value }
         for (key, assign) in [("current", \MenuBarSettings.current), ("other", \MenuBarSettings.other)] {
             guard let text = try menubar.string(key) else { continue }
