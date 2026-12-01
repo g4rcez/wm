@@ -131,6 +131,13 @@ final class WindowManager {
     var onRelayout: ((_ workspace: String?, _ layout: LayoutKind?, _ label: [StatusSegment]) -> Void)?
     var onWorkspacesShown: ((_ shown: [UInt32: (workspace: String, special: String?)]) -> Void)?
     private(set) var menuLabelOverride: String?
+    /// What the menu bar icon shows now: `wm.query("menubar")`.
+    var menuSegments: [StatusSegment] = [] {
+        didSet {
+            guard menuSegments != oldValue else { return }
+            events.emit("menubar_changed", ["text": .string(menuSegments.map(\.text).joined())])
+        }
+    }
     var runRuleCommand: ((_ command: [String], _ window: WindowID) -> Void)?
     var runOnEmpty: ((_ request: ExecRequest) -> Void)?
     private var pendingOnEmpty: Set<String> = []
@@ -303,6 +310,9 @@ final class WindowManager {
         didFirstScan = true
     }
 
+    /// The part of the work area of a display that is left to the windows: the bars of `wm.bar` take the rest.
+    var roomForWindows: @MainActor (DisplayInfo) -> CGRect = { $0.workArea }
+
     private func updateMonitors() {
         let displays = Displays.all().sorted { $0.frame.minX < $1.frame.minX }
         guard !displays.isEmpty else { return }
@@ -317,7 +327,7 @@ final class WindowManager {
                 ?? restoredWorkspace(of: display.id, name: display.name, taken: taken)
                 ?? defaultWorkspace(display: displayIndex, name: display.name, main: mainIndex, taken: taken)
                 ?? unusedWorkspaceName(taken: taken, display: displayIndex, name: display.name, main: mainIndex)
-            next.append(Monitor(id: display.id, name: display.name, frame: display.frame, workArea: display.workArea, workspace: workspace, isMain: display.isMain))
+            next.append(Monitor(id: display.id, name: display.name, frame: display.frame, workArea: roomForWindows(display), workspace: workspace, isMain: display.isMain))
             _ = self.workspace(workspace)
         }
         for old in monitors where !next.contains(where: { $0.id == old.id }) {

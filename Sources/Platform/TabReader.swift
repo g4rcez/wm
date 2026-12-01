@@ -7,6 +7,13 @@ public enum Subprocess {
     /// seconds (it is stopped then). The daemon has the short `PATH` of launchd, so `path` is absolute. `anyExit` also gives
     /// the output of a program that ends with an error.
     public static func output(_ path: String, _ arguments: [String], timeout: TimeInterval = 2, anyExit: Bool = false) async -> String? {
+        let result = await run(path, arguments, timeout: timeout)
+        return result.status == 0 || (anyExit && result.exited) ? result.output : nil
+    }
+
+    /// What a program printed and how it ended. `status` is 127 when it cannot start; `exited` is `false` then, and when a
+    /// signal (the timeout) ended it.
+    public static func run(_ path: String, _ arguments: [String], timeout: TimeInterval) async -> (output: String, status: Int32, exited: Bool) {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()
@@ -16,15 +23,16 @@ public enum Subprocess {
                 process.standardInput = FileHandle.nullDevice
                 process.standardOutput = pipe
                 process.standardError = FileHandle.nullDevice
-                guard (try? process.run()) != nil else { return continuation.resume(returning: nil) }
+                guard (try? process.run()) != nil else { return continuation.resume(returning: ("", 127, false)) }
                 let pid = process.processIdentifier
                 let stop = DispatchWorkItem { kill(pid, SIGTERM) }
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: stop)
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 process.waitUntilExit()
                 stop.cancel()
-                let succeeded = anyExit ? process.terminationReason == .exit : process.terminationStatus == 0
-                continuation.resume(returning: succeeded ? String(decoding: data, as: UTF8.self) : nil)
+                let exited = process.terminationReason == .exit
+                let status = exited ? process.terminationStatus : 128 + process.terminationStatus
+                continuation.resume(returning: (String(decoding: data, as: UTF8.self), status, exited))
             }
         }
     }

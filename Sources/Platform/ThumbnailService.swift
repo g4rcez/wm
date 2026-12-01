@@ -30,6 +30,19 @@ public actor ThumbnailService {
         _ = CGRequestScreenCaptureAccess()
     }
 
+    @MainActor private static var shownSettings = false
+
+    /// Opens Privacy & Security > Screen & System Audio Recording in System Settings, once for each start of wm, when the
+    /// permission is missing. macOS asks only once ever, so `requestOnce` does nothing after that. `true` when it opened.
+    @discardableResult
+    @MainActor public static func showSettingsOnce() -> Bool {
+        guard !hasPermission, !shownSettings,
+              let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") else { return false }
+        shownSettings = true
+        requestOnce()
+        return NSWorkspace.shared.open(url)
+    }
+
     /// Windows that fail or give a blank picture are left out, so the caller keeps the image it has.
     public func capture(_ ids: [WindowID], maxPixel: Int = 480) async -> [WindowID: CGImage] {
         guard Self.hasPermission, !ids.isEmpty, maxPixel > 0 else { return [:] }
@@ -94,11 +107,12 @@ public actor ThumbnailService {
         }
     }
 
-    /// The desktop of a display with nothing on it: the wallpaper and the icons. `nil` without the permission.
-    public func backdrop(display id: UInt32) async -> CGImage? {
+    /// The desktop of a display with nothing on it: the wallpaper and the icons. `strip` limits it to that many points at the
+    /// top. `nil` without the permission.
+    public func backdrop(display id: UInt32, strip: CGFloat? = nil) async -> CGImage? {
         guard Self.hasPermission, let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
               let display = content.displays.first(where: { $0.displayID == id }) else { return nil }
-        return await Self.shoot(display, SCContentFilter(display: display, including: content.windows.filter { $0.windowLayer < 0 }))
+        return await Self.shoot(display, SCContentFilter(display: display, including: content.windows.filter { $0.windowLayer < 0 }), strip: strip)
     }
 
     /// A picture of a whole display at its own resolution, for the select mode. The windows of wm itself are not in it.
@@ -110,10 +124,11 @@ public actor ThumbnailService {
         return await Self.shoot(display, SCContentFilter(display: display, excludingApplications: own, exceptingWindows: []))
     }
 
-    private static func shoot(_ display: SCDisplay, _ filter: SCContentFilter) async -> CGImage? {
+    private static func shoot(_ display: SCDisplay, _ filter: SCContentFilter, strip: CGFloat? = nil) async -> CGImage? {
         let config = SCStreamConfiguration()
+        if let strip { config.sourceRect = CGRect(x: 0, y: 0, width: CGFloat(display.width), height: strip) }
         config.width = Int(CGFloat(display.width) * CGFloat(filter.pointPixelScale))
-        config.height = Int(CGFloat(display.height) * CGFloat(filter.pointPixelScale))
+        config.height = Int((strip ?? CGFloat(display.height)) * CGFloat(filter.pointPixelScale))
         config.showsCursor = false
         return try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }

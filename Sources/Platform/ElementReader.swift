@@ -24,6 +24,8 @@ public final class ElementReader: @unchecked Sendable {
         "AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXMenuBarItem", "AXTextField",
         "AXTextArea", "AXComboBox", "AXDisclosureTriangle", "AXSlider", "AXIncrementor", "AXRow", "AXTab", "AXDockItem",
     ]
+    /// Roles that are a target only inside a web page, and only when they take a press.
+    private static let genericRoles: Set<String> = ["AXGroup", "AXImage"]
     private static let rowRoles: Set<String> = ["AXTable", "AXOutline"]
     static let scrollRoles: Set<String> = ["AXScrollArea", "AXWebArea"]
     /// The order is the one of `Slot`.
@@ -57,8 +59,10 @@ public final class ElementReader: @unchecked Sendable {
     /// The frames of the windows that were read and are in front of the next one.
     private var occluders: [CGRect] = []
     /// A web area with no children was seen: the app has not built the tree of its page.
-    var sawEmptyWebArea = false
-    /// Apps that were asked for their web content tree.
+    private var sawEmptyWebArea = false
+    /// A web area with children was seen.
+    private var sawPage = false
+    /// Apps that were asked for their web content tree, and had their time to build it.
     private var prepared: Set<pid_t> = []
 
     public init() {}
@@ -83,9 +87,7 @@ public final class ElementReader: @unchecked Sendable {
         if allWindows {
             walkVisibleWindows(screens: screens)
         } else {
-            walkWindow(of: app)
-            // A browser builds the tree of a page only for an assistive tool. After the ask, the walk goes again.
-            if sawEmptyWebArea, enableWebContent(app, pid: pid) {
+            walkWithWebContent(pid: pid) {
                 reset(screens: screens)
                 walkWindow(of: app)
             }
@@ -106,7 +108,7 @@ public final class ElementReader: @unchecked Sendable {
     }
 
     private func walkWindow(of app: AXUIElement) {
-        if let window = focusedWindow(of: app), let frame = read(window).frame { visit(window, clip: frame, depth: 0) }
+        if let window = focusedWindow(of: app), let frame = read(window).frame { visit(window, clip: frame, depth: 0, inPage: false) }
     }
 
     /// Every window that shows on a display, the one in front first. An element under a window in front is not clickable, so
@@ -132,16 +134,10 @@ public final class ElementReader: @unchecked Sendable {
         for window in shown {
             guard let element = elements[window.id], !occluders.contains(where: { $0.contains(window.frame) }) else { continue }
             let start = found.count
-            func walk() {
-                budget = Self.maxNodes
-                sawEmptyWebArea = false
-                visit(element, clip: window.frame, depth: 0)
-            }
-            walk()
-            // A browser builds the tree of a page only for an assistive tool. After the ask, the walk goes again.
-            if sawEmptyWebArea, enableWebContent(application(window.pid), pid: window.pid) {
+            walkWithWebContent(pid: window.pid) {
                 found.removeSubrange(start...)
-                walk()
+                budget = Self.maxNodes
+                visit(element, clip: window.frame, depth: 0, inPage: false)
             }
             occluders.append(window.frame)
         }
@@ -149,15 +145,14 @@ public final class ElementReader: @unchecked Sendable {
 
     private func readScrollTarget(pid: pid_t) -> ScrollTarget? {
         let app = application(pid)
-        func collect() -> CGRect? {
+        var target: CGRect?
+        walkWithWebContent(pid: pid) {
             reset(screens: [])
-            guard let window = focusedWindow(of: app), let frame = read(window).frame else { return nil }
+            guard let window = focusedWindow(of: app), let frame = read(window).frame else { return }
             collectScrollAreas(window, clip: frame, depth: 0)
-            return frame
+            target = frame
         }
-        guard var frame = collect() else { return nil }
-        if sawEmptyWebArea, enableWebContent(app, pid: pid), let again = collect() { frame = again }
-        return ScrollTarget(window: frame, areas: areas)
+        return target.map { ScrollTarget(window: $0, areas: areas) }
     }
 
     private func reset(screens: [CGRect]) {
@@ -166,7 +161,6 @@ public final class ElementReader: @unchecked Sendable {
         found = []
         occluders = []
         areas = []
-        sawEmptyWebArea = false
         self.screens = screens
     }
 
@@ -180,16 +174,37 @@ public final class ElementReader: @unchecked Sendable {
         attribute(app, kAXFocusedWindowAttribute) ?? attribute(app, kAXMainWindowAttribute)
     }
 
-    /// Chromium and Electron build the tree of a web page only when an assistive tool asks. `AXManualAccessibility` is for
-    /// Chrome and Electron; `AXEnhancedUserInterface` is the one that others (Helium) answer to. wm turns the second one off
-    /// and on again around its own moves (`AppWatcher.setFrame`), so the animations do not slow down. Asked once for each app:
-    /// returns `true` when it asked now, after a wait for the tree.
-    func enableWebContent(_ app: AXUIElement, pid: pid_t) -> Bool {
-        guard prepared.insert(pid).inserted else { return false }
-        AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+    /// Runs `walk`, which starts its results again on each call. Chromium and Electron build the tree of a web page only
+    /// when an assistive tool asks, and until then a browser can show no web area at all. After the first ask of an app, the
+    /// walk goes again until the page is there. The ask is repeated later without a wait, in case the app turned it off.
+    func walkWithWebContent(pid: pid_t, _ walk: () -> Void) {
+        func attempt() {
+            sawEmptyWebArea = false
+            sawPage = false
+            walk()
+        }
+        attempt()
+        guard sawEmptyWebArea || !sawPage else { return }
+        let app = application(pid)
+        // `AXManualAccessibility` is for Electron, which is the only one that accepts it. `AXEnhancedUserInterface` is for
+        // browsers: Chrome takes it although it answers with an error. wm turns it off and on again around its own moves
+        // (`AppWatcher.setFrame`), so the animations do not slow down.
+        let electron = AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success
+        guard electron || sawEmptyWebArea || Self.isBrowser(pid) else { return }
         AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
-        Thread.sleep(forTimeInterval: 0.4)
-        return true
+        guard prepared.insert(pid).inserted else { return }
+        // Chrome takes about 2 seconds.
+        let deadline = ContinuousClock.now + .seconds(3)
+        repeat {
+            Thread.sleep(forTimeInterval: 0.25)
+            attempt()
+        } while !sawPage && ContinuousClock.now < deadline
+    }
+
+    /// An app that can open a web address: every browser, without a list of names.
+    private static func isBrowser(_ pid: pid_t) -> Bool {
+        guard let id = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier, let web = URL(string: "https://example.com") else { return false }
+        return NSWorkspace.shared.urlsForApplications(toOpen: web).contains { Bundle(url: $0)?.bundleIdentifier == id }
     }
 
     /// The apps that can own an item of the menu bar on the right. Current macOS has no windows at the status level for them,
@@ -212,30 +227,40 @@ public final class ElementReader: @unchecked Sendable {
 
     /// Returns the text of the subtree, so a link or a button without a title is found by the text inside it.
     @discardableResult
-    private func visit(_ element: AXUIElement, clip: CGRect, depth: Int) -> String {
+    private func visit(_ element: AXUIElement, clip: CGRect, depth: Int, inPage: Bool) -> String {
         guard budget > 0, depth <= Self.maxDepth else { return "" }
         budget -= 1
         let node = read(element)
         // A menu that is closed has no place on the screen, and a subtree outside of its clip cannot be seen.
         if node.role == "AXMenu" { return "" }
-        if node.role == "AXWebArea", node.children.isEmpty { sawEmptyWebArea = true }
         if let frame = node.frame, !frame.isEmpty, !frame.intersects(clip) { return "" }
         var childClip = clip
         if Self.scrollRoles.contains(node.role), let frame = node.frame { childClip = clip.intersection(frame) }
         var text = node.text
         var inside = ""
+        let isTarget = Self.targetRoles.contains(node.role)
+        // Inside a target, a generic element that takes a press is a part of that target.
+        let childInPage = !isTarget && (inPage || node.role == "AXWebArea")
+        let before = found.count
         for child in node.children {
-            let childText = visit(child, clip: childClip, depth: depth + 1)
+            let childText = visit(child, clip: childClip, depth: depth + 1, inPage: childInPage)
             if inside.count < Self.maxText { inside += " " + childText }
         }
         if text.isEmpty { text = inside }
-        if Self.targetRoles.contains(node.role), node.enabled, let frame = node.frame {
+        // A page makes any element clickable with a script. A container of targets is not labeled itself.
+        let pressable = inPage && found.count == before && Self.genericRoles.contains(node.role) && takesPress(element)
+        if isTarget || pressable, node.enabled, let frame = node.frame {
             add(role: node.role, frame: frame.intersection(clip), text: text)
         }
         return String(text.prefix(Self.maxText))
     }
 
     private static let maxText = 120
+
+    private func takesPress(_ element: AXUIElement) -> Bool {
+        var actions: CFArray?
+        return AXUIElementCopyActionNames(element, &actions) == .success && (actions as? [String])?.contains(kAXPressAction) == true
+    }
 
     /// The items of the menu bar of an app, or of its extras. The menus under them are not read.
     private func visitBarItems(of bar: AXUIElement, system: AXUIElement) {
@@ -284,7 +309,6 @@ public final class ElementReader: @unchecked Sendable {
         budget -= 1
         let node = read(element)
         if node.role == "AXMenu" { return }
-        if node.role == "AXWebArea", node.children.isEmpty { sawEmptyWebArea = true }
         var childClip = clip
         if let frame = node.frame, !frame.isEmpty {
             if !frame.intersects(clip) { return }
@@ -342,6 +366,9 @@ public final class ElementReader: @unchecked Sendable {
         // them: Chromium answers an empty list for a web area, and that would hide the whole page.
         let visible = Self.rowRoles.contains(node.role) ? value(.visibleRows) as? [AXUIElement] : nil
         node.children = visible.flatMap { $0.isEmpty ? nil : $0 } ?? (value(.children) as? [AXUIElement]) ?? []
+        if node.role == "AXWebArea" {
+            if node.children.isEmpty { sawEmptyWebArea = true } else { sawPage = true }
+        }
         return node
     }
 

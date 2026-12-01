@@ -53,15 +53,10 @@ extension ElementReader {
             let index = frames.count
             frames.append(window.frame)
             let count = words.count
-            func walk() {
-                budget = Self.maxNodes
-                sawEmptyWebArea = false
-                visitText(element, clip: window.frame, depth: 0, window: index, into: &words)
-            }
-            walk()
-            if sawEmptyWebArea, enableWebContent(application(window.pid), pid: window.pid) {
+            walkWithWebContent(pid: window.pid) {
                 words.removeSubrange(count...)
-                walk()
+                budget = Self.maxNodes
+                visitText(element, clip: window.frame, depth: 0, window: index, into: &words)
             }
         }
         return ScreenText(words: words, windows: frames)
@@ -73,7 +68,6 @@ extension ElementReader {
         let node = read(element)
         // The text of a password field is not for the screen.
         if node.role == "AXMenu" || node.subrole == "AXSecureTextField" { return }
-        if node.role == "AXWebArea", node.children.isEmpty { sawEmptyWebArea = true }
         var childClip = clip
         if let frame = node.frame, !frame.isEmpty {
             if !frame.intersects(clip) { return }

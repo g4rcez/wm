@@ -26,6 +26,9 @@ int32_t wm_window_space(uint32_t window_id);
 
 void wm_set_system_cmd_tab(bool enabled);
 
+/// Blurs what is behind the see-through pixels of a window of this process. 0 is no blur.
+void wm_set_window_blur(uint32_t window_id, int32_t radius);
+
 int32_t wm_spaces_support(void);
 
 CFArrayRef wm_spaces_copy_displays(void) CF_RETURNS_RETAINED;
