@@ -1,6 +1,6 @@
 ---
 title: "Layouts"
-description: "Scrolling, tiling, master, monocle and floating layouts, templates, special workspaces, sticky and zen."
+description: "Scrolling, tiling, master, monocle, grid and floating layouts, templates, special workspaces, sticky and zen."
 group: Layouts
 order: 1
 ---
@@ -15,6 +15,7 @@ Set `layout = "<layout>"` in `wm.config`, or per workspace with `wm.workspace`. 
 | Tiling | A new window splits the focused one. | `wm layout set tiling` | `tiling` |
 | Master | A master area and a stack. | `wm layout set master` | `master` |
 | Monocle | One window fills the workspace. | `wm layout set monocle` | none |
+| Grid | Every window has the same size. | `wm layout set grid` | none |
 | Floating | Windows float by default. | `wm layout set floating` | none |
 
 `layout rotate cw` and `layout rotate ccw` move every window one slot around the layout, in every layout. The slots keep their
@@ -38,6 +39,8 @@ Columns sit on a strip. A column can hold a stack of windows or tabs.
 | `layout stack height <fraction\|cycle>` | Gives the window a share of the column. |
 | `window maximize` | Grows the column to the whole zone. Again to restore. |
 | `window send workspace <name> --column` | Sends the whole column (also `window send monitor <monitor> --column`). |
+| `layout strip orientation <horizontal\|vertical\|auto\|toggle>` | Turns the strip of this workspace. |
+| `layout strip side <left\|right\|toggle>`, `focus strip <horizontal\|vertical\|other>` | Move or focus the [second strip](#two-strips). |
 
 | Config key | Effect |
 |---|---|
@@ -47,7 +50,30 @@ Columns sit on a strip. A column can hold a stack of windows or tabs.
 | `wrap_focus = true` | `focus`, `move` and `swap` go around at the edge, like `--wrap`. Default false. |
 | `tab_indicator.enabled = false` | Turns off the bar with one segment per tab. |
 
-The strip does not loop unless `wrap_focus` or `--wrap` is set. `scrolling.vertical` adds a second, vertical strip at one side of the screen; `window send strip vertical|horizontal` moves a window between the strips.
+The strip does not loop unless `wrap_focus` or `--wrap` is set.
+
+`layout strip orientation` wins over `scrolling.orientation` on its workspace. It stays through a config reload and goes away when the workspace takes another layout.
+
+```lua
+wm.bind("alt-o", "layout strip orientation toggle")
+```
+
+### Two strips
+
+A workspace can have two sections that scroll on their own: the main strip of columns, and a second strip of rows in a zone at one side. The zone shows while it has a window; with only one strip in use, that strip fills the screen.
+
+```lua
+wm.config { scrolling = { vertical = { side = "right", width = 0.3, row_height = 0.5 } } }
+wm.bind("alt-v", "window send strip vertical")
+wm.bind("alt-shift-v", "window send strip horizontal")
+wm.bind("alt-tab", "focus strip other")
+wm.bind("alt-ctrl-v", "layout strip side toggle")
+```
+
+- `window send strip vertical` opens the second section; `horizontal` brings a window back.
+- `focus strip` goes to the window of that strip that had the focus last. `focus` and `move` toward the other zone cross over too.
+- `resize width` on a row sets the width of the zone; `layout balance` takes it back to `width`. `layout strip side` moves the zone for this workspace.
+- The names `horizontal` and `vertical` mean the main strip and the second strip. When the main strip runs vertically (`orientation`), the whole picture is turned: the second strip is at the bottom (`side = "right"`) or the top (`"left"`), it scrolls sideways, `width` is its share of the screen height and `resize height` sets it.
 
 ## Tiling
 
@@ -92,6 +118,23 @@ A master area and a stack beside it, like dwm and xmonad. A lone window fills th
 ## Monocle
 
 One window at a time fills the workspace inside the gaps; the others wait out of sight. Nothing is configurable. `focus next|prev` (or `left|up`, `right|down`) bring the next or previous window into view, `move`, `swap` and `layout rotate` change the order, and floating windows stay above it. With `gaps = { smart = true }` the window has no gaps. The menu bar letter is `O`.
+
+## Grid
+
+Every window has the same size, in rows from the top left. wm picks the columns and rows whose windows have the shape closest to that of the screen, so a monitor taller than wide gets more rows. A last row that is not full sits in the middle.
+
+| Windows | Wide screen (columns × rows) | Tall screen |
+|---|---|---|
+| 2 | 2 × 1 | 1 × 2 |
+| 3, 4 | 2 × 2 | 2 × 2 |
+| 5, 6 | 3 × 2 | 2 × 3 |
+| 7, 8, 9 | 3 × 3 | 3 × 3 |
+
+Nothing is configurable. `focus`, `move`, `swap` and `layout rotate` work as in the other layouts; `resize` does nothing, and `layout balance` puts a window that you resized back in its cell. A dragged window changes places with the one it is dropped on. The menu bar letter is `G`.
+
+```lua
+wm.workspace("chat", { layout = "grid" })
+```
 
 ## Floating
 

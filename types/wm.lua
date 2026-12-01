@@ -3,7 +3,7 @@
 -- diagnostics for `~/.config/wm/init.lua`. wm never loads this file: it is only a description of the API.
 -- Keep it in step with Sources/Scripting (ConfigParsing.swift, LuaState.swift, Chord.swift) and Sources/App.
 
----@alias wm.Layout "tiling"|"scrolling"|"master"|"monocle"|"floating"
+---@alias wm.Layout "tiling"|"scrolling"|"master"|"monocle"|"grid"|"floating"
 ---@alias wm.WorkspaceMode "emulated"|"native"
 ---@alias wm.CenterMode "never"|"always"|"on-overflow"
 ---@alias wm.Side "left"|"right"
@@ -40,6 +40,8 @@
 ---| "window close" | "window float" | "window float on" | "window float off" | "window center" | "window fullscreen" | "window maximize" | "window native-fullscreen"
 ---| "window pip" | "window pip on" | "window pip off" | "window pip off --all" | "window pip --corner=top-right"
 ---| "window sticky" | "zen" | "zen on" | "zen off"
+---| "sidebar" | "sidebar open" | "sidebar close" | "sidebar toggle"
+---| "group remove" | "group focus next" | "group focus prev"
 ---| "window place 2 1" | "window place 2 2" | "window place 2+1 1" | "window place 2+1 2" | "window place 2+1 3" | "window move-to 0 0" | "window move-to 50% 50%"
 ---| "window snap left" | "window snap right" | "window snap top" | "window snap bottom" | "window snap center"
 ---| "window snap top-left" | "window snap top-right" | "window snap bottom-left" | "window snap bottom-right"
@@ -49,10 +51,13 @@
 ---| "window send monitor left" | "window send monitor right" | "window send monitor up" | "window send monitor down" | "window send monitor next" | "window send monitor prev" | "window send monitor last"
 ---| "window send monitor main" | "window send monitor secondary" | "window send monitor tertiary"
 ---| "window send strip horizontal" | "window send strip vertical"
----| "layout set tiling" | "layout set scrolling" | "layout set master" | "layout set monocle" | "layout set floating" | "workspace all tiling" | "workspace all scrolling" | "workspace all master" | "workspace all monocle" | "workspace all floating"
+---| "layout set tiling" | "layout set scrolling" | "layout set master" | "layout set monocle" | "layout set grid" | "layout set floating" | "workspace all tiling" | "workspace all scrolling" | "workspace all master" | "workspace all monocle" | "workspace all grid" | "workspace all floating"
 ---| "layout master promote" | "layout master count +1" | "layout master count -1" | "layout master ratio +0.05" | "layout master ratio -0.05"
 ---| "layout master orientation" | "layout master orientation left" | "layout master orientation right" | "layout master orientation top"
 ---| "layout master orientation bottom" | "layout master orientation center"
+---| "layout strip orientation toggle" | "layout strip orientation horizontal" | "layout strip orientation vertical" | "layout strip orientation auto"
+---| "layout strip side toggle" | "layout strip side left" | "layout strip side right"
+---| "focus strip other" | "focus strip horizontal" | "focus strip vertical"
 ---| "session list" | "session save dev" | "session open dev" | "session open dev --no-launch" | "session delete dev"
 ---| "layout balance" | "layout flip" | "layout rotate cw" | "layout rotate ccw" | "layout undo" | "layout redo"
 ---| "layout split toggle" | "layout split swap"
@@ -64,7 +69,7 @@
 ---| "window pseudo"
 ---| "workspace next" | "workspace prev" | "workspace empty" | "window send workspace next" | "window send workspace prev" | "window send workspace empty"
 ---| "layout tile" | "layout tile 2" | "layout tile 3" | "layout tile 2+1" | "layout tile 1+2" | "layout tile 4" | "layout tile 5" | "layout tile 6" | "layout tile 2/3" | "layout tile 3/4" | "layout tile 1/4" | "layout tile chain"
----| "menu" | "menu apple" | "volume toggle" | "volume mute" | "volume unmute" | "palette" | "palette windows" | "palette apps" | "palette tabs" | "palette reset" | "palette commands" | "palette menu" | "palette --cmdtab" | "palette --cmdtab --reverse"
+---| "menu" | "menu apple" | "menu wm" | "volume toggle" | "volume mute" | "volume unmute" | "palette" | "palette windows" | "palette apps" | "palette tabs" | "palette reset" | "palette commands" | "palette menu" | "palette --cmdtab" | "palette --cmdtab --reverse"
 ---| "switcher" | "switcher next" | "switcher prev" | "switcher commit" | "switcher cancel" | "switcher --all"
 ---| "overview" | "overview open" | "overview close"
 ---| "hints" | "hints open" | "hints close"
@@ -118,6 +123,7 @@
 ---@field enabled? boolean `false`: these moves jump. Default true.
 ---@field rate? number Spring stiffness for these moves, >= 0.1. Default: the `rate` of `animations`.
 ---@field pictures? boolean Slide pictures of the windows and move the real windows once, underneath: smooth with slow apps. The content is still during the slide, and the slide starts after the capture, later than a live move. Needs Screen Recording; without it the windows move live. Default false.
+---@field native? boolean Each app draws the moves of its windows itself, as smooth as macOS, and `rate` and `fps` do not apply to them. When a window moves and changes its size at once, one of the two jumps and the other glides. With `pictures`, the pictures win. Default false.
 
 --- The animation of the windows that a workspace switch (`workspaces`) or a special workspace toggle (`special`) shows.
 ---@class (exact) wm.WorkspaceAnimation
@@ -138,7 +144,7 @@
 ---@field workspaces? wm.WorkspaceAnimation Windows that a workspace switch shows.
 ---@field special? wm.WorkspaceAnimation Windows that a special workspace toggle shows.
 ---@field fps? number Frames per second, 30 to 240; the display caps it (a 60 Hz screen ticks at 60). Default 120.
----@field rate? number Spring stiffness, >= 0.1; higher is faster. A long move ends in about 10 / rate seconds. Default 16.
+---@field rate? number Spring stiffness, >= 0.1; higher is faster. A long move ends in about 10 / rate seconds. Default 22.
 
 ---@class (exact) wm.Dim
 ---@field enabled? boolean Darken the windows that do not have the focus. Default false.
@@ -265,6 +271,11 @@
 ---@class (exact) wm.ZenConfig
 ---@field width? number Width of the window in the zen mode (`wm zen`), as a fraction of the work area: 0.3 to 1. Default 0.7.
 
+---@class (exact) wm.SidebarConfig
+---@field open? boolean Whether the sidebar (`wm sidebar`) is open when wm starts. Default false.
+---@field side? "left"|"right" The screen edge it sits at. Default "left".
+---@field width? number Its width in points: 120 to 600. Default 240.
+
 ---@class (exact) wm.BindsConfig
 ---@field long_press_timeout? number Seconds a key is held for a `long_press` bind, 0.1 to 3. Default 0.4.
 ---@field disable_system_cmd_tab? boolean Turn off the Cmd+Tab and Cmd+Shift+Tab of macOS while wm runs. Default false.
@@ -319,6 +330,7 @@
 ---@field scrolling? string Default "S".
 ---@field master? string Default "M".
 ---@field monocle? string Default "O".
+---@field grid? string Default "G".
 ---@field floating? string Default "F".
 
 ---@class (exact) wm.CommandsConfig
@@ -440,6 +452,7 @@
 ---@field binds? wm.BindsConfig
 ---@field pip? wm.PipConfig The live pictures of `window pip`.
 ---@field zen? wm.ZenConfig The zen mode: the focused window alone, centered.
+---@field sidebar? wm.SidebarConfig The sidebar with the workspaces and the window groups (`wm sidebar`).
 ---@field floating? wm.FloatingConfig Floating windows: whether they open where the last one closed.
 ---@field keyboards? wm.KeyboardsConfig Which keyboards wm manages: `{ default = true, ["Keyboard name"] = false, ["046d:c52b"] = true }`. See `wm query keyboards`.
 ---@field overview? wm.OverviewConfig The overview (`wm overview`): all workspaces, one under the other.
@@ -561,6 +574,7 @@
 ---| "mode_changed"
 ---| "menubar_changed"
 ---| "config_reloaded"
+---| "group_changed"
 ---| "app_launched"
 ---| "app_terminated"
 ---| "front_app_changed"
@@ -617,6 +631,9 @@
 ---@field id integer
 ---@field workspace string The workspace that the window is on now.
 ---@field previous string
+
+---@class wm.GroupChangedEvent
+---@field workspace string The workspace whose window groups changed.
 
 ---@class wm.WindowSwallowEvent
 ---@field id integer The window that took the place of the terminal window.
@@ -909,6 +926,8 @@ function wm.workspace(name, spec) end
 ---@overload fun(event: "menubar_changed", filter: wm.EventFilter, handler: fun(e: wm.MenubarChangedEvent))
 ---@overload fun(event: "config_reloaded", handler: fun(e: wm.ConfigReloadedEvent))
 ---@overload fun(event: "config_reloaded", filter: wm.EventFilter, handler: fun(e: wm.ConfigReloadedEvent))
+---@overload fun(event: "group_changed", handler: fun(e: wm.GroupChangedEvent))
+---@overload fun(event: "group_changed", filter: wm.EventFilter, handler: fun(e: wm.GroupChangedEvent))
 ---@overload fun(event: "app_launched", handler: fun(e: wm.AppEvent))
 ---@overload fun(event: "app_launched", filter: wm.EventFilter, handler: fun(e: wm.AppEvent))
 ---@overload fun(event: "app_terminated", handler: fun(e: wm.AppEvent))

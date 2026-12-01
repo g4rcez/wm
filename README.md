@@ -120,6 +120,8 @@ that macOS does not use itself.
   See [Features](https://wm.garcez.dev/docs/features).
 - **Sessions:** `session save dev` keeps your windows and layouts under a name. `session open dev` puts them back and starts the
   apps that are missing. See [Features](https://wm.garcez.dev/docs/features#sessions).
+- **Sidebar and window groups:** `sidebar` opens a native list of the workspaces and their windows at a screen edge. Drag a window
+  onto it, or use `group add <name>`, to sort the windows of a workspace into named groups. See [Sidebar](https://wm.garcez.dev/docs/sidebar).
 
 ### Finding and switching windows
 
@@ -278,7 +280,7 @@ Everything is on <https://wm.garcez.dev/docs/getting-started>. The source of the
 - [Getting started](https://wm.garcez.dev/docs/getting-started): what wm is, install, the first five minutes.
 - [Configuration](https://wm.garcez.dev/docs/config): config files, key binds, rules, gestures, appearance, examples.
 - [Playground](https://wm.garcez.dev/playground): choose an example, change it in the browser and copy `init.lua` and `bar.lua`.
-- [Layouts](https://wm.garcez.dev/docs/layouts): scrolling, tiling, master, monocle, floating, templates, special workspaces.
+- [Layouts](https://wm.garcez.dev/docs/layouts): scrolling, tiling, master, monocle, grid, floating, templates, special workspaces.
 - [Bar](https://wm.garcez.dev/docs/bar): the status bar, its widgets, glass and blur, the tray, the calendar and themes.
 - [Features](https://wm.garcez.dev/docs/features): switcher, palette, hints, jump, window memory, menu bar and more.
 - [Command line](https://wm.garcez.dev/docs/cli), [Lua API](https://wm.garcez.dev/docs/lua-api), [Troubleshooting](https://wm.garcez.dev/docs/troubleshooting), [Development](https://wm.garcez.dev/docs/development).
@@ -292,8 +294,8 @@ wm focus left --wrap                     # focus, move, swap, resize
 wm focus urgent                          # the app whose Dock badge appeared or grew; also urgent-or-last
 wm workspace 2                           # show a workspace; also next, prev, back, empty, special <name>
 wm window send workspace 3               # move the focused window
-wm layout set scrolling                  # scrolling | tiling | master | monocle | floating
-wm switcher                              # also: overview, palette, menu, zen
+wm layout set scrolling                  # scrolling | tiling | master | monocle | grid | floating
+wm switcher                              # also: overview, palette, menu, zen, sidebar
 wm theme pick                            # also: theme list, theme set <name>
 wm calendar                              # the calendar of the bar; also: volume <0-100|toggle>
 wm bar set build label=ok                # change a node of your bar; also: bar trigger <event>
@@ -310,7 +312,8 @@ Errors go to stderr. Exit code 2 means a wrong use of the command, and 1 means i
 
 ## Limits
 
-- Animations move real windows through the Accessibility API, one call per frame. Slow apps (Electron) can stutter.
+- By default animations move real windows through the Accessibility API, one call per frame, and slow apps (Electron) can
+  stutter. With `animations.windows.native = true` each app draws its own moves.
 - wm cannot blur, fade or shadow the windows of other apps.
 - Gestures with fingers use the private MultitouchSupport framework, and a macOS update can change it.
 - A window with a minimum size larger than its tile overlaps its neighbours.

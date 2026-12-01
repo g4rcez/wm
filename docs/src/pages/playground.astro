@@ -72,7 +72,7 @@ const windows: Section[] = [
   {
     title: "Layout and gaps",
     fields: [
-      select("layout", "Layout", same("tiling", "scrolling", "master", "monocle", "floating")),
+      select("layout", "Layout", same("tiling", "scrolling", "master", "monocle", "grid", "floating")),
       range("gaps.inner", "Gap between windows", 0, 40),
       range("gaps.outer", "Gap at the screen edge", 0, 40),
       check("gaps.smart", "No gaps for a single window"),
@@ -473,7 +473,7 @@ const first = presets[0].state;
   }
 
   function indicatorText() {
-    const mode = { tiling: "T", scrolling: "S", master: "M", monocle: "O", floating: "F" }[state.layout];
+    const mode = { tiling: "T", scrolling: "S", master: "M", monocle: "O", grid: "G", floating: "F" }[state.layout];
     const current = state.menubar.current
       .replaceAll("{mode}", mode).replaceAll("{name}", "1").replaceAll("{count}", "3").replaceAll("{layout}", state.layout);
     return { current, others: state.menubar.workspaces === "occupied" ? ["2", "5"] : [] };
@@ -531,6 +531,10 @@ const first = presets[0].state;
       }
       case "scrolling": return [0, 1, 2].map((i) => ({ ...a, x: a.x + i * (a.w * 0.46 + inner), w: a.w * 0.46 }));
       case "monocle": return [a];
+      case "grid": {
+        const h = (a.h - inner) / 2;
+        return [[0, 0], [half + inner, 0], [(half + inner) / 2, h + inner]].map(([x, y]) => ({ x: a.x + x, y: a.y + y, w: half, h }));
+      }
       default: return [0, 1, 2].map((i) => ({ x: a.x + 60 + i * 170, y: a.y + 40 + i * 70, w: a.w * 0.45, h: a.h * 0.55 }));
     }
   }

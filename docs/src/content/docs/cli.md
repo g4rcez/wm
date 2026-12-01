@@ -10,7 +10,7 @@ order: 1
 ```
 FOCUS AND MOVE   focus <dir> | focus back | focus next|prev | focus window <id> | focus monitor <monitor> | focus layer
                  focus app <name> [--launch] | focus urgent | focus urgent-or-last
-                 focus column <first|last|n> | focus stack <first|last|n>
+                 focus column <first|last|n> | focus stack <first|last|n> | focus strip <horizontal|vertical|other>
                  move <dir> [points] [--wrap] | swap <dir> [--wrap] | resize <width|height|smart|left|right|up|down> <+n|-n>
                  resize dir <left|right|up|down> <n>
 WINDOWS          window close | float [on|off] | center | fullscreen | native-fullscreen | maximize | pseudo | raise-floating | rescue
@@ -20,16 +20,17 @@ WINDOWS          window close | float [on|off] | center | fullscreen | native-fu
                  window mark <name> | unmark [name] | remember [--title] | forget [--title]
                  window pip [on|off|toggle] [--corner=<corner>] [--all]
                  window send workspace <name> | monitor <monitor> | strip <horizontal|vertical>
+                 group new <name> | add <name> | remove | rename <old> <new> | delete <name> | focus <name|next|prev>
 WORKSPACES       workspace <name|back|next|prev|empty> | workspace special [name]
                  workspace move monitor <monitor> | workspace float-all [off|pattern]
                  workspace all <layout>
                  workspaces balance [count]
-LAYOUT           layout set <scrolling|tiling|master|monocle|floating> | balance | rotate | flip | tile | preselect <dir>
+LAYOUT           layout set <scrolling|tiling|master|monocle|grid|floating> | balance | rotate | flip | tile | preselect <dir>
                  layout <undo|redo> [workspace]
                  layout split <toggle|swap|root|ratio> | column <width|match|expand|center|center-visible>
                  layout stack <join|leave|tabs|equalize|height> | column move <first|last|n>
-                 layout master <promote|count|ratio|orientation>
-INTERFACE        switcher | overview | palette | cheatsheet [tui|gui|cli] | menu [apple] | mode <name|back> | pointer <window|monitor> | zen [on|off]
+                 layout master <promote|count|ratio|orientation> | layout strip <orientation|side>
+INTERFACE        sidebar [open|close|toggle] | switcher | overview | palette | cheatsheet [tui|gui|cli] | menu [apple|wm] | mode <name|back> | pointer <window|monitor> | zen [on|off]
                  hints [all|window] [open|close|toggle] [--wait] | scroll [open|close|toggle] | select [open|close|toggle] | jump [open|close|toggle] [--swap] [--close]
                  exec [options] <command> | batch <commands> | set <key> <value> | animations [on|off] [kind] [--json] | menubar set <text> | menubar reset | volume <0-100|mute|unmute|toggle> | theme [list | set <name|none> | pick] | calendar [--at <x> <y> <w> <h>] | bar set <id> <key=value> ... | bar press <id> ... [--at x] [url] | bar trigger <event> [key=value ...] | notify <text> | key send <chord> | key press <chord>
 INSPECT          doctor [--json] | doctor show | doctor fix [--dry-run] [--json] [--show] | pick [--json] | list [windows|workspaces|monitors|keyboards|memory|binds] | query [what] | subscribe [--snapshot] [event ...] | logs [-n count] [-f] [-o otel|json]

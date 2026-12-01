@@ -184,7 +184,7 @@ Shows the menus of the focused app as a pop-up at the mouse pointer. Choosing an
 wm.bind("ctrl-alt-m", "menu")
 ```
 
-`wm menu apple` shows the Apple menu, as the `apple` widget of the [bar](/docs/bar#widgets) does.
+`wm menu apple` shows the Apple menu, as the `apple` widget of the [bar](/docs/bar#widgets) does. `wm menu wm` shows the menu of the [wm icon](#menu-bar) (Tile Windows, Reload Config, Setup, Shortcuts, Doctor, Open Config Folder, Quit), as the `indicator` widget does.
 
 `wm --window app:Notes menu` shows the menus of another app. wm reads the menus through the Accessibility API, four levels deep and at most 3000 items. Items that an app adds only when you open its menu can be missing. It has no config key.
 
@@ -202,6 +202,8 @@ wm.bind("ctrl-alt-m", "menu")
   - against a side of another floating window, and it lines up beside it;
   - with **Cmd** held over the middle of another floating window, and the two become a **group**: they share one frame, one tab shows, and the tab indicator shows the others. `wm window group next|prev` changes the tab, and `wm window ungroup` (or dragging the shown tab out) takes a window out. Groups last until wm restarts.
   - With `move_modifier`, a screen edge also snaps it: a side takes half, the top all of it, a corner a quarter. A drag by the title bar leaves the edges to macOS when its own tiling is on (System Settings > Desktop & Dock > Drag windows to screen edges to tile).
+
+With the [sidebar](/docs/sidebar) open, a window dragged either way and released on it joins a window group or goes to another workspace.
 
 **Modifier drag.** Hold the modifier and drag anywhere in a window. The left button moves it. A tiled window shrinks to a small picture that follows the pointer (live with Screen Recording, else its app's icon), while its neighbours make room; on the drop it springs into its slot. The right button resizes a window from the corner nearest to the pointer. wm swallows these clicks.
 
@@ -324,7 +326,7 @@ wm session list [--json]
 wm session delete dev
 ```
 
-- **Saved:** for every window its app, title, workspace, floating state and place, marks and sticky state; the layout of each of
+- **Saved:** for every window its app, title, workspace, floating state and place, marks and sticky state; the layout and the [window groups](/docs/sidebar) of each of
   those workspaces; and which workspace each monitor shows. Not saved: zen, pseudotiled sizes, and windows that are
   minimized, hidden with their app, in native fullscreen or swallowed.
 - **Open windows** take the saved places first: same app and same title, else same app in saved order. Windows that are not in the
@@ -370,7 +372,7 @@ While the daemon runs, the menu bar icon shows the workspaces that have windows,
 
 `T:1 2 5` means workspace 1 is in focus (tiling) and 2 and 5 have windows. `F:9` means the focused window floats, on workspace 9.
 
-- **Mode:** `T` is tiling, `S` scrolling, `M` master and `O` monocle. `F` replaces it while the focused window floats.
+- **Mode:** `T` is tiling, `S` scrolling, `M` master, `O` monocle and `G` grid. `F` replaces it while the focused window floats.
 - **Order:** numbers first, from the lowest (`2` before `10`), then other names in ASCII order. The workspace in focus is always listed.
 - **Lock:** a small lock next to the icon means macOS Secure Event Input is on, usually because a password field has focus. macOS then hides the keys from every other app, so no wm bind runs until it ends. The tooltip and the menu say which app holds it, and `wm doctor` shows it. When it starts and when it ends, wm forgets held keys and half-typed key sequences, so the binds work again at once.
 - Minimized windows and windows of hidden apps count. A sticky window belongs to no workspace. A special workspace is not listed.
@@ -385,7 +387,7 @@ While the daemon runs, the menu bar icon shows the workspaces that have windows,
 | `menubar.hide_native` | `false` | cover the menu bar of macOS. See [Bar](/docs/bar) |
 | `menubar.compact` | not set | `true`: less room around the menu bar icons, after a logout; `false`: the room of macOS again. See [Bar](/docs/bar) |
 
-`current` and `other` take `{mode}`, `{name}` (cut at 7 characters), `{count}` (how many windows) and `{layout}` (`tiling`, `scrolling`, `master`, `monocle` or `floating`). Any other word in braces is a config error.
+`current` and `other` take `{mode}`, `{name}` (cut at 7 characters), `{count}` (how many windows) and `{layout}` (`tiling`, `scrolling`, `master`, `monocle`, `grid` or `floating`). Any other word in braces is a config error.
 
 **In a bar.** `bar:widget("indicator")` shows the same text in a bar of wm. See [Bar](/docs/bar#workspace-indicator).
 
@@ -404,7 +406,7 @@ wm subscribe workspace_changed window_focus window_open window_close | while rea
 `wm subscribe --snapshot` adds a first `snapshot` line with the state. For a bar that polls, read once: `wm list workspaces --json`.
 
 Events to follow: `workspace_changed` (`workspace`, `previous`, `monitor`), `window_open`, `window_close`, `window_moved`, `window_focus` (`id`, `app`, `title`), `window_title`, `mode_changed` (`mode`), `menubar_changed` (`text`), `special_changed`, `layout_changed` (`workspace`, `layout`), `displays_changed` (`count`, `monitors`), `window_urgent` (`id`, `app`, `badge`), `window_swallow`, `window_unswallow`, `session_open` (`name`, `matched`, `waiting`),
-`session_done` (`name`, `missing`), `app_launched`, `app_terminated` and `front_app_changed` (`app`, `name`, `pid`), `system_woke`, `volume_changed` (`volume`, `muted`) and `config_reloaded`.
+`session_done` (`name`, `missing`), `group_changed` (`workspace`), `app_launched`, `app_terminated` and `front_app_changed` (`app`, `name`, `pid`), `system_woke`, `volume_changed` (`volume`, `muted`) and `config_reloaded`.
 
 `displays_changed` also fires once when wm starts. The same events reach `wm.on` in your config. A Lua handler that takes more than 2 seconds is stopped. See [CLI](/docs/cli) for the socket protocol.
 

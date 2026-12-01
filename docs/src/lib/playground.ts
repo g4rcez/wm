@@ -3,7 +3,7 @@
  * `scripts/check-playground.ts` loads every example into `wm config check`, so Node must run this file as it is.
  */
 
-export type Layout = "tiling" | "scrolling" | "master" | "monocle" | "floating";
+export type Layout = "tiling" | "scrolling" | "master" | "monocle" | "grid" | "floating";
 export type Look = "solid" | "blur" | "glass" | "clear" | "islands";
 export type Group = "left" | "center" | "right";
 

@@ -19,9 +19,9 @@ To start from an example and change it in the browser, use the [Playground](/pla
 
 | Key | Default | Meaning |
 |---|---|---|
-| `layout` | `"tiling"` | `scrolling`, `tiling`, `master` or `monocle`. |
+| `layout` | `"tiling"` | `scrolling`, `tiling`, `master`, `monocle` or `grid`. |
 | `gaps` | `{ inner = 8, outer = 8, smart = false }` | `outer` can be `{ top=, right=, bottom=, left= }`. `smart`: no gaps around a lone tiled window. |
-| `animations` | `{ enabled = true, fps = 120, rate = 16 }` | Every animation of wm, with a master switch. `fps`: 30 to 240, capped by the display. `rate`: spring stiffness. Sub-tables `windows`, `workspaces`, `special`, `overlays` (see Animations below). |
+| `animations` | `{ enabled = true, fps = 120, rate = 22 }` | Every animation of wm, with a master switch. `fps`: 30 to 240, capped by the display. `rate`: spring stiffness. Sub-tables `windows`, `workspaces`, `special`, `overlays` (see Animations below). |
 | `border` | `{ enabled = false, width = 2, radius = 10, active = "#89b4fa", inactive = "#00000000" }` | `active` can be `{ "#89b4fa", "#cba6f7" }` for a gradient (`angle = 45`). |
 | `dim` | `{ enabled = false, amount = 0.25, color = "#000000" }` | Darkens the windows without the focus. See [Features](/docs/features#dim). |
 | `pip` | `{ corner = "bottom-right", size = 0.25, fps = 30, hide_when_visible = true }` | The live pictures of `window pip`. See [Features](/docs/features#picture-in-picture). |
@@ -57,7 +57,7 @@ All the animations of wm are in `animations`. `animations.enabled = false` is th
 
 | Animation | Key | What it does |
 |---|---|---|
-| Window moves | `animations.windows` (`enabled`, `rate`, `pictures`) | A window that opens, closes, resizes or moves in the layout glides to its place. |
+| Window moves | `animations.windows` (`enabled`, `rate`, `native`, `pictures`) | A window that opens, closes, resizes or moves in the layout glides to its place. |
 | Workspace switch | `animations.workspaces` (`enabled`, `rate`, `style`) | The windows that a workspace switch shows slide in. Off by default (`style = "none"`). |
 | Special workspace | `animations.special` (`enabled`, `rate`, `style`) | The same for a special workspace toggle. |
 | Overlays | `animations.overlays` (`enabled`, `duration`) | The fades of the window switcher, the overview and the cheatsheet panel. `duration` is in seconds, 0 to 2 (default 0.12). `appearance.animation` is the same setting and is used when `duration` is not set. |
@@ -66,13 +66,33 @@ All the animations of wm are in `animations`. `animations.enabled = false` is th
 wm.config { animations = {
   enabled    = true,                                -- the master switch
   fps        = 120,
-  rate       = 16,                                  -- spring stiffness for all the moves
-  windows    = { enabled = true, rate = 20 },       -- a window that opens, closes or resizes
-  workspaces = { style = "slide", rate = 14 },      -- windows shown by a workspace switch
+  rate       = 22,                                  -- spring stiffness for all the moves (higher is faster)
+  windows    = { enabled = true, rate = 26 },       -- a window that opens, closes or resizes
+  workspaces = { style = "slide", rate = 18 },      -- windows shown by a workspace switch
   special    = { style = "slidevert" },             -- windows shown by a special workspace toggle
   overlays   = { enabled = true, duration = 0.12 }, -- the fades of the switcher, the overview and the cheatsheet
 } }
 ```
+
+#### Native moves
+
+By default wm moves a window frame by frame, and an app that is slow to take a frame makes the move stutter. With
+`animations.windows.native = true` wm writes the new frame once and the app draws the move itself, at the pace of macOS. It
+works with any window that macOS lets wm move, and it needs no new permission.
+
+```lua
+wm.config { animations = { windows = { native = true } } }
+```
+
+- An app draws either a move or a size change at a time. When a window changes both, one jumps and the other glides: a window
+  that shrinks takes its new size and slides to its place, and a window that grows moves and then grows.
+- The apps set the speed, about a quarter of a second: `rate` and `fps` do not apply, to the workspace and special slides
+  neither. Windows of different apps can finish a little apart.
+- About half a second after a move wm writes the frame once more, so a window ends where it belongs also when a second change
+  arrived during the move. Such a window can take its last step with a jump.
+- A drag with the mouse follows the pointer as without it. The border, the dim and the tab indicator go to the new place at once.
+- An app that does not draw such moves jumps to its place.
+- With `pictures` too, the pictures take the changes they handle.
 
 #### Smooth moves with pictures
 
@@ -323,7 +343,7 @@ wm adds default rules after yours: browser popups and picture-in-picture, Finder
 
 | Option | Meaning |
 |---|---|
-| `layout` | `scrolling`, `tiling`, `master`, `monocle` or `floating`. |
+| `layout` | `scrolling`, `tiling`, `master`, `monocle`, `grid` or `floating`. |
 | `monitor` | Bind the workspace to a monitor (a role, a number or part of its name). |
 | `default` | With `monitor`: the monitor starts with this workspace. |
 | `gaps`, `border`, `dim` | Settings for this workspace only. `border = false` turns the border off; `dim` turns dimming on or off. |
@@ -477,6 +497,10 @@ wm.config { appearance = {
   selection = "#504945", border = "#3c3836",
 } }
 ```
+
+## Sidebar
+
+`wm.config { sidebar = { open = false, side = "left", width = 240 } }` sets the sidebar with the workspaces and the window groups (`wm sidebar`). See [Sidebar and window groups](/docs/sidebar).
 
 ## Display profiles
 

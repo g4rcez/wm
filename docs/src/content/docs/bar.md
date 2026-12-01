@@ -119,7 +119,7 @@ bar:right(function() bar:widget("clock", { format = "%H:%M" }) end)
 | --- | --- | --- | --- |
 | `apple` | the Apple logo | | click: the Apple menu |
 | `workspaces` | each workspace with the icons of its windows: those with windows, the one in focus (in a bordered pill) and those of `always` | `always = { 1, 2 }`, `active = { background, color, border_color, border_width }` | click on a workspace: go to it; click on an icon: focus that window; drag an icon onto a workspace: send the window there |
-| `indicator` | the text of the menu bar icon of wm, as `T:1 2 5`: see [Workspace indicator](#workspace-indicator) | `active = { background, color, border_color, border_width }` | |
+| `indicator` | the text of the menu bar icon of wm, as `T:1 2 5`: see [Workspace indicator](#workspace-indicator) | `active = { background, color, border_color, border_width }` | click: the menu of that icon (`wm menu wm`) |
 | `front_app` | the app of the focused window | | click: all the menus of the app |
 | `theme` | a palette button | | click: the theme picker (`wm theme pick`) |
 | `notifications` | a clock button | | click: Notification Center, through the clock of the menu bar (Accessibility) |
@@ -173,6 +173,7 @@ bar:left(function() bar:widget("indicator") end)
 ```
 
 - The text follows [`wm.config { menubar }`](/docs/features#menu-bar) and `wm menubar set`. The workspace in focus is in a bordered pill; `active` changes its look.
+- A click opens the menu of the wm icon at the pointer: Tile Windows, Reload Config, Setup, Shortcuts, Doctor, Open Config Folder and Quit, with the workspace, config errors and Secure Input at the top. `on_click` in the spec replaces it.
 - As the icon does, it shows `...` while a key sequence waits, the name of a binding mode, and a lock while macOS Secure Input is on.
 - `wm.query("menubar")` gives the pieces, and the `menubar_changed` event tells when they change.
 
