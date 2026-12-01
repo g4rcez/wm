@@ -22,6 +22,11 @@ public final class MenuReader: @unchecked Sendable {
         await thread.run { [self] in readMenuBar(pid: pid) }
     }
 
+    /// The Apple menu as the app with this process id shows it, with its separators (a node without a title).
+    public func readApple(pid: pid_t) async -> MenuNode? {
+        await thread.run { [self] in readMenuBar(pid: pid, apple: true) }
+    }
+
     /// Presses an item of the last read.
     public func press(token: Int) {
         thread.async { [self] in
@@ -30,33 +35,52 @@ public final class MenuReader: @unchecked Sendable {
         }
     }
 
-    private func readMenuBar(pid: pid_t) -> MenuNode? {
+    private func readMenuBar(pid: pid_t, apple: Bool = false) -> MenuNode? {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 1)
         guard let bar: AXUIElement = attribute(app, kAXMenuBarAttribute) else { return nil }
         elements = [:]
         budget = Self.maxItems
         nextToken = 0
-        let items = nodes(in: bar, depth: 0)
+        var items: [MenuNode] = []
+        if apple {
+            let menus: [AXUIElement] = attribute(bar, kAXChildrenAttribute) ?? []
+            // It is the first menu of every app.
+            if let first = menus.first { items = nodes(in: first, depth: 1, system: true) }
+        } else {
+            items = nodes(in: bar, depth: 0)
+        }
         return items.isEmpty ? nil : MenuNode(title: "", children: items)
     }
 
-    private func nodes(in container: AXUIElement, depth: Int) -> [MenuNode] {
+    /// `system` keeps the separators and leaves out the items that show only while a modifier is held.
+    private func nodes(in container: AXUIElement, depth: Int, system: Bool = false) -> [MenuNode] {
         guard depth <= Self.maxDepth, budget > 0, let children: [AXUIElement] = attribute(container, kAXChildrenAttribute) else { return [] }
         var result: [MenuNode] = []
+        var previous: (key: String, modifiers: Int)?
         for child in children {
             budget -= 1
             if budget <= 0 { break }
             let role: String = attribute(child, kAXRoleAttribute) ?? ""
             // The AXMenu between an item and its sub-items carries no title of its own.
             if role == kAXMenuRole as String {
-                result += nodes(in: child, depth: depth)
+                result += nodes(in: child, depth: depth, system: system)
                 continue
             }
             let title: String = attribute(child, kAXTitleAttribute) ?? ""
+            if system {
+                let key: String = attribute(child, kAXMenuItemCmdCharAttribute) ?? ""
+                let modifiers: Int = attribute(child, kAXMenuItemCmdModifiersAttribute) ?? 0
+                defer { previous = (key, modifiers) }
+                if let previous, isMenuAlternate(key: key, modifiers: modifiers, after: previous) { continue }
+                if title.isEmpty {
+                    if let last = result.last, !last.title.isEmpty { result.append(MenuNode(title: "", enabled: false)) }
+                    continue
+                }
+            }
             // A separator has no title. The Apple menu is the system's, not the app's.
             guard !title.isEmpty, !(depth == 0 && title == "Apple") else { continue }
-            let children = nodes(in: child, depth: depth + 1)
+            let children = nodes(in: child, depth: depth + 1, system: system)
             var token: Int?
             var shortcut: String?
             if children.isEmpty {
@@ -71,6 +95,7 @@ public final class MenuReader: @unchecked Sendable {
             result.append(MenuNode(
                 title: title, enabled: attribute(child, kAXEnabledAttribute) ?? true, shortcut: shortcut, token: token, children: children))
         }
+        if result.last?.title.isEmpty == true { result.removeLast() }
         return result
     }
 

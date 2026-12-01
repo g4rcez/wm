@@ -26,6 +26,14 @@ final class MenuBar: NSObject, NSMenuDelegate {
     private var pendingShown = false
     /// The active binding mode, or `nil` in `main`.
     private var modeShown: String?
+    /// What the icon shows changed: the text, for the `indicator` widget of a bar.
+    var onChange: @MainActor ([StatusSegment]) -> Void = { _ in }
+
+    /// What the icon shows, as text, by the priority of `refreshIcon`.
+    private var segments: [StatusSegment] {
+        let main = pendingShown ? [StatusSegment("...")] : modeShown.map { [StatusSegment($0, isCurrent: true)] } ?? shown ?? []
+        return secureHolder == nil ? main : main + [StatusSegment("🔒")]
+    }
 
     init(configFolder: URL, reload: @escaping () -> Void, setup: @escaping () -> Void, shortcuts: @escaping () -> Void, doctor: @escaping () -> Void, templates: @escaping () -> [SplitTemplate], tile: @escaping (String) -> Void) {
         self.reload = reload
@@ -85,6 +93,10 @@ final class MenuBar: NSObject, NSMenuDelegate {
         }
     }
 
+    /// The width of the icon; `nil` gives it its own width again. The icons left of it move with it, which is how a bar
+    /// puts a real icon under its picture.
+    func setLength(_ points: CGFloat?) { item.length = points ?? NSStatusItem.variableLength }
+
     var details: String {
         guard let window = item.button?.window else { return "no window" }
         return "frame=\(window.frame) shownByWindowServer=\(isVisible)"
@@ -93,6 +105,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     /// What the icon shows, by priority: "..." while a key sequence waits, the binding mode, the workspaces (`T:1 2 5`). All are
     /// template images, so macOS tints them for light and dark menu bars.
     private func refreshIcon() {
+        onChange(segments)
         guard let button = item.button else { return }
         defer { addLockIfSecure(to: button) }
         if pendingShown {

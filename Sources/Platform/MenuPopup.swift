@@ -19,6 +19,10 @@ public final class MenuPopup: NSObject {
         let menu = NSMenu(title: title)
         menu.autoenablesItems = false
         for node in nodes {
+            if node.title.isEmpty {
+                menu.addItem(.separator())
+                continue
+            }
             let item = NSMenuItem(title: node.title, action: node.children.isEmpty ? #selector(chosen(_:)) : nil, keyEquivalent: "")
             item.target = self
             item.isEnabled = node.enabled

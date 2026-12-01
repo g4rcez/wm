@@ -45,6 +45,12 @@ public struct MenuNode: Sendable, Equatable {
     }
 }
 
+/// Whether a menu item is the form of the item before it that a held modifier shows, as "Restart" is of "Restart…": the
+/// same key, with more modifiers. A menu that is not open lists both.
+public func isMenuAlternate(key: String, modifiers: Int, after previous: (key: String, modifiers: Int)) -> Bool {
+    key == previous.key && modifiers != previous.modifiers && modifiers & previous.modifiers == previous.modifiers
+}
+
 /// How the modifier bits of `AXMenuItemCmdModifiers` and the key of a menu item read as one text. Bit 0 is shift, bit 1
 /// option, bit 2 control, and bit 3 says that the command key is NOT part of the shortcut.
 public func menuShortcut(key: String, modifiers: Int) -> String {
