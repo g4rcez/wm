@@ -26,6 +26,7 @@ cp bundle/Info.plist "$staging/Contents/Info.plist"
 # The Lua type stubs go in the bundle, so `wm lsp` can point editors at them (they must be here before the signing).
 mkdir -p "$staging/Contents/Resources/types"
 cp types/wm.lua "$staging/Contents/Resources/types/wm.lua"
+cp types/symbols.lua "$staging/Contents/Resources/types/symbols.lua"
 cp types/shortcuts.schema.json "$staging/Contents/Resources/types/shortcuts.schema.json"
 # The app icon. assets/make-icns.sh makes it from assets/icon-windows.svg; this only copies it (before the signing).
 cp bundle/wm.icns "$staging/Contents/Resources/wm.icns"
