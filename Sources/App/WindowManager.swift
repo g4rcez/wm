@@ -46,6 +46,8 @@ final class Workspace {
     var maximized: Set<WindowID> = []
     var pseudo: [WindowID: CGSize] = [:]
     var zen = false
+    /// The named groups that the sidebar sorts the windows by.
+    var groups = WindowGroups()
     /// The work area of the monitor that showed the workspace last: its floating windows are placed in it. When the workspace
     /// shows on another monitor, they move along.
     var shownArea: CGRect?
@@ -159,6 +161,8 @@ final class WindowManager {
     private lazy var pictureSlides = PictureSlides(manager: self)
     private var clock: DisplayClock?
     private var lastTick = CACurrentMediaTime()
+    /// When the display shows the frame of the last tick.
+    private var lastShown = CACurrentMediaTime()
     private var refreshing = false
     private var refreshAgain = false
     private(set) var lastVisible: Set<WindowID> = []
@@ -310,6 +314,16 @@ final class WindowManager {
         didFirstScan = true
     }
 
+    /// The open sidebar shows the titles, so it needs their changes at once, and it takes the windows dragged onto it.
+    var sidebarIsOpen = false {
+        didSet { if sidebarIsOpen != oldValue { updateTitleWatching() } }
+    }
+
+    /// A window is dragged and the pointer is at the point: the sidebar shows what a drop there does. `false` off the sidebar.
+    var sidebarHover: @MainActor (WindowID, CGPoint) -> Bool = { _, _ in false }
+    /// The dragged window is released on the sidebar.
+    var sidebarDrop: @MainActor (WindowID, CGPoint) -> Void = { _, _ in }
+
     /// The part of the work area of a display that is left to the windows: the bars of `wm.bar` take the rest.
     var roomForWindows: @MainActor (DisplayInfo) -> CGRect = { $0.workArea }
 
@@ -387,7 +401,7 @@ final class WindowManager {
               managed.workspaceVisible(self), modifierDrag?.window != info.id, !applier.isBusy(info.id),
               // A window that the user drags by its title bar is where the user puts it, until the drop.
               titleBarPress?.id != info.id, dragDrop?.dragged != info.id,
-              animator.isSettled(info.id), let sent = applier.sentFrame(info.id),
+              animator.isSettled(info.id), !applier.isGliding(info.id), let sent = applier.sentFrame(info.id),
               drift.shouldResend(info.id, actual: info.frame, sent: sent) else { return }
         Log.write(.debug, "window \(info.id) (\(info.appName)) is at \(info.frame), not \(sent): sending the frame again", source: "layout", prefix: "wmd")
         applier.resend(info.id, pid: info.pid)
@@ -419,7 +433,7 @@ final class WindowManager {
                 if fullscreenChanged { setNativeFullscreen(info.id, info.isFullscreen) }
                 windows[info.id]?.info = managed.info
                 let parked = info.frame.minX >= hiddenCorner().x - 1 && info.frame.minY >= hiddenCorner().y - 1
-                if managed.floating, !fullscreenChanged, !managed.isOutOfLayout, !parked, managed.workspaceVisible(self),
+                if managed.floating, !fullscreenChanged, !managed.isOutOfLayout, !parked, managed.workspaceVisible(self), !applier.isGliding(info.id),
                    workspace(managed.workspace).fullscreen != info.id {
                     if let until = openingHold[info.id], ProcessInfo.processInfo.systemUptime < until {
                         if let chosen = managed.floatFrame, !sameFrame(info.frame, chosen) { applier.forget(info.id) }
@@ -701,6 +715,11 @@ final class WindowManager {
             space.history = savedSpace.history.compactMap { mapping[$0] }
             space.maximized = Set(savedSpace.maximized.compactMap { mapping[$0] })
             space.fullscreen = savedSpace.fullscreen.flatMap { mapping[$0] }
+            if var groups = savedSpace.groups {
+                groups.prune(keeping: Set(mapping.keys))
+                groups.relabel(mapping)
+                space.groups = groups
+            }
             if let kind = workspaceLayouts[name], saved.configLayouts[name] != kind, kind != space.kind { rebuild(space, as: kind) }
         }
         waitFor(saved.windows, session: nil, patience: Self.rebootPatience)
@@ -747,6 +766,7 @@ final class WindowManager {
         let space = workspace(saved.workspace)
         space.engine.relabel([placeholder: info.id])
         space.history = space.history.map { $0 == placeholder ? info.id : $0 }
+        space.groups.relabel([placeholder: info.id])
         if space.maximized.remove(placeholder) != nil { space.maximized.insert(info.id) }
         if space.fullscreen == placeholder { space.fullscreen = info.id }
         if saved.floating || info.isMinimized || info.isFullscreen {
@@ -770,6 +790,7 @@ final class WindowManager {
             space.history.removeAll { Placeholder.isPlaceholder($0) }
             space.maximized = space.maximized.filter { !Placeholder.isPlaceholder($0) }
             if let full = space.fullscreen, Placeholder.isPlaceholder(full) { space.fullscreen = nil }
+            space.groups.prune(keeping: Set(space.groups.groups.flatMap(\.members).filter { !Placeholder.isPlaceholder($0) }))
         }
         relayout()
         saveState()
@@ -814,6 +835,12 @@ final class WindowManager {
             space.fullscreen = savedSpace.fullscreen.flatMap { windows[$0]?.workspace == name ? $0 : nil }
             if let kind = workspaceLayouts[name], saved.configLayouts[name] != kind, kind != space.kind { rebuild(space, as: kind) }
         }
+        // Apart from the layouts: an empty group of a workspace without windows comes back too.
+        for (name, savedSpace) in saved.workspaces {
+            guard var groups = savedSpace.groups, !groups.isEmpty else { continue }
+            groups.prune(keeping: Set(windows.filter { $0.value.workspace == name }.keys))
+            workspace(name).groups = groups
+        }
         adopted = []
     }
 
@@ -833,7 +860,9 @@ final class WindowManager {
                     swallowedBy: $0.value.swallowedBy)
             },
             workspaces: workspaces.mapValues {
-                SavedWorkspace(layout: $0.savedLayout, history: $0.history, maximized: $0.maximized.sorted(), fullscreen: $0.fullscreen)
+                SavedWorkspace(
+                    layout: $0.savedLayout, history: $0.history, maximized: $0.maximized.sorted(), fullscreen: $0.fullscreen,
+                    groups: $0.groups.isEmpty ? nil : $0.groups)
             },
             monitors: Dictionary(uniqueKeysWithValues: monitors.map { (String($0.id), $0.workspace) }),
             configLayouts: workspaceLayouts,
@@ -853,6 +882,18 @@ final class WindowManager {
         } catch {
             Log.write(.error, "cannot save state: \(error)", source: "state", prefix: "wmd")
         }
+    }
+
+    /// Every change of the groups of a workspace goes through here, so it is saved and the sidebar hears of it.
+    @discardableResult
+    func editGroups<T>(of space: Workspace, _ edit: (inout WindowGroups) -> T) -> T {
+        let before = space.groups
+        let result = edit(&space.groups)
+        if space.groups != before {
+            scheduleSave()
+            events.emit("group_changed", ["workspace": .string(space.name)])
+        }
+        return result
     }
 
     private func scheduleSave() {
@@ -963,7 +1004,7 @@ final class WindowManager {
         runOnEmpty?(request)
     }
 
-    private var persistentWorkspaces: Set<String> { Set(workspaceRules.filter(\.value.persistent).keys) }
+    var persistentWorkspaces: Set<String> { Set(workspaceRules.filter(\.value.persistent).keys) }
 
     private func updateBadgeWatching() {
         let wanted = settings.urgent.enabled ? settings.urgent.interval : 0
@@ -1033,6 +1074,7 @@ final class WindowManager {
             if workspace.maximized.remove(host) != nil { workspace.maximized.insert(child) }
             if workspace.fullscreen == host { workspace.fullscreen = child }
         }
+        workspace.groups.relabel([host: child])
         workspace.history.removeAll { $0 == host }
         recent.removeAll { $0 == host }
         if focused == host { focused = child }
@@ -1060,6 +1102,7 @@ final class WindowManager {
             if workspace.maximized.contains(id) { workspace.maximized.insert(host) }
             if workspace.fullscreen == id { workspace.fullscreen = host }
         }
+        workspace.groups.relabel([id: host])
         windows[host] = terminal
         Log.write(.debug, "window unswallowed: terminal id=\(host) is back, program id=\(id) closed", source: "window")
         events.emit("window_unswallow", ["id": .number(Double(host)), "program": .number(Double(id)), "workspace": .string(child.workspace)])
@@ -1092,8 +1135,9 @@ final class WindowManager {
 
     private func updateTitleWatching() {
         let dynamic = rules.filter(\.dynamic)
+        let all = sidebarIsOpen
         tracker?.watchesTitles = { bundleID, name in
-            dynamic.contains { rule in
+            all || dynamic.contains { rule in
                 rule.app.map { $0.caseInsensitiveCompare(bundleID) == .orderedSame || $0.caseInsensitiveCompare(name) == .orderedSame } ?? true
             }
         }
@@ -1214,6 +1258,7 @@ final class WindowManager {
         if workspace.fullscreen == id { workspace.fullscreen = nil }
         workspace.maximized.remove(id)
         workspace.pseudo[id] = nil
+        workspace.groups.remove(id)
         marks = marks.filter { $0.value != id }
         recent.removeAll { $0 == id }
         if focused == id { focused = workspace.history.first }
@@ -1474,6 +1519,7 @@ final class WindowManager {
         if source.fullscreen == id { source.fullscreen = nil }
         source.maximized.remove(id)
         source.pseudo[id] = nil
+        source.groups.remove(id)
         let destination = workspace(name)
         let previous = managed.workspace
         managed.workspace = name
@@ -1926,7 +1972,14 @@ final class WindowManager {
         for id in visible where !parkedNow.contains(id) { lastShownFrame[id] = targets[id] }
         animator.setTargets(targets, snap: snapAll ? Set(targets.keys) : snap)
         if !snapAll { for (id, slide) in slides { animator.start(id, from: slide.from, rate: slide.rate) } }
-        if !pictureSlides.relayout(from: from, eligible: pictures) { applier.send(animator.frames, windows: windows) }
+        // Apps draw the moves themselves, but not the ones that follow the pointer: those change with every mouse event.
+        let native = animations.enabled && animations.windows.enabled && animations.windows.native && !snapAll
+            && modifierDrag == nil && dragDrop == nil
+        let glides = native ? animator.handOver() : [:]
+        if !glides.isEmpty, clock == nil { applier.stats.reset() }
+        // A window that slides in goes to where it comes from first.
+        applier.send(glides.filter { slides[$0.key] != nil }, windows: windows)
+        if !pictureSlides.relayout(from: from, eligible: pictures) { applier.send(animator.frames, windows: windows, glides: glides) }
         startClockIfNeeded()
         updateBorder()
         updateDim()
@@ -2015,13 +2068,16 @@ final class WindowManager {
         guard !animator.isSettled, clock == nil else { return }
         applier.stats.reset()
         lastTick = CACurrentMediaTime()
-        clock = DisplayClock(fps: settings.animations.fps) { [weak self] in self?.tick() }
+        lastShown = lastTick
+        clock = DisplayClock(fps: settings.animations.fps) { [weak self] shown in self?.tick(shown: shown) }
     }
 
-    private func tick() {
+    /// `shown` is when the display shows the frame of this tick. The spring steps to that time and not to now, as Core Animation does.
+    private func tick(shown: CFTimeInterval) {
         let now = CACurrentMediaTime()
         defer { applier.stats.work(seconds: CACurrentMediaTime() - now) }
-        let changed = animator.step(dt: now - lastTick)
+        let changed = animator.step(dt: max(0, shown - lastShown))
+        lastShown = shown
         applier.stats.tick(interval: now - lastTick)
         lastTick = now
         applier.send(changed.filter { windows[$0.key] != nil }, windows: windows)
@@ -2110,6 +2166,7 @@ final class WindowManager {
             watcher(for: managed.info.pid)?.setFrame(id, inside.integral) { _ in group.leave() }
         }
         _ = group.wait(timeout: .now() + 3)
+        for pid in Set(windows.values.map(\.info.pid)) { watcher(for: pid)?.restoreInterface() }
     }
 
     func setMode(_ name: String) -> Bool {
@@ -2165,13 +2222,13 @@ final class WindowManager {
         if shown.values.contains(where: { settings(forWorkspace: $0.workspace).border.enabled }) { followBorder() }
         let tiledFrames = shown.filter { !$0.value.floating }.keys.compactMap(currentFrame(of:))
         titleBarPress = nil
-        if settings.mouse.movePreview, modifierDrag == nil, let pointer = CGEvent(source: nil)?.location {
-            if let id = WindowList.topmost(at: pointer, among: Set(shown.keys)), let frame = currentFrame(of: id),
+        if settings.mouse.movePreview || sidebarIsOpen, modifierDrag == nil, let pointer = CGEvent(source: nil)?.location {
+            if let id = WindowList.topmost(at: pointer, among: Set(shown.keys)), !applier.isGliding(id), let frame = currentFrame(of: id),
                pointer.y < frame.minY + MouseGesture.titleBar {
                 titleBarPress = (id, frame, false)
             }
         }
-        guard let tracker, animator.isSettled, let pointer = CGEvent(source: nil)?.location,
+        guard let tracker, animator.isSettled, !applier.isAnyGliding, let pointer = CGEvent(source: nil)?.location,
               MouseGesture.mayRearrange(at: pointer, frames: tiledFrames) else { return }
         let gesture = gestureCounter
         Task { @MainActor in
@@ -2186,7 +2243,7 @@ final class WindowManager {
         borderClock?.stop()
         borderClock = nil
         guard modifierDrag == nil else { return }
-        borderClock = DisplayClock(fps: 120) { [weak self] in self?.tickBorder() }
+        borderClock = DisplayClock(fps: 120) { [weak self] _ in self?.tickBorder() }
     }
 
     private func tickBorder() {
@@ -2278,8 +2335,52 @@ final class WindowManager {
             guard let frame = WindowList.bounds(of: press.id), MovePreview.isMoving(from: press.start, to: frame) else { return }
             titleBarPress?.moving = true
         }
+        if sidebarHover(press.id, pointer) { return clearDropPreview() }
         if windows[press.id]?.floating == true { return updateFloatDrop(of: press.id, pointer: pointer, native: true) }
         if !updateDrop(of: press.id, pointer: pointer, native: true) { showMovePreview(of: press.id, pointer: pointer) }
+    }
+
+    /// A drag by the title bar ends. On the sidebar it is the sidebar's drop, and macOS's move of the window is undone.
+    func nativeDragEnded(at pointer: CGPoint) {
+        guard let press = titleBarPress, press.moving, sidebarHover(press.id, pointer) else { return }
+        titleBarPress = nil
+        let floatStart = windows[press.id]?.floating == true ? press.start : nil
+        returnFromSidebar(press.id, from: WindowList.bounds(of: press.id), floatStart: floatStart)
+        sidebarDrop(press.id, pointer)
+    }
+
+    /// The dragged window is over the sidebar: the layout goes back to how it was and no placeholder shows.
+    func clearDropPreview() {
+        movePreview.hide()
+        floatDrag?.target = nil
+        guard var drop = dragDrop, drop.zone != .none else { return }
+        drop.zone = .none
+        dragDrop = drop
+        workspace(drop.workspace).engine = drop.original
+        relayout()
+    }
+
+    /// A window released on the sidebar ends its drag without a move of its own: a tiled one goes to its tile, a floating one
+    /// to `floatStart`. It springs there from `from`.
+    func returnFromSidebar(_ id: WindowID, from: CGRect?, floatStart: CGRect?) {
+        clearDropPreview()
+        let native = floatDrag?.native == true
+        floatDrag = nil
+        // Neither the border nor the read of a mouse resize may take the place under the sidebar for the window's.
+        borderClock?.stop()
+        borderClock = nil
+        borderLiveFrame = nil
+        gestureBaseline = nil
+        if finishDrop(from: from) { return }
+        springBack(id)
+        if let from { animator.seed(id, at: from) }
+        if let floatStart {
+            setFloatFrame(id, floatStart)
+            animator.place(id, at: floatStart)
+        }
+        if let managed = windows[id] { applier.resend(id, pid: managed.info.pid) }
+        relayout()
+        if native { endLayoutChange() }
     }
 
     /// Shows where the dragged floating window goes if it is dropped now: an edge or a corner of the screen, against another
@@ -2463,7 +2564,7 @@ final class WindowManager {
         let tolerance: CGFloat = 3
         var changed = false
         for (id, after) in frames {
-            guard let before = baseline[id], isLaidOutAndShown(id), let managed = windows[id] else { continue }
+            guard let before = baseline[id], !applier.isGliding(id), isLaidOutAndShown(id), let managed = windows[id] else { continue }
             let resized = abs(after.width - before.width) > tolerance || abs(after.height - before.height) > tolerance
             let moved = hypot(after.minX - before.minX, after.minY - before.minY) > tolerance
             guard resized || moved else { continue }

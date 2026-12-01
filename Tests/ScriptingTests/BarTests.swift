@@ -156,6 +156,10 @@ struct BarScriptTests {
         var pieces: [BarNode] { bridge.bars.first?.start.first?.children ?? [] }
         #expect(pieces.map(\.content) == ["T:1", " ", "2"])
         #expect(pieces.map(\.style.borderWidth) == [2, 0, 0])
+        let box = try #require(bridge.bars.first?.start.first)
+        host.barEvent(generation: bridge.barGeneration, key: box.key, name: "click", payload: [:])
+        host.flush()
+        #expect(bridge.dispatched == ["menu wm"])
         bridge.queryResults = ["menubar": .array([piece("resize", true)])]
         host.fire(event: "menubar_changed", payload: ["text": .string("resize")])
         host.flush()

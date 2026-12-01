@@ -93,6 +93,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
         }
     }
 
+    /// The menu of the icon at the pointer, for when a bar covers the icon. It returns when the menu closes.
+    func popUp() { item.menu?.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil) }
+
     /// The width of the icon; `nil` gives it its own width again. The icons left of it move with it, which is how a bar
     /// puts a real icon under its picture.
     func setLength(_ points: CGFloat?) { item.length = points ?? NSStatusItem.variableLength }

@@ -45,6 +45,7 @@ public enum StatusLabel {
         case .scrolling: return "S"
         case .master: return "M"
         case .monocle: return "O"
+        case .grid: return "G"
         case .floating: return "F"
         case nil: return "?"
         }

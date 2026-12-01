@@ -44,6 +44,7 @@ extension WindowManager {
         case "workspace": return workspaceCommand(words, flags, target: target)
         case "workspaces": return workspacesCommand(words, flags)
         case "window": return windowCommand(words, flags, id)
+        case "group": return groupCommand(words, flags, id)
         case "layout": return layoutGroup(words, flags, id)
         case "list", "query": return listCommand(words, flags, target: target)
         case "memory": return memoryCommand(words, flags)
@@ -106,6 +107,8 @@ extension WindowManager {
             }
             guard AppLauncher.launch(name) else { return fail("cannot find the app \(name)", 1, hint: "use its name as in /Applications, or its bundle id") }
             return ok()
+        case "strip":
+            return focusStrip(words.count == 2 ? words[1] : nil)
         case "column", "stack":
             guard let index = words.dropFirst().first.flatMap(LaneIndex.init(parsing:)) else {
                 return fail("focus \(first) needs first, last or a number", 2, usage: "focus \(first)")
@@ -240,6 +243,22 @@ extension WindowManager {
         return ok()
     }
 
+    /// The window used last in the other (or the named) strip, else its first one.
+    private func focusStrip(_ word: String?) -> ServerAnswer {
+        let wanted = word.flatMap(Orientation.init(rawValue:))
+        guard wanted != nil || word == "other" else { return fail("focus strip takes horizontal, vertical or other", 2, usage: "focus strip") }
+        guard let workspace = focusedWorkspace, let engine = workspace.engine as? ScrollingEngine else {
+            return fail("focus strip needs the scrolling layout", 1, hint: "switch with `wm layout set scrolling`")
+        }
+        let strip = wanted ?? (focused.flatMap { engine.strip(of: $0) } == .vertical ? .horizontal : .vertical)
+        let inStrip = engine.lanes(of: strip).flatMap { $0 }
+        guard let target = workspace.history.first(where: inStrip.contains) ?? inStrip.first else {
+            return fail("the \(strip.rawValue) strip is empty", 1, hint: "send a window there with `wm window send strip \(strip.rawValue)`")
+        }
+        focus(target)
+        return ok()
+    }
+
     private func focusStep(_ step: Int, wrap: Bool) -> ServerAnswer {
         guard let workspace = focusedWorkspace else { return fail("there is no workspace") }
         let floating = windows.filter { $0.value.workspace == workspace.name && $0.value.floating && !$0.value.isOutOfLayout }.keys.sorted()
@@ -352,6 +371,66 @@ extension WindowManager {
             if let problem = workspaceProblem(for: resolved) { return fail(problem) }
             showWorkspace(resolved, on: focusedMonitorID)
             if let target { focus(target) }
+            return ok()
+        }
+    }
+
+    private func groupCommand(_ words: [String], _ flags: Set<String>, _ id: WindowID?) -> ServerAnswer {
+        guard let sub = words.first, ["new", "add", "remove", "rename", "delete", "focus"].contains(sub) else {
+            return fail("group needs new, add, remove, rename, delete or focus", 2, usage: "group")
+        }
+        let usage = "group " + sub
+        if let bad = unknownOption(flags, allowed: [], usage: usage) { return bad }
+        let rest = Array(words.dropFirst())
+        let name = rest.joined(separator: " ")
+        let reserved = "next, prev and an empty name cannot be used"
+
+        if sub == "add" || sub == "remove" {
+            guard sub == "add" ? !name.isEmpty : rest.isEmpty else {
+                return fail(sub == "add" ? "group add needs a name" : "group remove takes no arguments", 2, usage: usage)
+            }
+            guard let id, let managed = windows[id] else { return fail("there is no window to put in a group") }
+            let space = workspace(managed.workspace)
+            if sub == "remove" {
+                guard space.groups.group(of: id) != nil else { return fail("this window is in no group") }
+                editGroups(of: space) { $0.remove(id) }
+                return ok()
+            }
+            return editGroups(of: space) { $0.add(id, to: name) } ? ok() : fail("cannot use the name '\(name)'", 2, usage: usage, hint: reserved)
+        }
+
+        guard let space = focusedWorkspace else { return fail("there is no focused workspace") }
+        func missing(_ name: String) -> ServerAnswer {
+            fail("there is no group '\(name)' on workspace \(space.name)", 1, hint: space.groups.groups.map(\.name).joined(separator: ", "))
+        }
+        if sub == "rename" {
+            guard rest.count == 2 else { return fail("group rename needs the old and the new name", 2, usage: usage, hint: "quote a name with spaces") }
+            guard space.groups.members(of: rest[0]) != nil else { return missing(rest[0]) }
+            return editGroups(of: space) { $0.rename(rest[0], to: rest[1]) } ? ok() : fail("cannot use the name '\(rest[1])'", 2, usage: usage, hint: "it is taken, or: " + reserved)
+        }
+        guard !name.isEmpty else { return fail("group \(sub) needs a name", 2, usage: usage) }
+        switch sub {
+        case "new":
+            return editGroups(of: space) { $0.create(name) } ? ok() : fail("cannot use the name '\(name)'", 2, usage: usage, hint: "it is taken, or: " + reserved)
+        case "delete":
+            return editGroups(of: space) { $0.delete(name) } ? ok() : missing(name)
+        default:
+            func usable(_ id: WindowID) -> Bool {
+                windows[id].map { $0.workspace == space.name && !$0.isOutOfLayout } ?? false
+            }
+            var target = name
+            if WindowGroups.reservedNames.contains(name) {
+                let current = focused.flatMap { space.groups.group(of: $0) }
+                guard let found = space.groups.next(after: current, by: name == "next" ? 1 : -1, where: { $0.members.contains(where: usable) }) else {
+                    return fail("no group of workspace \(space.name) has a window")
+                }
+                target = found
+            }
+            guard let members = space.groups.members(of: target) else { return missing(target) }
+            guard let window = space.history.first(where: { members.contains($0) && usable($0) }) ?? members.first(where: usable) else {
+                return fail("the group '\(target)' has no window to focus")
+            }
+            focus(window)
             return ok()
         }
     }
@@ -732,6 +811,26 @@ extension WindowManager {
         }
     }
 
+    private func stripGroup(_ words: [String], _ id: WindowID?) -> ServerAnswer {
+        let value = words.count == 3 ? words[2] : nil
+        switch words.dropFirst().first {
+        case "orientation":
+            let wanted = value.flatMap(ScrollOrientation.init(rawValue:))
+            guard wanted != nil || value == "toggle" else {
+                return fail("layout strip orientation takes horizontal, vertical, auto or toggle", 2, usage: "layout strip orientation")
+            }
+            return workspaceLayoutCommand(.stripOrientation(wanted), target: id, needs: .scrolling, name: "layout strip orientation")
+        case "side":
+            guard value == "left" || value == "right" || value == "toggle" else {
+                return fail("layout strip side takes left, right or toggle", 2, usage: "layout strip side")
+            }
+            return workspaceLayoutCommand(
+                .stripSide(value.flatMap(Direction.init(rawValue:))), target: id, needs: .scrolling, name: "layout strip side")
+        default:
+            return fail("layout strip takes orientation or side", 2, usage: "layout strip")
+        }
+    }
+
     private func layoutGroup(_ words: [String], _ flags: Set<String>, _ id: WindowID?) -> ServerAnswer {
         if let bad = unknownOption(flags, allowed: [], usage: "layout") { return bad }
         guard let sub = words.first else { return fail("layout needs a command", 2, usage: "layout") }
@@ -743,6 +842,7 @@ extension WindowManager {
             return walkLayoutHistory(sub == "undo" ? .undo : .redo, workspace: value.map(resolveWorkspaceName))
         case "balance": return workspaceLayoutCommand(.balance, target: id, clearMaximized: true, resend: true)
         case "master": return masterGroup(words, id)
+        case "strip": return stripGroup(words, id)
         case "flip": return rotateLayout()
         case "tile": return tile(value, target: id)
         case "rotate":
@@ -1106,7 +1206,7 @@ extension WindowManager {
 
     private func setLayout(_ name: String?) -> ServerAnswer {
         guard let kind = name.flatMap(LayoutKind.init(rawValue:)), let workspace = focusedWorkspace else {
-            return fail("layout set needs scrolling, tiling, master, monocle or floating", 2, usage: "layout set")
+            return fail("layout set needs scrolling, tiling, master, monocle, grid or floating", 2, usage: "layout set")
         }
         convert(workspace, to: kind)
         relayout()
@@ -1115,7 +1215,7 @@ extension WindowManager {
 
     private func setLayoutEverywhere(_ name: String?) -> ServerAnswer {
         guard let kind = name.flatMap(LayoutKind.init(rawValue:)) else {
-            return fail("workspace all needs scrolling, tiling, master, monocle or floating", 2, usage: "workspace all")
+            return fail("workspace all needs scrolling, tiling, master, monocle, grid or floating", 2, usage: "workspace all")
         }
         for workspace in workspaces.values where workspace.kind != kind { convert(workspace, to: kind) }
         settings.layout = kind

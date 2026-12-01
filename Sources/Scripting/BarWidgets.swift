@@ -245,14 +245,15 @@ break; done]]
 end
 
 -- The text of the menu bar icon of wm, which a bar over the menu bar of macOS hides: the workspaces as `wm.config
--- { menubar }` writes them, a binding mode or "...". `active` is the look of the piece on a background.
+-- { menubar }` writes them, a binding mode or "...". A click opens the menu of that icon. `active` is the look of the
+-- piece on a background.
 function widgets.indicator(bar, spec)
   local active, rest = take(spec, "active", {})
   local accent = wm.theme and wm.theme.accent or "#fab387"
   active = merge({
     padding = { 2, 6 }, radius = 7, background = accent .. "26", color = accent, border_color = accent, border_width = 1,
   }, active)
-  local box = bar:add(wm.ui.box(merge({ id = "indicator", spacing = 0 }, rest)))
+  local box = bar:add(wm.ui.box(merge({ id = "indicator", spacing = 0, on_click = function() wm.dispatch("menu wm") end }, rest)))
   local function draw()
     box:clear()
     for _, segment in ipairs(wm.query("menubar") or {}) do

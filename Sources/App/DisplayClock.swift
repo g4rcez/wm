@@ -6,13 +6,13 @@ import QuartzCore
 @MainActor
 final class DisplayClock: NSObject {
     private var link: CADisplayLink?
-    private let onTick: () -> Void
+    private let onTick: (CFTimeInterval) -> Void
 
-    init?(fps: Double, onTick: @escaping () -> Void) {
+    init?(fps: Double, onTick: @escaping (CFTimeInterval) -> Void) {
         self.onTick = onTick
         super.init()
         guard let screen = NSScreen.screens.max(by: { $0.maximumFramesPerSecond < $1.maximumFramesPerSecond }) else { return nil }
-        let link = screen.displayLink(target: self, selector: #selector(fire))
+        let link = screen.displayLink(target: self, selector: #selector(fire(_:)))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: min(30, Float(fps)), maximum: Float(fps), preferred: Float(fps))
         link.add(to: .main, forMode: .common)
         self.link = link
@@ -23,5 +23,6 @@ final class DisplayClock: NSObject {
         link = nil
     }
 
-    @objc private func fire() { onTick() }
+    /// Gives the time when the frame of this tick shows: motion computed for it is even, also when the tick itself is late.
+    @objc private func fire(_ link: CADisplayLink) { onTick(link.targetTimestamp) }
 }

@@ -25,7 +25,7 @@ struct CompletionTests {
     }
 
     @Test func aCommandWithSubcommandsAndADirectionCompletesBoth() {
-        #expect(words(complete(["focus", ""])) == ["back", "urgent", "urgent-or-last", "next", "prev", "mark", "app", "column", "stack", "window", "monitor", "layer", "left", "right", "up", "down"])
+        #expect(words(complete(["focus", ""])) == ["back", "urgent", "urgent-or-last", "next", "prev", "mark", "app", "column", "stack", "strip", "window", "monitor", "layer", "left", "right", "up", "down"])
     }
 
     @Test func aGroupCompletesItsSubcommandsWithTheirSummary() {
@@ -129,7 +129,7 @@ struct CommandSuggestionsTests {
         let result = commandSuggestions(for: "layout set ")
 
         #expect(result.partial == "")
-        #expect(result.words == ["scrolling", "tiling", "master", "monocle", "floating"])
+        #expect(result.words == ["scrolling", "tiling", "master", "monocle", "grid", "floating"])
     }
 
     @Test func theLastWordFiltersTheNextWords() {

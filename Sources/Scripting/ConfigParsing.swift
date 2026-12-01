@@ -196,7 +196,7 @@ let topLevelConfigKeys = [
     "layout", "workspaces", "gaps", "animations", "border", "dim", "pip", "focus_follows_mouse", "mouse_follows_focus",
     "start_at_login", "wrap_focus", "mouse", "trackpad", "workspace_back_and_forth", "tiling", "scrolling", "switcher", "prefix", "url",
     "tab_indicator", "binds", "zen", "special", "overview", "hints", "select", "keyboards", "floating", "master",
-    "commands", "menubar", "swallow", "urgent", "appearance",
+    "commands", "menubar", "swallow", "urgent", "appearance", "sidebar",
 ]
 
 private let appearanceKeys = [
@@ -338,9 +338,10 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
                 settings.animations.overlays.duration = seconds
             }
         }
-        if let windows = try animations.table("windows", allowed: ["enabled", "rate", "pictures"]) {
+        if let windows = try animations.table("windows", allowed: ["enabled", "rate", "pictures", "native"]) {
             try animationKind(windows, into: &settings.animations.windows)
             if let flag = try windows.bool("pictures") { settings.animations.windows.pictures = flag }
+            if let flag = try windows.bool("native") { settings.animations.windows.native = flag }
         }
         for (key, keyPath) in [("workspaces", \AnimationSettings.workspaces), ("special", \AnimationSettings.special)] {
             guard let table = try animations.table(key, allowed: ["enabled", "rate", "style"]) else { continue }
@@ -546,6 +547,12 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
 
     if let zen = try top.table("zen", allowed: ["width"]) {
         if let width = try zen.number("width", min: ZenSettings.minWidth, max: 1) { settings.zen.width = width }
+    }
+
+    if let sidebar = try top.table("sidebar", allowed: ["open", "side", "width"]) {
+        if let flag = try sidebar.bool("open") { settings.sidebar.open = flag }
+        if let side = try sidebar.choice("side", SidebarSettings.Side.self) { settings.sidebar.side = side }
+        if let width = try sidebar.number("width", min: SidebarSettings.minWidth, max: SidebarSettings.maxWidth) { settings.sidebar.width = width }
     }
 
     if let url = try top.table("url", allowed: ["allow"]), let allow = try url.strings("allow") {

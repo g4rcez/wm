@@ -4,6 +4,7 @@ public func makeEngine(_ kind: LayoutKind, settings: Settings) -> any LayoutEngi
     case .scrolling: ScrollingEngine(settings: settings)
     case .master: MasterEngine(settings: settings)
     case .monocle: MonocleEngine(settings: settings)
+    case .grid: GridEngine(settings: settings)
     }
 }
 
@@ -14,6 +15,7 @@ public enum LayoutState: Codable, Sendable {
     case scrolling(ScrollingEngine.State)
     case master(MasterEngine.State)
     case monocle(MonocleEngine.State)
+    case grid(GridEngine.State)
 
     public var kind: LayoutKind {
         switch self {
@@ -22,6 +24,7 @@ public enum LayoutState: Codable, Sendable {
         case .scrolling: .scrolling
         case .master: .master
         case .monocle: .monocle
+        case .grid: .grid
         }
     }
 }
@@ -33,5 +36,6 @@ public func makeEngine(restoring state: LayoutState, settings: Settings) -> any 
     case .scrolling(let saved): ScrollingEngine(settings: settings, state: saved)
     case .master(let saved): MasterEngine(settings: settings, state: saved)
     case .monocle(let saved): MonocleEngine(settings: settings, state: saved)
+    case .grid(let saved): GridEngine(settings: settings, state: saved)
     }
 }

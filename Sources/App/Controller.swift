@@ -56,6 +56,7 @@ final class AppController: HostBridge, @unchecked Sendable {
         return picker
     }()
     @MainActor private lazy var calendarPanel = CalendarPanel()
+    @MainActor private lazy var sidebar = SidebarController(manager: manager, bar: bar)
     @MainActor lazy var nativeMenu: NativeMenu = {
         let menu = NativeMenu()
         menu.passThrough = { [unowned self] in bar.passThrough($0) }
@@ -86,6 +87,7 @@ final class AppController: HostBridge, @unchecked Sendable {
     @MainActor var trayDebug: () -> String = { "" }
     @MainActor var onNotify: (String, TimeInterval) -> Void = { _, _ in }
     @MainActor var onShowDoctor: () -> Void = {}
+    @MainActor var showOwnMenu: () -> Void = {}
     @MainActor private(set) var bindRecords: [BindRecord] = []
 
     @MainActor init(manager: WindowManager, configURL: URL) {
@@ -126,8 +128,11 @@ final class AppController: HostBridge, @unchecked Sendable {
         }
         systemEvents = SystemEvents(emit: { [manager] name, payload in manager.events.emit(name, payload) })
         volume = VolumeWatcher { [manager] state in manager.events.emit("volume_changed", Self.payload(state)) }
-        manager.roomForWindows = { [unowned self] display in bar.room(of: display) }
-        bar.onRoomChange = { [manager] in manager.scheduleRefresh() }
+        manager.roomForWindows = { [unowned self] display in sidebar.room(of: display, in: bar.room(of: display)) }
+        bar.onRoomChange = { [unowned self] in
+            manager.scheduleRefresh()
+            sidebar.redraw()
+        }
         manager.runRuleCommand = { [unowned self] command, window in _ = run(command, target: window) }
         manager.events.add { [unowned self] name, payload in
             host.fire(event: name, payload: payload)
@@ -263,6 +268,11 @@ final class AppController: HostBridge, @unchecked Sendable {
                 return fail("overview takes open, close or toggle", 2, usage: "overview")
             }
             return onMain { switcher.overview(mode: mode ?? "toggle").map { fail($0) } ?? ok() }
+        case "sidebar":
+            let parsed = parseToggleArguments(Array(args.dropFirst()))
+            if let bad = unknownOption(parsed.flags, allowed: [], usage: "sidebar") { return bad }
+            guard parsed.isValid else { return fail("sidebar takes open, close or toggle", 2, usage: "sidebar") }
+            return onMain { sidebar.toggle(parsed.mode ?? .toggle); return ok() }
         case "hints", "scroll":
             let isHints = args[0] == "hints"
             let (scope, parsed) = isHints
@@ -313,8 +323,13 @@ final class AppController: HostBridge, @unchecked Sendable {
             }
         case "menu":
             let words = Array(args.dropFirst())
-            guard words.isEmpty || words == ["apple"] else { return fail("menu takes apple or nothing", 2, usage: "menu") }
-            return onMain { showMenu(of: target, apple: words == ["apple"]) }
+            guard words.isEmpty || words == ["apple"] || words == ["wm"] else { return fail("menu takes apple, wm or nothing", 2, usage: "menu") }
+            return onMain {
+                guard words == ["wm"] else { return showMenu(of: target, apple: words == ["apple"]) }
+                // The menu holds the main thread until it closes, so the command answers first.
+                Task { @MainActor [self] in showOwnMenu() }
+                return ok()
+            }
         case "palette":
             return onMain { palette.command(Array(args.dropFirst())).map { fail($0, 2, usage: "palette") } ?? ok() }
         case "layout" where args == ["layout", "tile"]:
@@ -553,6 +568,7 @@ final class AppController: HostBridge, @unchecked Sendable {
         manager.apply(settings: next, rules: manager.rules, workspaceLayouts: manager.workspaceLayouts, workspaceRules: manager.workspaceRules)
         input.tap.setPointerTracking(next.focusFollowsMouse.enabled)
         bar.hidesNativeBar = next.menuBar.hideNative
+        sidebar.configure()
         updateTrackpad(next.trackpad)
         return ok()
     }
@@ -899,6 +915,7 @@ final class AppController: HostBridge, @unchecked Sendable {
             settings: loaded.settings, rules: loaded.rules, workspaceLayouts: loaded.workspaceLayouts,
             workspaceRules: loaded.workspaceRules)
         bar.hidesNativeBar = loaded.settings.menuBar.hideNative
+        sidebar.configure()
         MenuBarSpacing.apply(loaded.settings.menuBar.compact)
         applySystemShortcuts()
         input.tap.setPointerTracking(loaded.settings.focusFollowsMouse.enabled)

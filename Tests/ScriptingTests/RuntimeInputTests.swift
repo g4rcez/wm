@@ -55,7 +55,7 @@ struct RuntimeInputTests {
         ("--app Notes foo", "exec: --timeout and --app need an option for the window"),
         ("--width 2 foo", "exec: --width must be between 0.05 and 1"),
         ("--size 5 foo", "exec: --size needs <width>,<height>"),
-        ("--layout grid foo", "exec: --layout must be scrolling, tiling, master or monocle"),
+        ("--layout spiral foo", "exec: --layout must be scrolling, tiling, master, monocle or grid"),
     ])
     func badExecOptionsAreErrors(text: String, expected: String) {
         let error = #expect(throws: ConfigError.self) { _ = try parseExecRule(text) }

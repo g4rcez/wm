@@ -193,6 +193,11 @@ extension WindowManager {
         space.history = history + space.history.filter { !history.contains($0) }
         space.maximized = Set(saved.maximized.compactMap { mapping[$0] })
         space.fullscreen = saved.fullscreen.flatMap { mapping[$0] }
+        if var groups = saved.groups {
+            groups.prune(keeping: Set(mapping.keys))
+            groups.relabel(mapping)
+            editGroups(of: space) { $0.merge(groups) }
+        }
         layoutHistory.forget(name)
         events.emit("layout_changed", ["workspace": .string(name), "layout": .string(space.kind.rawValue)])
     }

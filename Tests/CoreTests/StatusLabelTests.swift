@@ -105,5 +105,6 @@ struct StatusLabelTests {
         #expect(text([], current: status("3", .master), settings) == "M:3")
         #expect(text([], current: status("9"), floating: true, settings) == "float:9")
         #expect(StatusLabel.letter(layout: .monocle, floating: false, modes: [:]) == "O")
+        #expect(StatusLabel.letter(layout: .grid, floating: false, modes: [:]) == "G")
     }
 }

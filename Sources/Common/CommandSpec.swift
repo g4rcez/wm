@@ -63,6 +63,10 @@ public let commandSections: [CommandSection] = [
         CommandSpec(
             "focus stack", "<first|last|n>", "", "Focus a window of this column (scrolling).",
             example: "wm focus stack first"),
+        CommandSpec(
+            "focus strip", "<horizontal|vertical|other>", "", "Focus the other strip (scrolling).",
+            details: "It takes the window of that strip that had the focus last, or its first one. `other` is the strip that the focused\nwindow is not in. It fails when the strip has no window.",
+            example: "wm focus strip other"),
         CommandSpec("focus window", "<id>", "", "Focus a window by id (see `wm list windows`).", example: "wm focus window 3042"),
         CommandSpec(
             "focus monitor", "<monitor>", "", "Focus another monitor.",
@@ -152,6 +156,22 @@ public let commandSections: [CommandSection] = [
             example: "wm window group next"),
         CommandSpec("window ungroup", "", "", "Take the window out of its float group."),
         CommandSpec(
+            "group new", "<name>", "", "Make an empty window group on the workspace.",
+            details: "A group is a named set of windows of one workspace, listed together in `wm sidebar`. It changes nothing in the layout, and every\nwindow stays on screen. A window is in one group at most. Groups are saved across restarts. They are not the float groups of\n`window group`. The names next and prev cannot be used.",
+            example: "wm group new web"),
+        CommandSpec(
+            "group add", "<name>", "", "Put the window in a group, which is made when missing.",
+            example: "wm group add web"),
+        CommandSpec("group remove", "", "", "Take the window out of its group."),
+        CommandSpec(
+            "group rename", "<old> <new>", "", "Rename a group of the workspace.",
+            example: "wm group rename \"Group 1\" web"),
+        CommandSpec("group delete", "<name>", "", "Delete a group; its windows stay, in no group."),
+        CommandSpec(
+            "group focus", "<name|next|prev>", "", "Focus the window of a group that you used last.",
+            details: "next and prev go from the group of the focused window to the next or previous group that has a window, and wrap around.",
+            example: "wm group focus next"),
+        CommandSpec(
             "window send workspace", "<name>", "[--stay] [--tile] [--column]", "Send the window to a workspace; --stay keeps the view.",
             details: "The name can also be next, prev or empty (see `wm help workspace`). On an empty workspace the window arrives maximized; on one that has windows it joins the layout and the\nlayout is balanced. With --tile it only joins the layout. `special:<name>` is a special workspace.\nWith --column the whole column goes (scrolling), with its stack, width and tabs, and joins the layout like --tile.\nThe workspace that the window is on already changes nothing.",
             example: "wm window send workspace 3 --stay"),
@@ -168,7 +188,7 @@ public let commandSections: [CommandSection] = [
             example: "wm workspace next"),
         CommandSpec(
             "workspace all", "<layout>", "", "Give every workspace this layout.",
-            details: "`layout` is scrolling, tiling, master, monocle or floating, as in `layout set`. It converts every workspace, special\nones too, and the workspaces that open later get it as well, until a reload of the config says another default. Into\n`floating`, the windows float where they are.",
+            details: "`layout` is scrolling, tiling, master, monocle, grid or floating, as in `layout set`. It converts every workspace, special\nones too, and the workspaces that open later get it as well, until a reload of the config says another default. Into\n`floating`, the windows float where they are.",
             example: "wm workspace all scrolling"),
         CommandSpec(
             "workspace move monitor", "<monitor>", "", "Move this workspace to another monitor.",
@@ -187,7 +207,7 @@ public let commandSections: [CommandSection] = [
     CommandSection(title: "Layout", specs: [
         CommandSpec(
             "layout set", "<layout>", "", "Switch the layout of the workspace.",
-            details: "`layout` is scrolling, tiling, master, monocle or floating. The layout belongs to the workspace: the other workspaces keep theirs. `wm list workspaces` shows each one.\n`floating` floats every window where it is, and a window that opens floats in the frame that tiling would give it. A window that\nthe old layout hid (monocle, a column scrolled away) floats on the screen. A switch to another layout leaves the windows floating;\nonly the windows that open later are tiled. The layout that the workspace already has changes nothing.",
+            details: "`layout` is scrolling, tiling, master, monocle, grid or floating. The layout belongs to the workspace: the other workspaces keep theirs. `wm list workspaces` shows each one.\n`floating` floats every window where it is, and a window that opens floats in the frame that tiling would give it. A window that\nthe old layout hid (monocle, a column scrolled away) floats on the screen. A switch to another layout leaves the windows floating;\nonly the windows that open later are tiled. The layout that the workspace already has changes nothing.",
             example: "wm layout set master"),
         CommandSpec(
             "layout master promote", "", "", "Swap the window with the master.",
@@ -204,6 +224,14 @@ public let commandSections: [CommandSection] = [
             "layout master orientation", "[place]", "", "Move the master area (master layout).",
             details: "`place` is left, right, top, bottom, center or next. left, right, top and bottom put the master on that side. center puts it in the middle with the stack on both sides.\nWithout a name, or with next, it goes to the next one in that order.",
             example: "wm layout master orientation center"),
+        CommandSpec(
+            "layout strip orientation", "<way>", "", "Turn the strip of the workspace (scrolling).",
+            details: "`way` is horizontal, vertical, auto (vertical on a monitor taller than wide) or toggle. It wins over\n`scrolling.orientation` on this workspace until it takes another layout or wm stops without saving its state.",
+            example: "wm layout strip orientation toggle"),
+        CommandSpec(
+            "layout strip side", "<left|right|toggle>", "", "Move the zone of the second strip (scrolling).",
+            details: "It wins over `scrolling.vertical.side` on this workspace. When the main strip runs vertically, left is the top of the\nscreen and right is the bottom.",
+            example: "wm layout strip side toggle"),
         CommandSpec(
             "layout balance", "", "", "Give every window (or column) an equal share.",
             details: "It acts on the whole workspace, so no window has to be in focus (a floating window, or the desktop, is fine). It also ends maximize and fullscreen on that workspace, and a maximized scrolling column takes its share with the others. In scrolling, the windows of a stack get equal heights (or widths) and the\nvertical zone goes back to its configured width. With no window in focus, scrolling balances both strips. It writes the size and position of every tiled window again, so a window that you or its app resized goes back to its share."),
@@ -252,6 +280,10 @@ public let commandSections: [CommandSection] = [
             details: "The other windows of the workspace are moved off screen, like the windows of a hidden workspace; the layout is not changed.\nFocusing another window shows that one instead. `zen.width` in the config sets the width (default 0.7 of the work area).\nWithout an argument it turns the mode on or off. A fullscreen window wins over it.",
             example: "wm zen"),
         CommandSpec(
+            "sidebar", "[open|close|toggle]", "", "Show workspaces and window groups at a screen edge.",
+            details: "It lists every workspace, and the windows of the focused one sorted by their groups (see `wm help group new`). A click focuses a\nwindow, shows a workspace or focuses a group. Drag a row, or a window itself, onto a window to group the two, onto a group to\njoin it, onto New Group to start one, onto the Windows header to leave its group, or onto a workspace to send it there. The\nright click on a group deletes it. The tiled windows make room for it. It stays on the display that had the focus when it\nopened. `sidebar` in the config sets the side, the width and whether it is open at start.",
+            example: "wm sidebar"),
+        CommandSpec(
             "overview", "[open|close|toggle]", "", "Show all workspaces; type to search a window.",
             details: "Every workspace is a small copy of its screen, in one column that scrolls; yours is in the middle. Typing searches, the\narrows move, Return focuses, Cmd-W closes the selected window, and dragging a window onto another workspace moves it there.\nWithout an argument it opens or closes the overview; `open` and `close` do only that (the swipes of 4 fingers use them)."),
         CommandSpec(
@@ -283,8 +315,8 @@ public let commandSections: [CommandSection] = [
             details: "The palette opens where you last dragged it. This forgets that spot: the palette opens centered, a little above the\nmiddle, again. Cmd-0 does the same while the palette is open.",
             example: "wm palette reset"),
         CommandSpec(
-            "menu", "[apple]", "", "Show the menus of the app, or the Apple menu.",
-            details: "It reads the menu bar of the app of the window (the focused app) and shows it as a menu at the mouse pointer. An item\nthat you choose runs in that app. It shows what the app gives to the Accessibility API; an app that fills its menus\nonly when you open them can show fewer items. `wm menu apple` shows the Apple menu, as the `apple` widget of the bar does.",
+            "menu", "[apple|wm]", "", "Show the menus of the app, of Apple or of wm.",
+            details: "It reads the menu bar of the app of the window (the focused app) and shows it as a menu at the mouse pointer. An item\nthat you choose runs in that app. It shows what the app gives to the Accessibility API; an app that fills its menus\nonly when you open them can show fewer items. `wm menu apple` shows the Apple menu, as the `apple` widget of the bar does.\n`wm menu wm` shows the menu of the wm icon (tile windows, reload, doctor, quit), as the `indicator` widget does.",
             example: "wm menu"),
         CommandSpec(
             "mode", "<name|back>", "", "Switch the binding mode (`back`: the one before).",

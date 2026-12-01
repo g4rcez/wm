@@ -36,7 +36,7 @@ public func renderSkill() -> String {
         "",
         "## Workspaces, monitors and layouts",
         "",
-        "- A workspace has a name (a number, or `special:<name>` for a special one) and a layout: `scrolling`, `tiling`, `master`, `monocle` or `floating`.",
+        "- A workspace has a name (a number, or `special:<name>` for a special one) and a layout: `scrolling`, `tiling`, `master`, `monocle`, `grid` or `floating`.",
         "- A monitor is `left`, `right`, `up`, `down`, `next`, `prev`, `last`, a role (`main`, `secondary`, `tertiary`), a number (1 is the leftmost) or part of its name.",
         "- `<dir>` is `left`, `right`, `up` or `down`.",
         "",

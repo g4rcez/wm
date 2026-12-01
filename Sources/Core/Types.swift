@@ -4,7 +4,7 @@ import Foundation
 /// Native window id (`CGWindowID`).
 public typealias WindowID = UInt32
 
-public enum Direction: String, Sendable, CaseIterable {
+public enum Direction: String, Sendable, CaseIterable, Codable {
     case left, right, up, down
 
     public var opposite: Direction {
@@ -201,6 +201,10 @@ public enum LayoutCommand: Sendable, Equatable {
     case resizeDirection(Direction, CGFloat)
     /// scrolling: move the focused window into the horizontal strip (`.horizontal`) or the vertical strip (`.vertical`).
     case sendToStrip(Orientation)
+    /// scrolling: which way the main strip of this workspace runs, over the config. `nil` turns it the other way.
+    case stripOrientation(ScrollOrientation?)
+    /// scrolling: the side (`.left` or `.right`) of the zone of the second strip, over the config. `nil` is the other side.
+    case stripSide(Direction?)
     /// scrolling: the focused window and the windows after it form a group that fills one screen in this pattern.
     /// tiling: all windows of the workspace take this pattern (there must be exactly as many as the pattern has cells).
     case applyTemplate(SplitTemplate)

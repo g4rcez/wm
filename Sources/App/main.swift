@@ -56,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onConfigError = { [menu] message in menu?.setError(message) }
         controller.nativeMenu.setLength = { [menu] points in menu?.setLength(points) }
         controller.onShowDoctor = { [weak self] in self?.showDoctor() }
+        controller.showOwnMenu = { [menu] in menu?.popUp() }
         controller.onNotify = { [weak self] text, seconds in
             guard let self else { return }
             noticeTimer?.invalidate()

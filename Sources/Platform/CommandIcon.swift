@@ -198,6 +198,11 @@ public enum CommandIcon {
             fill(NSRect(x: 4, y: 5.5, width: 8, height: 8), accent, radius: 1.5)
             fill(NSRect(x: 13, y: 9.5, width: 5, height: 4), frame.withAlphaComponent(0.6), radius: 1.5)
             fill(NSRect(x: 13, y: 5.5, width: 5, height: 3.2), frame.withAlphaComponent(0.6), radius: 1.5)
+        case .layoutGrid:
+            for index in 0..<4 {
+                let x = 4 + CGFloat(index % 2) * 7.5, y = 5.5 + CGFloat(index / 2) * 4.4
+                fill(NSRect(x: x, y: y, width: 6.5, height: 3.6), index == 2 ? accent : frame.withAlphaComponent(0.6), radius: 1)
+            }
         case .layoutScrolling:
             fill(NSRect(x: 3.5, y: 5.5, width: 4.5, height: 8), frame.withAlphaComponent(0.5), radius: 1)
             fill(NSRect(x: 8.5, y: 5.5, width: 6, height: 8), accent, radius: 1)

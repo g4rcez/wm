@@ -168,7 +168,7 @@ public func paletteListLayout(sections: [String]) -> [PaletteListItem] {
 /// The picture that a command gets in the palette. Each case has its own drawing.
 public enum CommandGlyph: Equatable, Sendable {
     case focus(Direction), focusBack, move(Direction), swap(Direction), resize, close, float, fullscreen, maximize
-    case nativeFullscreen, mark, sendWorkspace, sendMonitor, workspace, special, layoutTiling, layoutScrolling, layoutMaster
+    case nativeFullscreen, mark, sendWorkspace, sendMonitor, workspace, special, layoutTiling, layoutScrolling, layoutMaster, layoutGrid
     case balance, rotate, flip, split, column, stack, preselect, overview, switcher, pointer, mode, notify, daemon, generic
 }
 
@@ -183,6 +183,7 @@ public func commandGlyph(for words: [String]) -> CommandGlyph {
     case "workspace move monitor": return .sendMonitor
     case "layout set scrolling": return .layoutScrolling
     case "layout set master": return .layoutMaster
+    case "layout set grid": return .layoutGrid
     case "window native-fullscreen": return .nativeFullscreen
     default: break
     }

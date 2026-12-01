@@ -753,6 +753,12 @@ struct LuaHostTests {
         #expect(animations.special.rate == nil)
     }
 
+    @Test func theAppsCanDrawTheWindowMoves() throws {
+        let config = try host.load(configURL: dir.write("init.lua", "wm.config { animations = { windows = { native = true } } }"))
+        #expect(config.settings.animations.windows.native)
+        #expect(!AnimationKind().native)
+    }
+
     @Test func overlayFadesHaveTheirOwnAnimationSetting() throws {
         let defaults = try host.load(configURL: dir.write("init.lua", "wm.config { layout = 'tiling' }"))
         #expect(defaults.settings.animations.overlays == OverlayAnimation())
@@ -951,7 +957,7 @@ struct LuaHostTests {
     }
 
     @Test(arguments: [
-        ("wm.config { menubar = { modes = { grid = 'G' } } }", "unknown key 'menubar.modes.grid'"),
+        ("wm.config { menubar = { modes = { spiral = 'S' } } }", "unknown key 'menubar.modes.spiral'"),
         ("wm.config { menubar = { modes = { tiling = 1 } } }", "'menubar.modes.tiling' must be a string"),
         ("wm.config { menubar = { modes = 'T' } }", "'menubar.modes' must be a table"),
     ])
@@ -1615,7 +1621,7 @@ struct LuaHostTests {
     @Test(arguments: [
         ("wm.config { gapz = 1 }", "unknown key 'gapz'"),
         ("wm.config { gaps = { innr = 1 } }", "unknown key 'gaps.innr'"),
-        ("wm.config { layout = 'grid' }", "'layout' must be one of"),
+        ("wm.config { layout = 'spiral' }", "'layout' must be one of"),
         ("wm.config { border = { active = 'red' } }", "'border.active' must be a color"),
         ("wm.config { border = { active = '#12345' } }", "'border.active' must be a color"),
         ("wm.config { layout = 'dwindle' }", "'layout' must be one of"),
@@ -1676,7 +1682,7 @@ struct LuaHostTests {
         ("wm.rule { app = 'x', focus = 'no' }", "'focus' must be true or false"),
         ("wm.rule { app = 'x', maximize = 1 }", "'maximize' must be true or false"),
         ("wm.rule { app = 'x', size = { 1 } }", "'size' must be { width, height }"),
-        ("wm.workspace('1', { layout = 'grid' })", "'layout' must be one of"),
+        ("wm.workspace('1', { layout = 'spiral' })", "'layout' must be one of"),
         ("wm.workspace('1', {})", "'1' needs at least one option"),
         ("wm.workspace('1', { default = true })", "has 'default' and needs a 'monitor' too"),
         ("wm.workspace('1', { monitor = 0 })", "'monitor' must be a whole number, at least 1"),

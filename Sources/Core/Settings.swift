@@ -4,6 +4,7 @@ import Foundation
 public enum LayoutKind: String, Sendable, CaseIterable, Codable {
     case tiling, scrolling, master
     case monocle
+    case grid
     case floating
 }
 
@@ -96,7 +97,7 @@ public enum ColumnDisplay: String, Sendable, CaseIterable {
     case normal, tabbed
 }
 
-public enum ScrollOrientation: String, Sendable, CaseIterable {
+public enum ScrollOrientation: String, Sendable, CaseIterable, Codable {
     case horizontal
     case vertical
     case auto
@@ -130,6 +131,8 @@ public struct AnimationKind: Sendable, Equatable {
     public var style: WorkspaceSlide.Style = .none
     /// Only `windows` has it: the moves slide pictures of the windows (Screen Recording) and not the windows themselves.
     public var pictures = false
+    /// Only `windows` has it: each app draws the moves of its windows, wm writes the new frame once.
+    public var native = false
     public init() {}
 }
 
@@ -148,7 +151,7 @@ public struct AnimationSettings: Sendable, Equatable {
     public var workspaces = AnimationKind()
     public var special = AnimationKind()
     public var fps: Double = 120
-    public var rate: Double = 16
+    public var rate: Double = 22
     public init() {}
 }
 
@@ -258,6 +261,17 @@ public struct CommandSettings: Sendable, Equatable {
         return (layer?.mode ?? mode, layer?.timeout ?? timeout)
     }
 
+    public init() {}
+}
+
+public struct SidebarSettings: Sendable, Equatable {
+    public enum Side: String, Sendable, CaseIterable { case left, right }
+    public static let minWidth = 120.0
+    public static let maxWidth = 600.0
+    /// Whether the sidebar is open when wm starts.
+    public var open = false
+    public var side = Side.left
+    public var width = 240.0
     public init() {}
 }
 
@@ -454,6 +468,7 @@ public struct Settings: Sendable, Equatable {
     public var commands = CommandSettings()
     public var binds = BindSettings()
     public var zen = ZenSettings()
+    public var sidebar = SidebarSettings()
     public var special = SpecialSettings()
     public var floating = FloatingSettings()
     public var keyboards = KeyboardSettings()
@@ -469,7 +484,7 @@ public struct Settings: Sendable, Equatable {
         switch layout {
         case .tiling, .floating: tiling.templates
         case .scrolling: scrolling.templates
-        case .master, .monocle: []
+        case .master, .monocle, .grid: []
         }
     }
 }

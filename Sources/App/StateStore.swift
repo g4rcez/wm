@@ -22,6 +22,7 @@ struct SavedWorkspace: Codable {
     var history: [WindowID]
     var maximized: [WindowID]
     var fullscreen: WindowID?
+    var groups: WindowGroups? = nil
 }
 
 struct SavedState: Codable {

@@ -28,10 +28,11 @@ extension Settings {
         let all = animations
         func seconds(_ value: Double) -> String { String(format: "%g", value) + " s" }
         func spring(_ kind: AnimationKind) -> String { "rate " + String(format: "%g", kind.rate ?? all.rate) }
+        let native = all.windows.native && all.windows.enabled
         func slide(_ kind: AnimationKind) -> AnimationStatus {
             AnimationStatus(
                 name: "", enabled: all.enabled && kind.enabled && kind.style != .none,
-                detail: kind.style == .none ? "style none (the windows jump)" : "style \(kind.style.rawValue), \(spring(kind))")
+                detail: kind.style == .none ? "style none (the windows jump)" : "style \(kind.style.rawValue), \(native ? "drawn by each app" : spring(kind))")
         }
         func named(_ name: String, _ status: AnimationStatus) -> AnimationStatus {
             AnimationStatus(name: name, enabled: status.enabled, detail: status.detail)
@@ -47,7 +48,9 @@ extension Settings {
         return [
             AnimationStatus(
                 name: "windows", enabled: all.enabled && all.windows.enabled,
-                detail: "\(spring(all.windows)), \(String(format: "%g", all.fps)) fps\(all.windows.pictures ? ", pictures" : "")"),
+                detail: all.windows.native && !all.windows.pictures
+                    ? "native (each app draws its moves)"
+                    : "\(spring(all.windows)), \(String(format: "%g", all.fps)) fps\(all.windows.pictures ? ", pictures" : "")"),
             workspaces(slide(all.workspaces)),
             named("special", slide(all.special)),
             AnimationStatus(
