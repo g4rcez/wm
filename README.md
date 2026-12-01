@@ -90,7 +90,8 @@ that macOS does not use itself.
   several commands (`wm.commands = { mode = "persistent" }`). See [Configuration](https://wm.garcez.dev/docs/config).
 - **Binding modes:** a separate set of keys, for example a resize mode. Modes can end after one key (`once`) and go back to the
   mode before them (`mode back`).
-- **Key panel** (like which-key.nvim). It lists the keys that you can press in a mode or after a prefix.
+- **Key panel** (like which-key.nvim). It lists the keys that you can press in a mode or after a prefix,
+  after a delay that you can set (1 second by default).
   See [Configuration](https://wm.garcez.dev/docs/config).
 - **Bind options:** `description`, `repeating`, `release`, `long_press` and `universal`.
 - **Shortcuts window:** the menu bar item **Shortcuts…** adds, edits and deletes binds (type the keys or record them), and

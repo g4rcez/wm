@@ -49,7 +49,7 @@ To start from an example and change it in the browser, use the [Playground](/pla
 
 `scrolling` keys: `presets = { 0.33, 0.5, 0.66, 1.0 }`, `default_width = 0.5`, `center = "on-overflow"`, `always_center_single_column = false` (a lone column is centered), `default_column_display = "normal"` (`"tabbed"`: every new column is a tab stack), `orientation = "horizontal"` (`"vertical"`: rows scroll up and down; `"auto"`: vertical on a portrait monitor), `single_window_fit = "fill"` (or `"keep"` the width), `visible_columns = 0` (3: with 2 columns, they grow to fill the screen), `preset_heights = { 0.33, 0.5, 0.66 }` (`layout stack height cycle` walks it), `sliver_width = 8`, `sliver_height = 0.9`, `vertical = { side = "right", width = 0.25, row_height = 0.5 }` (`side`: left or right).
 
-`prefix.label` (the key panel): `enabled = true`, `show_keys = true`, `position = "bottom-center"` (also `top-left`, `top-center`, `top-right`, `center`, `bottom-left`, `bottom-right`), `offset = { x = 0, y = 0 }`, `font_size = 11`, `font = ""` (the system font).
+`prefix.label` (the key panel): `enabled = true`, `show_keys = true`, `delay = 1` (seconds; see [Key panel](#key-panel)), `position = "bottom-center"` (also `top-left`, `top-center`, `top-right`, `center`, `bottom-left`, `bottom-right`), `offset = { x = 0, y = 0 }`, `font_size = 11`, `font = ""` (the system font).
 
 ### Animations
 
@@ -198,6 +198,12 @@ A sequence ends after one command. `wm.commands = { mode = "persistent", timeout
 ### Key panel
 
 While a mode other than `main` is active, or a prefix waits, a panel lists the keys you can press, with their `description` or else their command. Binds with `hidden = true` are left out. A key that starts a longer sequence shows `…`. `prefix.label.show_keys = false` leaves only the mode chip. The hints, scroll and select modes use the same panel.
+
+The panel waits 1 second before it shows, so it stays away when you know the keys. `prefix.label.delay` sets the wait in seconds; `0` shows it at once. The wait starts at the prefix or at the mode change, and more keys do not start it again. A panel that is on screen changes at once. The menu bar icon, `wm notify` messages and the panel of the hints, scroll and select modes do not wait.
+
+```lua
+wm.config { prefix = { label = { delay = 0.5 } } }
+```
 
 ### Hyper key and remaps
 
