@@ -1,0 +1,1149 @@
+---
+import Base from "../layouts/Base.astro";
+import CodeTabs from "../components/CodeTabs.astro";
+import { barLua, initLua, presets, snippets } from "../lib/playground";
+
+type Option = [string, string];
+interface Field {
+  path: string;
+  label: string;
+  type: "check" | "number" | "range" | "select" | "color" | "text";
+  options?: Option[];
+  min?: number;
+  max?: number;
+  /** Shown only while the value at a path is one of these, as "bar.look:blur|solid". */
+  when?: string;
+}
+interface Section {
+  title: string;
+  open?: boolean;
+  note?: string;
+  fields?: Field[];
+  /** Lists that the script fills. */
+  lists?: { path: string; label: string; add?: string }[];
+}
+
+const same = (...values: string[]): Option[] => values.map((value) => [value, value]);
+const check = (path: string, label: string): Field => ({ path, label, type: "check" });
+const number = (path: string, label: string, min: number, max: number): Field => ({ path, label, type: "number", min, max });
+const range = (path: string, label: string, min: number, max: number, when?: string): Field => ({ path, label, type: "range", min, max, when });
+const select = (path: string, label: string, options: Option[]): Field => ({ path, label, type: "select", options });
+
+const bar: Section[] = [
+  {
+    title: "Bar",
+    open: true,
+    fields: [
+      check("bar.enabled", "Show a bar"),
+      select("bar.look", "Look", [["solid", "Solid"], ["blur", "Blurred"], ["glass", "Glass"], ["clear", "Clear glass"], ["islands", "Glass islands"]]),
+      select("bar.position", "Position", same("top", "bottom", "left", "right")),
+      range("bar.size", "Thickness", 22, 64),
+      range("bar.margin", "Margin", 0, 24),
+      range("bar.radius", "Corner radius", 0, 24),
+      range("bar.fontSize", "Text size", 10, 20),
+      { path: "bar.color", label: "Color", type: "color", when: "bar.look:solid|blur|glass|clear" },
+      range("bar.opacity", "Color opacity (%)", 0, 100, "bar.look:solid|blur|glass|clear"),
+      range("bar.blur", "Blur level", 0, 100, "bar.look:blur"),
+      check("bar.reserve", "Keep windows out of the bar"),
+      check("bar.hideNative", "Cover the menu bar of macOS"),
+    ],
+  },
+  {
+    title: "Widgets",
+    open: true,
+    note: "Each built-in widget goes in one place. “custom” is an item that shows the output of a shell command.",
+    lists: [
+      { path: "bar.left", label: "Left (top on a side bar)" },
+      { path: "bar.center", label: "Center" },
+      { path: "bar.right", label: "Right (bottom on a side bar)" },
+    ],
+  },
+  {
+    title: "Workspace indicator",
+    note: "The text of the menu bar icon and of the indicator widget. {mode}, {name}, {count} and {layout} are replaced.",
+    fields: [
+      select("menubar.workspaces", "List", [["occupied", "Every workspace with windows"], ["current", "Only the one in focus"]]),
+      { path: "menubar.current", label: "Text of the workspace in focus", type: "text" },
+    ],
+  },
+];
+
+const windows: Section[] = [
+  {
+    title: "Layout and gaps",
+    fields: [
+      select("layout", "Layout", same("tiling", "scrolling", "master", "monocle", "floating")),
+      range("gaps.inner", "Gap between windows", 0, 40),
+      range("gaps.outer", "Gap at the screen edge", 0, 40),
+      check("gaps.smart", "No gaps for a single window"),
+      number("maxWorkspaces", "Most workspaces", 1, 999),
+      check("border.enabled", "Border on the focused window"),
+      { path: "border.color", label: "Border color", type: "color", when: "border.enabled:true" },
+      { ...range("border.width", "Border width", 1, 10), when: "border.enabled:true" },
+    ],
+  },
+  {
+    title: "Behavior",
+    fields: [
+      check("wrapFocus", "Focus goes around at the edges"),
+      check("focusFollowsMouse", "Focus follows the mouse"),
+      check("mouseFollowsFocus", "Mouse follows the focus"),
+      check("pointerFollowsMonitor", "Pointer goes to the focused monitor"),
+      check("rememberFloating", "Floating windows reopen where they closed"),
+      check("swallow", "Terminal swallowing"),
+      check("startAtLogin", "Start at login"),
+      select("trackpadFingers", "Swipe fingers", [["3", "3"], ["4", "4"]]),
+    ],
+  },
+  {
+    title: "Look and animations",
+    fields: [
+      select("appearance.style", "Overlay style", [["native", "Native macOS"], ["hud", "Dark HUD"]]),
+      select("appearance.theme", "Overlay theme", same("system", "light", "dark")),
+      select("appearance.density", "Density", same("compact", "comfortable", "spacious")),
+      check("animations.enabled", "Animations"),
+      { ...range("animations.fps", "Frames per second", 30, 240), when: "animations.enabled:true" },
+      { ...check("animations.workspaces", "Animate workspace switches"), when: "animations.enabled:true" },
+      { ...check("animations.overlays", "Fade the overlays"), when: "animations.enabled:true" },
+    ],
+  },
+];
+
+const keys: Section[] = [
+  {
+    title: "Key binds",
+    fields: [
+      select("mod", "Main modifier", [["alt", "Alt"], ["ctrl-alt", "Ctrl + Alt"], ["cmd-ctrl", "Cmd + Ctrl"]]),
+      check("keys.focus", "Focus and swap with h j k l"),
+      check("keys.workspaces", "Workspaces with 1 to 9"),
+      check("keys.windows", "Fullscreen, maximize, close, float"),
+      check("keys.tools", "Switcher, palette, overview, hints, select"),
+      check("keys.scratchpad", "Scratchpad on s"),
+    ],
+    lists: [{ path: "binds", label: "Your own binds", add: "Add a bind" }],
+  },
+  {
+    title: "Hyper key and layers",
+    note: "A layer is hyper + a leader, then one key: w windows, a arrange, o apps, s media.",
+    fields: [
+      check("capslockHyper", "CapsLock is the hyper key"),
+      check("layers.windows", "Windows layer (hyper w)"),
+      check("layers.arrange", "Arrange layer (hyper a)"),
+      check("layers.media", "Media layer (hyper s)"),
+      check("layers.apps", "Apps layer (hyper o)"),
+    ],
+    lists: [{ path: "apps", label: "Apps of the apps layer", add: "Add an app" }],
+  },
+  {
+    title: "Modes",
+    note: "Each mode starts with the main modifier + Shift and a letter: r resize, m snap, a arrange, f float. Vim is hyper v.",
+    fields: [
+      check("modes.resize", "Resize"),
+      check("modes.snap", "Snap"),
+      check("modes.arrange", "Arrange"),
+      check("modes.float", "Float"),
+      check("modes.vim", "Vim arrows"),
+    ],
+  },
+  { title: "Window rules", lists: [{ path: "rules", label: "Rules, by app name or bundle id", add: "Add a rule" }] },
+  { title: "Trackpad gestures", lists: [{ path: "gestures", label: "A swipe runs a command", add: "Add a gesture" }] },
+];
+
+const columns = [
+  { title: "Bar", sections: bar },
+  { title: "Windows", sections: windows },
+  { title: "Keys and rules", sections: keys },
+];
+
+const first = presets[0].state;
+---
+
+<Base title="Playground" description="Configure wm and its bar in the browser, start from an example and copy the Lua.">
+  <div class="container play">
+    <header>
+      <h1>Playground</h1>
+      <p>
+        Choose an example, change it, and take the <code>init.lua</code> and <code>bar.lua</code> that it writes. Everything stays in
+        your browser. See <a href="/docs/config">Configuration</a> and <a href="/docs/bar">Bar</a> for the rest of the options.
+      </p>
+    </header>
+
+    <noscript><p class="warn">The playground needs JavaScript.</p></noscript>
+
+    <ul class="presets" aria-label="Examples">
+      {
+        presets.map((preset) => (
+          <li>
+            <button type="button" data-preset={preset.id}>
+              <strong>{preset.name}</strong>
+              <span>{preset.note}</span>
+            </button>
+          </li>
+        ))
+      }
+    </ul>
+    <p class="status" role="status">
+      <span id="status"></span>
+      <button type="button" id="undo" hidden>Undo</button>
+    </p>
+
+    <div class="bench">
+      <form id="form" autocomplete="off">
+        <div class="tabbar" role="tablist" aria-label="Settings">
+          {
+            columns.map((column, i) => (
+              <button type="button" role="tab" id={`tab-set-${i}`} aria-controls={`set-${i}`} aria-selected={i === 0}>
+                {column.title}
+              </button>
+            ))
+          }
+        </div>
+        {
+          columns.map((column, i) => (
+            <div role="tabpanel" id={`set-${i}`} aria-labelledby={`tab-set-${i}`} hidden={i !== 0}>
+              {column.sections.map((section, j) => (
+                <details open={section.open || j === 0}>
+                  <summary>{section.title}</summary>
+                  {section.note && <p class="note">{section.note}</p>}
+                  {section.title === "Hyper key and layers" && (
+                    <p class="warn" id="hyper-warning" hidden>
+                      Layers and vim mode use the hyper key. Turn on “CapsLock is the hyper key”, or use another tool that makes one.
+                    </p>
+                  )}
+                  {section.fields?.map((field) => (
+                    <label class:list={["field", field.type]} data-when={field.when}>
+                      <span>{field.label}</span>
+                      {field.type === "select" ? (
+                        <select data-path={field.path}>
+                          {field.options!.map(([value, text]) => (
+                            <option value={value}>{text}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input data-path={field.path} type={field.type === "check" ? "checkbox" : field.type} min={field.min} max={field.max} />
+                      )}
+                      {field.type === "range" && <output />}
+                    </label>
+                  ))}
+                  {section.lists?.map((list) => (
+                    <fieldset>
+                      <legend>{list.label}</legend>
+                      <div data-list={list.path} />
+                      {list.add ? (
+                        <button type="button" data-add={list.path}>
+                          {list.add}
+                        </button>
+                      ) : (
+                        <select data-widget={list.path} aria-label={`Add a widget: ${list.label}`} />
+                      )}
+                    </fieldset>
+                  ))}
+                </details>
+              ))}
+            </div>
+          ))
+        }
+        <datalist id="commands"></datalist>
+      </form>
+
+      <div class="result">
+        <figure>
+          <div class="scene" id="closeup" aria-hidden="true"></div>
+          <div class="screen-box"><div class="scene" id="screen" aria-hidden="true"></div></div>
+          <figcaption>A drawing of the bar at full size and of the screen. It is not wm: icons, colors, blur and glass are close, not exact.</figcaption>
+        </figure>
+
+        <div class="output">
+          <div class="toolbar">
+            <div class="files" role="group" aria-label="File">
+              <button type="button" data-file="init" aria-pressed="true">init.lua</button>
+              <button type="button" data-file="bar" aria-pressed="false">bar.lua</button>
+            </div>
+            <button type="button" id="copy">Copy</button>
+            <button type="button" id="download">Download</button>
+          </div>
+          <pre tabindex="0" aria-label="Generated Lua"><code id="code">{initLua(first)}</code></pre>
+          <template id="bar-code">{barLua(first)}</template>
+        </div>
+      </div>
+    </div>
+
+    <section class="apply">
+      <h2>Use it</h2>
+      <ol>
+        <li>Keep a copy of your config, because these files replace it: <code>cp -R ~/.config/wm ~/.config/wm.backup</code></li>
+        <li>Save <code>init.lua</code> and <code>bar.lua</code> in <code>~/.config/wm/</code>.</li>
+        <li>Run <code>wm config check</code>. wm loads the files when you save them.</li>
+      </ol>
+    </section>
+
+    <section class="recipes">
+      <h2>Recipes</h2>
+      <p>
+        For what the forms do not cover. In a <code>bar.lua</code> that already has a <code>local bar</code>, leave out the first
+        line of a recipe.
+      </p>
+      <CodeTabs tabs={snippets} />
+    </section>
+  </div>
+</Base>
+
+<script>
+  import { barLua, commands, groups, hexColor, initLua, presets, widgetNames, type State, type Widget } from "../lib/playground";
+
+  const KEY = "wm-playground-1";
+  const WIDTH = 1200;
+  const HEIGHT = 750;
+  const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+  const all = <T extends HTMLElement>(selector: string) => [...document.querySelectorAll<T>(selector)];
+
+  /** Whether a saved value has the shape of the template, so an old or broken save is dropped. */
+  function fits(template: unknown, value: unknown): boolean {
+    if (Array.isArray(template)) return Array.isArray(value) && value.every((item) => !!item && typeof item === "object");
+    if (template && typeof template === "object") {
+      return !!value && typeof value === "object"
+        && Object.entries(template).every(([key, item]) => fits(item, (value as Record<string, unknown>)[key]));
+    }
+    return typeof template === typeof value;
+  }
+
+  function load(): State | undefined {
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) ?? "null");
+      return fits(presets[0].state, saved) ? saved : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  let state: State = load() ?? structuredClone(presets[0].state);
+  let previous: State | undefined;
+  let file: "init" | "bar" = "init";
+
+  const get = (path: string) => path.split(".").reduce<any>((object, key) => object[key], state);
+  function set(path: string, value: unknown) {
+    const keys = path.split(".");
+    const last = keys.pop()!;
+    keys.reduce<any>((object, key) => object[key], state)[last] = value;
+  }
+
+  // Elements -----------------------------------------------------------------------------------------------------------
+
+  function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...children: (Node | string)[]) {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  }
+
+  function textInput(row: any, key: string, label: string, props: Record<string, unknown> = {}) {
+    const input = el("input", { type: "text", value: String(row[key] ?? ""), placeholder: label, ...props });
+    input.setAttribute("aria-label", label);
+    input.addEventListener("input", () => {
+      row[key] = input.type === "number" ? Number(input.value) || undefined : input.value;
+      update();
+    });
+    return input;
+  }
+
+  function choice(row: any, key: string, label: string, options: [string, string][], numeric = false) {
+    const node = el("select", {}, ...options.map(([value, text]) => el("option", { value }, text)));
+    node.value = String(row[key]);
+    node.setAttribute("aria-label", label);
+    node.addEventListener("change", () => {
+      row[key] = numeric ? Number(node.value) : node.value;
+      update();
+    });
+    return node;
+  }
+
+  function toggle(row: any, key: string, label: string) {
+    const input = el("input", { type: "checkbox", checked: !!row[key] });
+    input.addEventListener("change", () => {
+      row[key] = input.checked;
+      update();
+    });
+    return el("label", { className: "inline" }, input, label);
+  }
+
+  function button(text: string, label: string, run: () => void, disabled = false) {
+    const node = el("button", { type: "button", textContent: text, disabled });
+    node.setAttribute("aria-label", label);
+    node.addEventListener("click", run);
+    return node;
+  }
+
+  // Lists --------------------------------------------------------------------------------------------------------------
+
+  const rows: Record<string, (row: any) => Node[]> = {
+    apps: (row) => [textInput(row, "key", "Key", { className: "short" }), textInput(row, "name", "App name")],
+    binds: (row) => [
+      textInput(row, "chord", "Keys, as alt-shift-t"),
+      choice(row, "kind", "Kind", [["wm", "wm command"], ["shell", "Shell command"]]),
+      Object.assign(textInput(row, "action", "Command"), { className: "wide" }),
+    ],
+    rules: (row) => [
+      textInput(row, "app", "App"),
+      textInput(row, "workspace", "Workspace", { className: "short" }),
+      toggle(row, "float", "Float"),
+      toggle(row, "center", "Center"),
+    ],
+    gestures: (row) => {
+      const command = textInput(row, "command", "Command", { className: "wide" });
+      command.setAttribute("list", "commands");
+      return [
+        choice(row, "fingers", "Fingers", [["3", "3 fingers"], ["4", "4 fingers"]], true),
+        choice(row, "direction", "Direction", [["up", "up"], ["down", "down"], ["left", "left"], ["right", "right"]]),
+        command,
+      ];
+    },
+  };
+
+  const added: Record<string, () => object> = {
+    apps: () => ({ key: "", name: "" }),
+    binds: () => ({ chord: "", kind: "wm", action: "" }),
+    rules: () => ({ app: "", float: true, center: false, workspace: "" }),
+    gestures: () => ({ fingers: 4, direction: "up", command: "palette" }),
+  };
+
+  function widgetRow(widget: Widget): Node[] {
+    const fields: Node[] = [el("code", {}, widget.name)];
+    if (widget.name === "clock") fields.push(textInput(widget, "value", "Format, as HH:mm", { className: "wide" }));
+    if (widget.name === "workspaces") fields.push(textInput(widget, "value", "Always show, as 1, 2, 3", { className: "wide" }));
+    if (widget.name === "tray") {
+      fields.push(textInput(widget, "value", "Leave out, as wifi, clock", { className: "wide" }));
+      fields.push(textInput(widget, "number", "Limit", { type: "number", min: "1", className: "short" }));
+    }
+    if (widget.name === "custom") {
+      fields.push(textInput(widget, "icon", "Icon, as sf:cpu"), textInput(widget, "value", "Shell command", { className: "wide" }));
+      fields.push(textInput(widget, "number", "Seconds", { type: "number", min: "1", className: "short" }));
+    }
+    return fields;
+  }
+
+  function renderLists() {
+    for (const container of all("[data-list]")) {
+      const path = container.dataset.list!;
+      const list: any[] = get(path);
+      const group = groups.find((name) => path === `bar.${name}`);
+      container.replaceChildren(...list.map((row, index) => {
+        const move = (to: number) => () => {
+          list.splice(to, 0, ...list.splice(index, 1));
+          changed();
+        };
+        const actions = group
+          ? [
+              button("↑", `Move ${row.name} earlier`, move(index - 1), index === 0),
+              button("↓", `Move ${row.name} later`, move(index + 1), index === list.length - 1),
+            ]
+          : [];
+        actions.push(button("✕", "Remove", () => {
+          list.splice(index, 1);
+          changed();
+        }));
+        return el("div", { className: "row" }, ...(group ? widgetRow(row) : rows[path](row)), el("span", { className: "actions" }, ...actions));
+      }));
+    }
+    const used = new Set(groups.flatMap((group) => state.bar[group].map((widget) => widget.name)));
+    for (const node of all<HTMLSelectElement>("select[data-widget]")) {
+      const free = widgetNames.filter((name) => name === "custom" || !used.has(name));
+      node.replaceChildren(el("option", { value: "" }, "Add a widget…"), ...free.map((name) => el("option", { value: name }, name)));
+    }
+  }
+
+  function changed() {
+    renderLists();
+    update();
+  }
+
+  // Preview ------------------------------------------------------------------------------------------------------------
+
+  type Rect = { x: number; y: number; w: number; h: number };
+
+  function place(node: HTMLElement, { x, y, w, h }: Rect) {
+    Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+    return node;
+  }
+
+  function sampleTime(format: string) {
+    const values: Record<string, string> = {
+      yyyy: "2026", EEEE: "Monday", EEE: "Mon", MMMM: "November", MMM: "Nov", MM: "11", dd: "30", d: "30", HH: "14", mm: "59", ss: "07",
+    };
+    return format.replace(/'([^']*)'|@\S+|yyyy|EEEE|EEE|MMMM|MMM|MM|dd|d|HH|mm|ss/g, (token, literal) =>
+      literal ?? (token.startsWith("@") ? "" : values[token]));
+  }
+
+  function indicatorText() {
+    const mode = { tiling: "T", scrolling: "S", master: "M", monocle: "O", floating: "F" }[state.layout];
+    const current = state.menubar.current
+      .replaceAll("{mode}", mode).replaceAll("{name}", "1").replaceAll("{count}", "3").replaceAll("{layout}", state.layout);
+    return { current, others: state.menubar.workspaces === "occupied" ? ["2", "5"] : [] };
+  }
+
+  function widgetNode(widget: Widget, vertical: boolean) {
+    const node = el("span", { className: `w w-${widget.name}` });
+    const say = (long: string, short = long) => node.append(vertical ? short : long);
+    switch (widget.name) {
+      case "apple": say("\uF8FF"); break;
+      case "front_app": say("Safari", "S"); break;
+      case "workspaces": {
+        const always = (widget.value ?? "").split(",").map((name) => name.trim()).filter(Boolean);
+        const names = [...new Set(["1", "2", ...always])].sort((a, b) => Number(a) - Number(b));
+        node.append(...names.map((name, i) => el("span", { className: i === 0 ? "pill on" : "pill" }, name, ...(i < 2 ? [el("i"), el("i")] : []))));
+        break;
+      }
+      case "indicator": {
+        const { current, others } = indicatorText();
+        node.append(el("span", { className: "pill on" }, current), ...others.map((name) => el("span", { className: "pill" }, name)));
+        break;
+      }
+      case "clock": {
+        const format = widget.value || "HH:mm";
+        say(`▦ ${format.includes("%") ? "14:59" : sampleTime(format)}`, "14:59");
+        break;
+      }
+      case "tray": node.append(widget.number ? "‹ " : "", el("i"), el("i"), el("i")); break;
+      case "now_playing": say("♫ Artist – Song", "♫"); break;
+      case "battery": say("▮ 82%", "▮"); break;
+      case "volume": say("♪ 40%", "♪"); break;
+      case "wifi": say("≋"); break;
+      case "cpu": say("cpu 12%", "12%"); break;
+      case "memory": say("mem 61%", "61%"); break;
+      case "notifications": say("◷"); break;
+      case "theme": say("◐"); break;
+      default: say("▣ 1.24", "▣");
+    }
+    return node;
+  }
+
+  function windowRects(area: Rect): Rect[] {
+    const { outer, inner } = state.gaps;
+    const a = { x: area.x + outer, y: area.y + outer, w: area.w - 2 * outer, h: area.h - 2 * outer };
+    const half = (a.w - inner) / 2;
+    const stack = (x: number, w: number): Rect[] => {
+      const h = (a.h - inner) / 2;
+      return [{ x, y: a.y, w, h }, { x, y: a.y + h + inner, w, h }];
+    };
+    switch (state.layout) {
+      case "tiling": return [{ ...a, w: half }, ...stack(a.x + half + inner, half)];
+      case "master": {
+        const main = (a.w - inner) * 0.55;
+        return [{ ...a, w: main }, ...stack(a.x + main + inner, a.w - main - inner)];
+      }
+      case "scrolling": return [0, 1, 2].map((i) => ({ ...a, x: a.x + i * (a.w * 0.46 + inner), w: a.w * 0.46 }));
+      case "monocle": return [a];
+      default: return [0, 1, 2].map((i) => ({ x: a.x + 60 + i * 170, y: a.y + 40 + i * 70, w: a.w * 0.45, h: a.h * 0.55 }));
+    }
+  }
+
+  function drawPreview() {
+    const screen = $("#screen");
+    const { bar } = state;
+    const menuHeight = 26;
+    const covered = bar.enabled && bar.hideNative;
+    const nodes: HTMLElement[] = [];
+    let area: Rect = { x: 0, y: covered ? 0 : menuHeight, w: WIDTH, h: HEIGHT - (covered ? 0 : menuHeight) };
+    if (!covered) {
+      nodes.push(place(el("div", { className: "menubar" }, el("b", {}, "\uF8FF  Safari"), "  File  Edit  View", el("span", {}, indicatorText().current)),
+        { x: 0, y: 0, w: WIDTH, h: menuHeight }));
+    }
+    let frame: Rect | undefined;
+    if (bar.enabled) {
+      const m = bar.margin;
+      const inside = { x: area.x + m, y: area.y + m, w: area.w - 2 * m, h: area.h - 2 * m };
+      frame = {
+        top: { ...inside, h: bar.size },
+        bottom: { ...inside, y: inside.y + inside.h - bar.size, h: bar.size },
+        left: { ...inside, w: bar.size },
+        right: { ...inside, x: inside.x + inside.w - bar.size, w: bar.size },
+      }[bar.position];
+      if (bar.reserve) {
+        const taken = bar.size + m;
+        if (bar.position === "top") area = { ...area, y: area.y + taken, h: area.h - taken };
+        if (bar.position === "bottom") area = { ...area, h: area.h - taken };
+        if (bar.position === "left") area = { ...area, x: area.x + taken, w: area.w - taken };
+        if (bar.position === "right") area = { ...area, w: area.w - taken };
+      }
+    }
+    // macOS keeps windows out of the strip of the menu bar, covered or not.
+    if (area.y < menuHeight) area = { ...area, y: menuHeight, h: area.h - (menuHeight - area.y) };
+
+    windowRects(area).forEach((rect, i) => {
+      const win = place(el("div", { className: "win" }, el("span", {}, "● ● ●")), rect);
+      if (i === 0 && state.border.enabled) win.style.outline = `${state.border.width}px solid ${state.border.color}`;
+      nodes.push(win);
+    });
+
+    if (frame) {
+      const vertical = bar.position === "left" || bar.position === "right";
+      const node = el("div", { className: `bar look-${bar.look}${vertical ? " vertical" : ""}` },
+        ...groups.map((group) => el("div", { className: `group ${group}` }, ...bar[group].map((widget) => widgetNode(widget, vertical)))));
+      node.style.fontSize = `${bar.fontSize}px`;
+      node.style.borderRadius = bar.look === "islands" ? "0" : `${bar.radius}px`;
+      node.style.setProperty("--radius", `${bar.radius}px`);
+      if (bar.look === "solid" || bar.look === "blur") node.style.background = hexColor(bar.color, bar.opacity);
+      if (bar.look === "glass" || bar.look === "clear") node.style.setProperty("--tint", hexColor(bar.color, bar.opacity));
+      if (bar.look === "blur") node.style.backdropFilter = node.style.webkitBackdropFilter = `blur(${bar.blur / 3}px)`;
+      nodes.push(place(node, frame));
+    }
+    screen.replaceChildren(...nodes);
+    // The bar again at full size, where its text can be read. A side bar shows on the screen only.
+    const closeup = $("#closeup");
+    const bars = nodes.filter((node) => node.classList.contains("bar") && !node.classList.contains("vertical"));
+    closeup.hidden = !bars.length;
+    $(".screen-box").classList.toggle("large", closeup.hidden);
+    closeup.style.height = `${bar.size + 2 * bar.margin}px`;
+    closeup.replaceChildren(...bars.map((node) => {
+      const copy = node.cloneNode(true) as HTMLElement;
+      Object.assign(copy.style, { left: `${bar.margin}px`, top: `${bar.margin}px`, width: `calc(100% - ${2 * bar.margin}px)` });
+      return copy;
+    }));
+  }
+
+  // Page ---------------------------------------------------------------------------------------------------------------
+
+  function update() {
+    for (const output of all<HTMLOutputElement>(".field.range output")) {
+      output.value = String(get(output.parentElement!.querySelector<HTMLInputElement>("[data-path]")!.dataset.path!));
+    }
+    for (const node of all("[data-when]")) {
+      const [path, values] = node.dataset.when!.split(":");
+      node.hidden = !values.split("|").includes(String(get(path)));
+    }
+    $("#hyper-warning").hidden = state.capslockHyper || !(Object.values(state.layers).some(Boolean) || state.modes.vim);
+    $("#code").textContent = file === "init" ? initLua(state) : barLua(state);
+    drawPreview();
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+    } catch {
+      // A private window has no storage: the page works, and forgets on reload.
+    }
+  }
+
+  function writeFields() {
+    for (const node of all<HTMLInputElement>("[data-path]")) {
+      const value = get(node.dataset.path!);
+      if (node.type === "checkbox") node.checked = value;
+      else node.value = String(value);
+    }
+    changed();
+  }
+
+  $("#form").addEventListener("submit", (event) => event.preventDefault());
+  for (const node of all<HTMLInputElement | HTMLSelectElement>("[data-path]")) {
+    node.addEventListener("input", () => {
+      const path = node.dataset.path!;
+      if (node instanceof HTMLInputElement && node.type === "checkbox") set(path, node.checked);
+      else if (typeof get(path) === "number") {
+        if (node.value === "") return;
+        set(path, Number(node.value));
+      } else set(path, node.value);
+      if (path === "bar.look") {
+        // An opaque color hides a blur or a glass: start each look with an opacity that shows it.
+        state.bar.opacity = { solid: 100, blur: 60, glass: 0, clear: 0, islands: 0 }[state.bar.look];
+        $<HTMLInputElement>('[data-path="bar.opacity"]').value = String(state.bar.opacity);
+      }
+      update();
+    });
+  }
+  for (const node of all("[data-add]")) {
+    node.addEventListener("click", () => {
+      const path = node.dataset.add!;
+      get(path).push(added[path]());
+      changed();
+    });
+  }
+  for (const node of all<HTMLSelectElement>("select[data-widget]")) {
+    node.addEventListener("change", () => {
+      if (!node.value) return;
+      get(node.dataset.widget!).push({ name: node.value });
+      changed();
+    });
+  }
+  $("#commands").append(...commands.map((value) => el("option", { value })));
+
+  const tabs = all<HTMLButtonElement>(".tabbar [role=tab]");
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => {
+      for (const other of tabs) {
+        other.setAttribute("aria-selected", String(other === tab));
+        $(`#${other.getAttribute("aria-controls")}`).hidden = other !== tab;
+      }
+    });
+  }
+
+  for (const node of all("[data-preset]")) {
+    node.addEventListener("click", () => {
+      const preset = presets.find((one) => one.id === node.dataset.preset)!;
+      previous = state;
+      state = structuredClone(preset.state);
+      $("#status").textContent = `Loaded “${preset.name}”.`;
+      $("#undo").hidden = false;
+      writeFields();
+    });
+  }
+  $("#undo").addEventListener("click", () => {
+    if (!previous) return;
+    state = previous;
+    previous = undefined;
+    $("#status").textContent = "Your settings are back.";
+    $("#undo").hidden = true;
+    writeFields();
+  });
+
+  for (const node of all("[data-file]")) {
+    node.addEventListener("click", () => {
+      file = node.dataset.file as typeof file;
+      for (const other of all("[data-file]")) other.setAttribute("aria-pressed", String(other === node));
+      update();
+    });
+  }
+  $("#copy").addEventListener("click", async () => {
+    const target = $("#copy");
+    try {
+      await navigator.clipboard.writeText($("#code").textContent ?? "");
+      target.textContent = "Copied";
+    } catch {
+      target.textContent = "Select and press ⌘C";
+    }
+    setTimeout(() => (target.textContent = "Copy"), 1600);
+  });
+  $("#download").addEventListener("click", () => {
+    const url = URL.createObjectURL(new Blob([$("#code").textContent ?? ""], { type: "text/plain" }));
+    el("a", { href: url, download: `${file}.lua` }).click();
+    URL.revokeObjectURL(url);
+  });
+
+  new ResizeObserver(([entry]) => {
+    $("#screen").style.transform = `scale(${entry.contentRect.width / WIDTH})`;
+  }).observe($(".screen-box"));
+
+  writeFields();
+</script>
+
+<style is:global>
+  .play {
+    max-width: 1280px;
+    padding-top: calc(var(--nav-h) + 32px);
+    padding-bottom: 64px;
+  }
+  .play [hidden] {
+    display: none !important;
+  }
+  .play h1 {
+    margin: 0;
+    font-size: clamp(2rem, 4vw, 2.6rem);
+    letter-spacing: -0.02em;
+  }
+  .play header p,
+  .play .note,
+  .play figcaption,
+  .play .recipes > p {
+    color: var(--muted);
+  }
+  .play code {
+    font-size: 0.88em;
+  }
+  .play button,
+  .play select,
+  .play input {
+    font: inherit;
+    font-size: 13.5px;
+    color: var(--text);
+  }
+  .play button,
+  .play select,
+  .play input[type="text"],
+  .play input[type="number"] {
+    min-height: 32px;
+    padding: 4px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--surface-2);
+    min-width: 0;
+  }
+  .play button {
+    cursor: pointer;
+  }
+  .play button:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+  .play button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .play input[type="checkbox"],
+  .play input[type="range"] {
+    accent-color: var(--accent);
+  }
+  .play button[aria-selected="true"],
+  .play button[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+
+  .play .presets {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px;
+    margin: 24px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .play .presets button {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    width: 100%;
+    height: 100%;
+    padding: 12px 14px;
+    text-align: left;
+    background: var(--surface);
+    border-radius: 12px;
+  }
+  .play .presets span {
+    display: block;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .play .status {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .play .bench {
+    display: grid;
+    grid-template-columns: minmax(320px, 440px) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .play .tabbar,
+  .play .files {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .play .tabbar {
+    margin-bottom: 12px;
+  }
+  .play details {
+    margin-bottom: 10px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .play details[open] {
+    padding-bottom: 12px;
+  }
+  .play summary {
+    padding: 11px 0;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .play .note,
+  .play .warn {
+    margin: 0 0 10px;
+    font-size: 13px;
+  }
+  .play .warn {
+    color: color-mix(in srgb, #e5a50a 70%, var(--text));
+  }
+  .play .field {
+    display: grid;
+    grid-template-columns: 1fr minmax(120px, 170px);
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    font-size: 13.5px;
+  }
+  .play .field.range {
+    grid-template-columns: 1fr minmax(90px, 140px) 3ch;
+  }
+  .play .field.range input {
+    width: 100%;
+  }
+  .play .field.check {
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+  }
+  .play .field.color input {
+    width: 48px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    background: none;
+    justify-self: end;
+  }
+  .play fieldset {
+    margin: 10px 0 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .play legend {
+    margin-bottom: 6px;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .play .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .play .row > input,
+  .play .row > select {
+    flex: 1 1 110px;
+  }
+  .play .row > .short {
+    flex: 0 1 90px;
+  }
+  .play .row > .wide {
+    flex-basis: 100%;
+    order: 1;
+  }
+  .play .row .actions {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+  }
+  .play .inline {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+  }
+
+  .play .result {
+    position: sticky;
+    top: calc(var(--nav-h) + 16px);
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - var(--nav-h) - 32px);
+    min-height: 520px;
+    min-width: 0;
+  }
+  .play figure {
+    margin: 0 0 12px;
+  }
+  .play figcaption {
+    margin-top: 6px;
+    font-size: 12.5px;
+  }
+  .play .screen-box {
+    position: relative;
+    aspect-ratio: 1200 / 750;
+    /* The screen takes at most 36% of the height, so the code stays in view. */
+    width: min(100%, 36vh * 1.6);
+    margin-inline: auto;
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+  }
+  .play .scene {
+    position: relative;
+    overflow: hidden;
+    background:
+      repeating-linear-gradient(115deg, rgb(255 255 255 / 0.13) 0 5px, transparent 5px 19px),
+      radial-gradient(circle at 12% 4%, #f4b183 0 90px, transparent 240px),
+      radial-gradient(circle at 75% 0%, #62ccaa 0 70px, transparent 300px),
+      radial-gradient(circle at 40% 95%, #7aa2f7 0 120px, transparent 380px),
+      linear-gradient(135deg, #3b2f63, #14323c);
+    color: #cdd6f4;
+    line-height: 1.2;
+  }
+  .play #closeup {
+    margin-bottom: 8px;
+    overflow-x: auto;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+  }
+  /* The column is narrower than a screen, so the groups take turns here instead of overlapping. */
+  .play #closeup .bar {
+    min-width: max-content;
+    gap: 20px;
+  }
+  .play #closeup .group.center {
+    position: static;
+    transform: none;
+  }
+  .play #screen {
+    position: absolute;
+    width: 1200px;
+    height: 750px;
+    transform-origin: 0 0;
+  }
+  .play .scene div {
+    position: absolute;
+  }
+  .play .scene .menubar {
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    background: rgb(20 20 24 / 0.55);
+    font-size: 13px;
+    color: #fff;
+    white-space: pre;
+  }
+  .play .scene .menubar span {
+    margin-left: auto;
+  }
+  .play .scene .win {
+    padding: 8px 10px;
+    border: 1px solid rgb(255 255 255 / 0.14);
+    border-radius: 10px;
+    background: #15181c;
+    color: #5b6470;
+    font-size: 10px;
+    box-shadow: 0 12px 30px -16px #000;
+  }
+  .play .scene .bar {
+    display: flex;
+    justify-content: space-between;
+    padding: 0 8px;
+    overflow: hidden;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .play .scene .bar.vertical {
+    flex-direction: column;
+    padding: 8px 0;
+  }
+  .play .scene .group {
+    position: static;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .play .scene .group.center {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+  }
+  .play .scene .vertical .group {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .play .scene .vertical {
+    font-size: 11px !important;
+  }
+  .play .scene .vertical .pill {
+    flex-direction: column;
+    padding: 4px 2px;
+  }
+  .play .scene .w,
+  .play .scene .pill {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .play .scene .pill {
+    padding: 2px 6px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+  }
+  .play .scene .pill.on {
+    border-color: #fab387;
+    background: rgb(250 179 135 / 0.15);
+    color: #fab387;
+  }
+  .play .scene .w i {
+    width: 12px;
+    height: 12px;
+    border-radius: 4px;
+    background: linear-gradient(135deg, #cdd6f4, #7f849c);
+  }
+  .play .scene .look-glass,
+  .play .scene .look-clear,
+  .play .scene .look-islands .w {
+    border: 1px solid rgb(255 255 255 / 0.22);
+    background: linear-gradient(var(--tint, transparent), var(--tint, transparent)), rgb(255 255 255 / 0.14);
+    -webkit-backdrop-filter: blur(16px) saturate(1.8);
+    backdrop-filter: blur(16px) saturate(1.8);
+    color: #fff;
+  }
+  .play .scene .look-clear {
+    background: linear-gradient(var(--tint, transparent), var(--tint, transparent)), rgb(255 255 255 / 0.05);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+  }
+  .play .scene .look-islands .w {
+    padding: 4px 10px;
+    border-radius: var(--radius);
+  }
+
+  .play .screen-box.large {
+    width: min(100%, 50vh * 1.6);
+  }
+  .play .output {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 200px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--code-bg);
+    overflow: hidden;
+  }
+  .play .toolbar {
+    display: flex;
+    gap: 6px;
+    padding: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .play .files {
+    margin-right: auto;
+  }
+  .play pre {
+    flex: 1;
+    margin: 0;
+    min-height: 0;
+    overflow: auto;
+    padding: 14px 16px;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  .play .apply {
+    margin-top: 40px;
+  }
+  .play .apply li {
+    margin-top: 4px;
+  }
+  .play .recipes {
+    margin-top: 48px;
+  }
+
+  @media (max-width: 899px) {
+    .play .bench {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .play .result {
+      position: static;
+      order: -1;
+      height: auto;
+      min-height: 0;
+    }
+    .play .screen-box,
+    .play .screen-box.large {
+      width: 100%;
+    }
+    .play pre {
+      max-height: 320px;
+    }
+  }
+</style>

@@ -6,6 +6,8 @@ order: 1
 ---
 wm reads `init.lua` and `shortcuts.toml` from `~/.config/wm/`. The Lua functions are in the [Lua API](/docs/lua-api). For a whole file, see the [author's configuration](https://github.com/g4rcez/dotfiles/blob/master/config/wm/init.lua).
 
+To start from an example and change it in the browser, use the [Playground](/playground).
+
 ## Files and loading
 
 - `wm init <name>` writes a starter config (`--lua` writes the keys to `init.lua` as Lua; `--mod=alt` sets the main modifier; `--force` runs it again). See [Getting started](/docs/getting-started).
@@ -39,7 +41,7 @@ wm reads `init.lua` and `shortcuts.toml` from `~/.config/wm/`. The Lua functions
 | `scrolling` | see below | |
 | `tab_indicator` | `{ enabled = true, position = "left", size = 6, spacing = 3, radius = 3, active = "#89b4fa", inactive = "#9999a599" }` | Tabs of a tabbed column. `position`: left, right, top or bottom. |
 | `switcher` | `{ thumbnails = true, delay = 0.12, max_scale = 0.85 }` | |
-| `menubar` | `{ workspaces = "occupied", current = "{mode}:{name}", other = "{name}", separator = " ", modes = { tiling = "T" } }` | Menu bar icon. See [Features](/docs/features). |
+| `menubar` | `{ workspaces = "occupied", current = "{mode}:{name}", other = "{name}", separator = " ", modes = { tiling = "T" } }` | Menu bar icon; see [Features](/docs/features#menu-bar). `hide_native` and `compact` are for a [bar](/docs/bar#hide-the-menu-bar-of-macos). |
 | `prefix` | `{ menubar = true, label = { ... } }` | `menubar`: show "..." in the icon while a sequence waits. `label`: the key panel (below). |
 | `trackpad` | see Gestures | |
 | `appearance` | `{ style = "native", theme = "system", density = "comfortable" }` | See Appearance. |
@@ -336,6 +338,8 @@ wm adds default rules after yours: browser popups and picture-in-picture, Finder
 ## Appearance
 
 `appearance` sets one look for every overlay wm draws: the command palette, cheatsheet, switcher, overview, template picker and key label. By default they look like macOS: system blur, light and dark mode that follows the system, and your accent and selection colors.
+
+A [theme](/docs/bar#themes) (`wm theme pick`) gives the colors that `appearance` does not set. The bar has its own look, with [glass](/docs/bar#glass) and [blur](/docs/bar#blur): see [Bar](/docs/bar).
 
 ```lua
 wm.config { appearance = {

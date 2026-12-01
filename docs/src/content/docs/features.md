@@ -50,6 +50,8 @@ wm.bind("alt-p", "palette")
 
 - `palette commands` starts in the commands list. `palette tabs` lists all tabs. `palette reset` forgets a moved spot.
 - With `switcher.thumbnails` on and Screen Recording given, the lists show a preview.
+- Rows are in sections; the list of tabs has one section for each app, and shows the host of a page. A line under the field moves while the tabs load. The mouse selects the row under it.
+- `appearance.animation` sets how long the panel takes to open and close; `0` turns it off. With Reduce Motion the panel only fades.
 
 **Tabs.** An app with tabs (a browser, Rex) shows its tabs, and Return focuses the tab and its window. wm reads tabs from Chromium browsers and Safari through Apple events, from Rex, and from tmux. Firefox is not read.
 
@@ -84,7 +86,7 @@ wm.bind("cmd-shift-y", "select")
 | `Return` | click the focused element or the only match (`Shift`: right click); again within 300 ms: double click |
 | `Esc`, a mouse click | close |
 
-**`hints --wait`** starts the search at once, with no `/`. A label highlights its element instead of clicking. `Return` clicks it.
+**`hints --wait`** starts the search at once, with no `/`. A label highlights its element instead of clicking. `Return` clicks it, `Shift-Return` right-clicks it. The key panel shows both.
 
 **Scroll mode.** `scroll` numbers the scroll areas of the focused window (up to ten) and scrolls the active one, the largest first.
 
@@ -131,7 +133,7 @@ Colors are `"#rrggbb"` or `"#rrggbbaa"`. The select mode keeps its own letters. 
 wm.config { select = { keys = { copy = { "y", "cmd-c" }, line_end = { "4", "shift-4", "cmd-right" } } } }
 ```
 
-Hints and scroll show what the app gives through Accessibility, at most 6000 elements. A plain web `div` with a click handler has no label.
+Hints and scroll show what the app gives through Accessibility, at most 6000 elements. In a web page, a plain element or image with a click handler has a label too, when the browser reports that it can be pressed. wm asks a browser or an Electron app for the content of its page the first time it reads it; that first time can take up to 3 seconds.
 
 ## Jump
 
@@ -181,6 +183,8 @@ Shows the menus of the focused app as a pop-up at the mouse pointer. Choosing an
 ```lua
 wm.bind("ctrl-alt-m", "menu")
 ```
+
+`wm menu apple` shows the Apple menu, as the `apple` widget of the [bar](/docs/bar#widgets) does.
 
 `wm --window app:Notes menu` shows the menus of another app. wm reads the menus through the Accessibility API, four levels deep and at most 3000 items. Items that an app adds only when you open its menu can be missing. It has no config key.
 
@@ -378,14 +382,20 @@ While the daemon runs, the menu bar icon shows the workspaces that have windows,
 | `menubar.other` | `"{name}"` | text of every other workspace |
 | `menubar.separator` | `" "` | between workspaces |
 | `menubar.modes` | the letters above | text of `{mode}` by layout; all optional; any text, even empty |
+| `menubar.hide_native` | `false` | cover the menu bar of macOS. See [Bar](/docs/bar) |
+| `menubar.compact` | not set | `true`: less room around the menu bar icons, after a logout; `false`: the room of macOS again. See [Bar](/docs/bar) |
 
 `current` and `other` take `{mode}`, `{name}` (cut at 7 characters), `{count}` (how many windows) and `{layout}` (`tiling`, `scrolling`, `master`, `monocle` or `floating`). Any other word in braces is a config error.
+
+**In a bar.** `bar:widget("indicator")` shows the same text in a bar of wm. See [Bar](/docs/bar#workspace-indicator).
 
 **With Lua.** `wm menubar set <text>` puts a text in the icon in place of the workspaces. `wm menubar reset` goes back to the automatic text. A config reload does not clear it. Build the text in a `wm.on` handler: see [Lua API](/docs/lua-api).
 
 ## Status bar
 
-wm has no bar of its own. It gives any bar or widget that can run a script two things: the state now (`wm list --json`) and a stream of events (`wm subscribe`). Run a script on each event, and it asks for the whole state, so it cannot drift:
+wm makes its own bar with [`wm.bar`](/docs/bar): a solid, [blurred](/docs/bar#blur) or [glass](/docs/bar#glass) bar with [widgets](/docs/bar#widgets), the [icons of the menu bar](/docs/bar#tray), the [workspace indicator](/docs/bar#workspace-indicator) and [themes](/docs/bar#themes).
+
+wm also gives any other bar or widget that can run a script two things: the state now (`wm list --json`) and a stream of events (`wm subscribe`). Run a script on each event, and it asks for the whole state, so it cannot drift:
 
 ```sh
 wm subscribe workspace_changed window_focus window_open window_close | while read -r _; do wm list --json | jq -r '[.workspaces[] | select(.visible) | .name] | first'; done
@@ -393,14 +403,14 @@ wm subscribe workspace_changed window_focus window_open window_close | while rea
 
 `wm subscribe --snapshot` adds a first `snapshot` line with the state. For a bar that polls, read once: `wm list workspaces --json`.
 
-Events to follow: `workspace_changed` (`workspace`, `previous`, `monitor`), `window_open`, `window_close`, `window_moved`, `window_focus` (`id`, `app`, `title`), `window_title`, `mode_changed` (`mode`), `special_changed`, `layout_changed` (`workspace`, `layout`), `displays_changed` (`count`, `monitors`), `window_urgent` (`id`, `app`, `badge`), `window_swallow`, `window_unswallow`, `session_open` (`name`, `matched`, `waiting`),
-`session_done` (`name`, `missing`) and `config_reloaded`.
+Events to follow: `workspace_changed` (`workspace`, `previous`, `monitor`), `window_open`, `window_close`, `window_moved`, `window_focus` (`id`, `app`, `title`), `window_title`, `mode_changed` (`mode`), `menubar_changed` (`text`), `special_changed`, `layout_changed` (`workspace`, `layout`), `displays_changed` (`count`, `monitors`), `window_urgent` (`id`, `app`, `badge`), `window_swallow`, `window_unswallow`, `session_open` (`name`, `matched`, `waiting`),
+`session_done` (`name`, `missing`), `app_launched`, `app_terminated` and `front_app_changed` (`app`, `name`, `pid`), `system_woke`, `volume_changed` (`volume`, `muted`) and `config_reloaded`.
 
 `displays_changed` also fires once when wm starts. The same events reach `wm.on` in your config. A Lua handler that takes more than 2 seconds is stopped. See [CLI](/docs/cli) for the socket protocol.
 
 ## Saved state
 
-wm saves its layouts to `$XDG_STATE_HOME/wm/state.json`, or `~/.local/state/wm/state.json`, half a second after a change and when it quits. Delete the file to start fresh. A layout that you change in the config while wm is stopped wins over the saved one.
+wm saves its layouts to `$XDG_STATE_HOME/wm/state.json`, or `~/.local/state/wm/state.json`, half a second after a change and when it quits. Delete the file to start fresh. Next to it are the [theme](/docs/bar#themes) that you picked (`theme`) and the order of the [tray](/docs/bar#tray) icons (`tray-order.txt`). A layout that you change in the config while wm is stopped wins over the saved one.
 
 **After a daemon restart** (a rebuild, a crash, `wm daemon stop` then `start`), windows that are still open go back to their workspace, layout, stacks, scroll position, floating frame and monitor. A restored window runs no rules and fires no `window_open`.
 

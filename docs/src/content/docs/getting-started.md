@@ -87,8 +87,9 @@ The first time wm starts, it opens a **setup window**. It moves no window until 
 | Permission | Needed | Used for |
 | --- | --- | --- |
 | Accessibility | Required | Moving windows. System Settings > Privacy & Security > Accessibility. |
-| Screen Recording | Optional | Window pictures in the Alt+Tab switcher and the overview (otherwise the app icon and title), `wm select` on windows that draw their own text, and the [picture animation](/docs/config#smooth-moves-with-pictures) of window moves. |
-| Automation | Optional | The palette reads and selects browser tabs (and brings Rex to the front). macOS asks once for each app. System Settings > Privacy & Security > Automation > `wm`. |
+| Screen Recording | Optional | Window pictures in the Alt+Tab switcher and the overview (otherwise the app icon and title), `wm select` on windows that draw their own text, the [picture animation](/docs/config#smooth-moves-with-pictures) of window moves, and, in a [bar](/docs/bar), the pictures of the [tray](/docs/bar#tray) and the wallpaper that covers the menu bar. |
+| Automation | Optional | The palette reads and selects browser tabs (and brings Rex to the front). macOS asks once for each app. The `now_playing` widget of a bar asks Spotify or Music. System Settings > Privacy & Security > Automation > `wm`. |
+| Calendar | Optional | The events in the [calendar](/docs/bar#calendar) of a bar. System Settings > Privacy & Security > Calendars. |
 
 wm checks Accessibility for as long as it runs. When you remove it, wm stops listening for keys and gives macOS back Cmd+Tab and CapsLock; when you grant it again, wm listens again without a restart.
 
@@ -117,6 +118,8 @@ The menu bar shows the workspaces that have windows. Mode letters: `T` tiling, `
 To start wm at login, set `start_at_login = true` in the config. With Homebrew, wm starts from `$(brew --prefix)/opt/wm/wm.app`, which stays the same through upgrades. A copy you made yourself has to stay in a fixed place, such as `/Applications`.
 
 ## First five minutes
+
+To see what is possible first, open the [Playground](/playground): choose an example, change the bar, the keys and the layouts in the browser, and copy `init.lua` and `bar.lua`.
 
 1. Run `wm init [omarchy|osx|windows|i3|hyprland|niri]` to start from the keys of another system. Without a name, it writes the [Omarchy](https://omarchy.org/manual/hotkeys/) keys.
    - It asks for the main modifier: `alt`, `cmd`, `ctrl` or `hyper`. `--mod=alt` skips the question.

@@ -5,11 +5,12 @@ group: Reference
 order: 2
 ---
 `wm.config`, `wm.bind`, `wm.remap`, `wm.shortcuts`, `wm.mode`, `wm.gesture`, `wm.rule`, `wm.workspace`, `wm.profile`, `wm.on`, `wm.dispatch`, `wm.query`,
-`wm.exec`, `wm.press`, `wm.log` and `wm.version`.
+`wm.exec`, `wm.spawn`, `wm.every`, `wm.press`, `wm.date`, `wm.log` and `wm.version`. `wm.bar` and `wm.ui` are in [Bar](/docs/bar); `wm.theme` is in [Themes](/docs/bar#themes).
 
 - `wm.dispatch(command [, { window = id or selector }])` runs a command. It returns stdout, or `nil, stderr` when the command failed.
 - `wm.query(kind)` returns a Lua table.
-  - Kinds: `windows`, `focused`, `workspaces`, `monitors` and `monitor` (the focused monitor).
+  - Kinds: `windows`, `focused`, `workspaces`, `monitors`, `monitor` (the focused monitor), `memory`, `keyboards`,
+    `volume`, `tray` (the [menu bar icons](/docs/bar#tray)) and `menubar` (the [workspace indicator](/docs/bar#workspace-indicator)).
   - A monitor has `id`, `name`, `index` (1 is the leftmost), `role` (`main`, `secondary`, `tertiary`), `main`, `workspace`, `special`, `focused`, `frame` and `work_area`.
   - `wm list monitors` shows the same. `wm list monitors --focused` shows only the focused monitor. Add `--json` for scripts.
   - The `monitor_changed` event has the `monitor` id, its `name` and its `workspace`. A config can react to the monitor in use:
@@ -21,8 +22,10 @@ order: 2
   local here = wm.query("monitor")   -- the focused monitor: here.name, here.index, here.role
   ```
 - Events: `window_open`, `window_close`, `window_focus`, `window_title`, `window_floating`, `window_fullscreen`,
-  `window_moved`, `window_swallow`, `window_unswallow`, `window_urgent`, `workspace_changed`, `special_changed`, `monitor_changed`, `displays_changed`, `layout_changed`, `mode_changed`,
-  `session_open`, `session_done` and `config_reloaded`. `wm.on(event, [filter,] handler)` takes an optional table of fields that must match.
+  `window_moved`, `window_swallow`, `window_unswallow`, `window_urgent`, `workspace_changed`, `special_changed`, `monitor_changed`, `displays_changed`, `layout_changed`, `mode_changed`, `menubar_changed`,
+  `session_open`, `session_done`, `app_launched`, `app_terminated`, `front_app_changed`, `system_woke`, `volume_changed` and `config_reloaded`. `wm.on(event, [filter,] handler)` takes an optional table of fields that must match.
+- `menubar_changed` has `text`, the text of the menu bar icon. `wm.query("menubar")` gives it in pieces of `{ text, current }`: see [Workspace indicator](/docs/bar#workspace-indicator).
+- `app_launched`, `app_terminated` and `front_app_changed` are about apps with a Dock icon. Their fields are `app` (the bundle id), `name` and `pid`. `system_woke` has no fields. `volume_changed` has `volume` (0 to 100) and `muted`; `wm.query("volume")` gives the same, or `nil` for a device without a volume.
 - `idle` and `resume` follow the keyboard and the mouse, as hypridle does.
   - `wm.on("idle", { seconds = 300 }, handler)` runs once when there has been no input for 300 seconds.
   - `wm.on("resume", handler)` runs when input comes back after an `idle`.
@@ -69,13 +72,28 @@ order: 2
   ```lua
   wm.dispatch("exec --float --center --size 0.5,0.5 -- /Applications/kitty.app/Contents/MacOS/kitty -e htop")
   ```
+- `wm.spawn(command, handler)` runs a shell command like `wm.exec` does, and calls `handler(output, status)` when it ends.
+  A command that runs longer than 10 seconds is stopped.
+- `wm.date(format, time)` gives a time (seconds, as `os.time()` gives them; default now) as text, in a format of
+  [date-fns](https://date-fns.org/docs/format): all its tokens, as `EEE d MMM HH:mm`, `do MMMM`, `PPpp` or `'week' I`.
+  As in Calendr, `HH:mm@GMT-5` (or `@UTC+5:30`, or `@America/New_York`, which follows its daylight saving time) shows the
+  text before the `@`, up to a space, at that zone: `wm.date("HH:mm | HH:mm@GMT-5 'work'")` gives `14:59 | 12:59 work`.
+  An unknown zone is an error. Names of days and months are in the language of macOS.
+- `wm.every(seconds, handler)` runs `handler` every 0.1 to 86400 seconds. It returns a timer; `timer.cancel()` stops it.
+  A config reload stops all timers.
+
+  ```lua
+  wm.every(60, function()
+    wm.spawn("pmset -g batt", function(output) wm.log(output) end)
+  end)
+  ```
 - `wm.shortcuts()` binds the `[[shortcut]]` entries of `shortcuts.toml`, the file that the Shortcuts window writes. See
   [shortcuts.toml](/docs/config). A `wm.bind` for the same keys after the call replaces the shortcut.
 - `wm.press(key)` types a key now (`"play"`, `"cmd-shift-4"`). `wm.remap(chord, key)` makes a chord type another key. See
   [The hyper key, remaps and typing keys](/docs/config).
 - Where each function works:
-  - Only while the config file loads (not inside a bind or an event handler): `wm.config`, `wm.bind`, `wm.remap`, `wm.shortcuts`, `wm.mode`, `wm.gesture`, `wm.rule`, `wm.workspace` and `wm.profile`.
-  - Everywhere: `wm.dispatch`, `wm.exec`, `wm.press`, `wm.query`, `wm.log` and `wm.on`.
+  - Only while the config file loads (not inside a bind or an event handler): `wm.config`, `wm.bind`, `wm.remap`, `wm.shortcuts`, `wm.mode`, `wm.gesture`, `wm.rule`, `wm.workspace`, `wm.profile` and `wm.bar`.
+  - Everywhere: `wm.dispatch`, `wm.exec`, `wm.spawn`, `wm.every`, `wm.press`, `wm.date`, `wm.query`, `wm.log` and `wm.on`.
 - A function bind or handler runs on its own thread, so a slow one never blocks the keyboard. One that runs longer than 2 seconds is stopped.
 - `wm.log` writes to `wm logs`. A script that fails writes there too (source `lua`).
 - The config folder is on Lua's `package.path`, so a long config can be split in files. `require("hyper")` loads `hyper.lua` that sits next to `init.lua`.

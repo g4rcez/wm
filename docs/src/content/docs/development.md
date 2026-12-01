@@ -16,6 +16,13 @@ version check and a release build on every push.
 The app icon is `assets/icon-windows.svg`. `assets/make-icns.sh` makes `bundle/wm.icns` from it. It needs `rsvg-convert`,
 `magick` and `iconutil`. `build-app.sh` copies the icns into the app. Run the script again when the SVG changes.
 
+The [Playground](/playground) is `docs/src/pages/playground.astro`; its examples and the Lua that it writes are in
+`docs/src/lib/playground.ts`. After a change there, or to the config API, run `swift build`, then `pnpm check:playground`
+in `docs/`: it loads each generated config with `wm config check`.
+
+`types/symbols.lua` lists the SF Symbols, so editors complete the icons of the [bar](/docs/bar). `scripts/sf-symbols.sh`
+writes it from the macOS that runs it; run it again after a macOS update adds symbols.
+
 A compiler warning is an error in every target, the tests too (`treatAllWarnings` in `Package.swift`). Only the vendored Lua is
 left out. A newer Swift or Xcode can add warnings: fix them, so that CI and a build from source keep passing.
 

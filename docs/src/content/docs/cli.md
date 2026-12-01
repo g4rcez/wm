@@ -29,9 +29,9 @@ LAYOUT           layout set <scrolling|tiling|master|monocle|floating> | balance
                  layout split <toggle|swap|root|ratio> | column <width|match|expand|center|center-visible>
                  layout stack <join|leave|tabs|equalize|height> | column move <first|last|n>
                  layout master <promote|count|ratio|orientation>
-INTERFACE        switcher | overview | palette | cheatsheet [tui|gui|cli] | menu | mode <name|back> | pointer <window|monitor> | zen [on|off]
+INTERFACE        switcher | overview | palette | cheatsheet [tui|gui|cli] | menu [apple] | mode <name|back> | pointer <window|monitor> | zen [on|off]
                  hints [all|window] [open|close|toggle] [--wait] | scroll [open|close|toggle] | select [open|close|toggle] | jump [open|close|toggle] [--swap] [--close]
-                 exec [options] <command> | batch <commands> | set <key> <value> | animations [on|off] [kind] [--json] | menubar set <text> | menubar reset | notify <text> | key send <chord> | key press <chord>
+                 exec [options] <command> | batch <commands> | set <key> <value> | animations [on|off] [kind] [--json] | menubar set <text> | menubar reset | volume <0-100|mute|unmute|toggle> | theme [list | set <name|none> | pick] | calendar [--at <x> <y> <w> <h>] | bar set <id> <key=value> ... | bar press <id> ... [--at x] [url] | bar trigger <event> [key=value ...] | notify <text> | key send <chord> | key press <chord>
 INSPECT          doctor [--json] | doctor show | doctor fix [--dry-run] [--json] [--show] | pick [--json] | list [windows|workspaces|monitors|keyboards|memory|binds] | query [what] | subscribe [--snapshot] [event ...] | logs [-n count] [-f] [-o otel|json]
 MEMORY           memory list | forget <app> [--title=<text>] [--all] | clear
 SESSIONS         session save <name> | open <name> [--no-launch] | list [--json] | delete <name>
@@ -52,7 +52,7 @@ Options for every command:
 | `-v`, `--verbose` | prints the state after the command |
 | `-h`, `--help` | shows help |
 
-- `wm doctor` checks the config, `shortcuts.toml`, the daemon, Accessibility, the key tap, Screen Recording, the login item, the menu bar icon, other copies of wm.app and other window managers. It prints a hint for each check that is not ok and exits with 1 when one failed.
+- `wm doctor` checks the config, `shortcuts.toml`, the daemon, Accessibility, the key tap, Screen Recording, the login item, the menu bar icon, the menu bar icons of other apps that macOS hides, other copies of wm.app and other window managers. It prints a hint for each check that is not ok and exits with 1 when one failed.
 - `wm doctor show` opens the Doctor window, the same as **Doctor…** in the wm menu.
 - `wm doctor fix` repairs what it can by itself, then prints what is left for you. `wm doctor fix --dry-run` says what it would do and changes nothing (`--json` for scripts). See [Troubleshooting](/docs/troubleshooting#wm-doctor-fix).
 - `wm config check [path]` loads a config file in a new Lua state without applying it. It runs no program and changes no file (`os.execute`, `io.popen`, writes and native modules are off), so a config from someone else is safe to check. It prints the first error with its line, and a `warn:` line for each bind that `init.lua` and `shortcuts.toml` both make. Inside it, `wm.exec` and `wm.dispatch` do nothing and `wm.query` finds nothing.
@@ -92,7 +92,7 @@ The daemon writes `$XDG_STATE_HOME/wm/wm.log` (`~/.local/state/wm/wm.log` by def
 | `-f`, `--follow` | wait for new records |
 | `-o`, `--output otel\|json` | text in the OpenTelemetry log model (default), or one JSON object per line (`time`, `level`, `message`, `source`) |
 
-`source` is `lua`, `config`, `exec`, `url`, `state`, `memory`, `login`, `daemon` or `window`. A `window` record says what wm did with a window that opened: workspace, floating or tiled, and which rule matched.
+`source` is `lua`, `bar`, `permissions`, `config`, `exec`, `url`, `state`, `memory`, `login`, `daemon` or `window`. A `window` record says what wm did with a window that opened: workspace, floating or tiled, and which rule matched.
 
 ## Choosing a window
 
