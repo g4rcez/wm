@@ -145,6 +145,26 @@ public func paletteAppGroups(apps: [PaletteApp], windows: [PaletteWindow], recen
     }
 }
 
+/// One line of the palette list: the header of a section, or the row at an index of the entries.
+public enum PaletteListItem: Equatable, Sendable {
+    case header(title: String, count: Int)
+    case row(Int)
+}
+
+/// The lines for rows that belong to `sections` (one name for each row): a header with its number of rows goes before each
+/// run of rows of the same section.
+public func paletteListLayout(sections: [String]) -> [PaletteListItem] {
+    var items: [PaletteListItem] = []
+    var start = 0
+    while start < sections.count {
+        let end = sections[start...].firstIndex { $0 != sections[start] } ?? sections.count
+        items.append(.header(title: sections[start], count: end - start))
+        items += (start..<end).map(PaletteListItem.row)
+        start = end
+    }
+    return items
+}
+
 /// The picture that a command gets in the palette. Each case has its own drawing.
 public enum CommandGlyph: Equatable, Sendable {
     case focus(Direction), focusBack, move(Direction), swap(Direction), resize, close, float, fullscreen, maximize

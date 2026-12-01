@@ -128,6 +128,16 @@ struct PaletteTests {
         #expect(commandGlyph(for: ["batch"]) == .generic)
     }
 
+    // MARK: Sections
+
+    @Test func eachRunOfASectionGetsAHeaderWithItsCount() {
+        #expect(
+            paletteListLayout(sections: ["Safari", "Safari", "Rex"]) == [
+                .header(title: "Safari", count: 2), .row(0), .row(1), .header(title: "Rex", count: 1), .row(2),
+            ])
+        #expect(paletteListLayout(sections: []).isEmpty)
+    }
+
     // MARK: Position
 
     private let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)

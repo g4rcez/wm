@@ -40,6 +40,10 @@ final class PaletteController {
     /// The list of `palette tabs`: the tabs, and the windows of the apps that have no tabs, grouped by app, the app of the
     /// most recent window first.
     private var tabsList: [PaletteEntry] = []
+    /// The header of each entry of `tabsList`: the name of the app that shows it.
+    private var tabSections: [String: String] = [:]
+    /// Counts the reads of the tabs, so that an old one does not stop the loading line of a new one.
+    private var tabReads = 0
     /// The terminals that show tmux, for the icon of a tmux window.
     private var tmuxClients: [TmuxClient] = []
     /// The preview shows the picture of the selected window. It needs the setting and the Screen Recording permission, like
@@ -62,7 +66,7 @@ final class PaletteController {
         panel.onActivate = { [unowned self] row in activate(row) }
         panel.onTab = { [unowned self] row in complete(row) }
         panel.onSelect = { [unowned self] row in selected(row) }
-        panel.onCancel = { [unowned self] in close() }
+        panel.onCancel = { [unowned self] in close(animated: true) }
     }
 
     /// `palette [windows|apps|tabs|commands|menu] [--cmdtab [--reverse]]`. Returns an error message for a word that is not a list.
@@ -78,7 +82,7 @@ final class PaletteController {
         guard Set(arguments.filter { $0.hasPrefix("--") }).isSubset(of: ["--cmdtab", "--reverse"]), words.count <= 1, !reverse || cmdTab else { return usage }
         if isOpen {
             // A second press of the same keys goes to the next app.
-            if cmdTab, holding != nil { move(reverse ? -1 : 1) } else { close() }
+            if cmdTab, holding != nil { move(reverse ? -1 : 1) } else { close(animated: true) }
             return nil
         }
         let mode: PaletteMode
@@ -106,7 +110,7 @@ final class PaletteController {
         case "left", "up": move(-1)
         case "right", "down": move(1)
         case "enter", "space": commit()
-        case "esc": close()
+        case "esc": close(animated: true)
         default:
             close()
             return false
@@ -149,6 +153,7 @@ final class PaletteController {
         input = prefix
         panel.show(text: prefix, placeholder: cmdTab ? "Switch to an app" : mode == .tabs ? "Search tabs…" : "Search windows, apps and tabs…")
         refresh()
+        panel.present()
         if cmdTab {
             // Like Cmd+Tab: the first press selects the previous app, and a reverse press the last one.
             panel.select(row: reverse ? max(shown.count - 1, 0) : min(1, max(shown.count - 1, 0)))
@@ -178,6 +183,9 @@ final class PaletteController {
         let browsers = TabReader.browsers.filter(running.contains)
         let rexRuns = running.contains(TabReader.rexBundleID)
         if !rexRuns { apply(.rex([])) }
+        tabReads += 1
+        let read = tabReads
+        panel.isLoading = (defaultMode == .all || defaultMode == .tabs) && (rexRuns || !browsers.isEmpty)
         Task { @MainActor [tabReader] in
             await withTaskGroup(of: TabSource.self) { group in
                 group.addTask { .web(await tabReader.browserTabs(browsers)) }
@@ -185,6 +193,7 @@ final class PaletteController {
                 group.addTask { .tmux(await tabReader.tmuxTabs(), await tabReader.clients()) }
                 for await source in group { apply(source) }
             }
+            if read == tabReads { panel.isLoading = false }
         }
     }
 
@@ -248,10 +257,16 @@ final class PaletteController {
             if case .tmux = tab.source { continue }
             if let pid = ownerOf(tab) { tabbed.insert(pid) }
         }
+        tabSections = [:]
         var groups: [(rank: Int, entries: [PaletteEntry])] = []
         var index: [pid_t: Int] = [:]
+        var names: [pid_t: String] = [:]
         func add(_ pid: pid_t?, _ entry: PaletteEntry) {
             let key = pid ?? -1
+            if names[key] == nil {
+                names[key] = pid.flatMap { NSRunningApplication(processIdentifier: $0)?.localizedName ?? manager.windows.values.first { $0.info.pid == pid }?.info.appName } ?? "tmux"
+            }
+            tabSections[sectionKey(entry)] = names[key]
             if let found = index[key] { return groups[found].entries.append(entry) }
             index[key] = groups.count
             groups.append((pid.map { pid in windows.filter { $0.pid == pid }.map { recency($0.id) }.min() ?? Int.max } ?? Int.max, [entry]))
@@ -264,10 +279,12 @@ final class PaletteController {
         tabsList = groups.enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }.flatMap(\.element.entries)
     }
 
-    private func close() {
+    private func sectionKey(_ entry: PaletteEntry) -> String { entry.kind.rawValue + " " + entry.key }
+
+    private func close(animated: Bool = false) {
         holding = nil
         previewTask?.cancel()
-        panel.hide()
+        panel.hide(animated: animated)
     }
 
     private func paletteWindows() -> [PaletteWindow] {
@@ -328,7 +345,30 @@ final class PaletteController {
         // Tab completes a command in the commands list; in the other lists Tab and Shift-Tab cycle the rows.
         panel.cyclesWithTab = query.mode != .commands
         let ofWindows = query.mode == .all || query.mode == .apps || query.mode == .windows
-        panel.setRows(shown.map { row(for: $0, indent: grouped && $0.kind == .windows) }, section: sectionTitle(query), preview: ofWindows)
+        let typed = !query.text.trimmingCharacters(in: .whitespaces).isEmpty
+        let title = sectionTitle(query)
+        let rows = shown.map { entry in
+            var row = row(for: entry, indent: grouped && entry.kind == .windows)
+            row.section = typed ? "Results" : query.mode == .tabs ? tabSections[sectionKey(entry)] ?? title : title
+            // In the list of tabs a page shows the host of its address, at the right.
+            if query.mode == .tabs, entry.kind == .tabs, let index = Int(entry.key), case .browser = tabs[index].source,
+               let host = URL(string: tabs[index].detail)?.host() {
+                row.subtitle = ""
+                row.accessory = host
+            }
+            return row
+        }
+        panel.setRows(rows, title: barTitle(query), preview: ofWindows, emptyText: typed ? "No Results" : nil)
+    }
+
+    /// The name of the list, for the bottom bar.
+    private func barTitle(_ query: PaletteQuery) -> String {
+        switch query.mode {
+        case .commands, .menu: sectionTitle(query)
+        case .windows: "Search Windows"
+        case .tabs: "Search Tabs"
+        default: holding != nil ? "Switch Apps" : "Search"
+        }
     }
 
     /// The window that a row stands for: the window itself, or the most recent window of the app.
@@ -370,9 +410,9 @@ final class PaletteController {
         switch query.mode {
         case .commands: "Commands"
         case .menu: "Menu" + (menuPID.flatMap { NSRunningApplication(processIdentifier: $0)?.localizedName }.map { " · " + $0 } ?? "")
-        case .windows: query.text.isEmpty ? "Windows" : "Results"
-        case .tabs: query.text.isEmpty ? "Tabs" : "Results"
-        default: holding != nil ? "Apps" : query.text.isEmpty ? "Apps & Windows" : "Results"
+        case .windows: "Windows"
+        case .tabs: "Tabs"
+        default: holding != nil ? "Apps" : "Apps & Windows"
         }
     }
 
