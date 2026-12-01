@@ -24,6 +24,17 @@ struct DoctorTests {
         #expect(daemonChecks(facts).contains { $0.name == "menu bar" } == false)
     }
 
+    @Test func iconsThatMacOSHidesForRoomAreAWarningThatNamesThem() {
+        var facts = healthy
+        facts.hiddenMenuIcons = ["AI Usage"]
+        let check = daemonChecks(facts).first { $0.name == "menu bar icons" }
+        #expect(check?.status == .warn)
+        #expect(check?.detail.contains("AI Usage") == true)
+        #expect(check?.hint?.contains("menubar.compact") == true)
+        facts.hiddenMenuIcons = []
+        #expect(daemonChecks(facts).contains { $0.name == "menu bar icons" } == false)
+    }
+
     @Test func aCopyWithAnotherSignatureIsAWarningThatNamesIt() {
         let own = AppCopy(path: "/Applications/wm.app", requirement: "team A")
         let same = AppCopy(path: "/opt/homebrew/opt/wm/wm.app", requirement: "team A")

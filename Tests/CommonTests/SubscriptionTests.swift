@@ -30,8 +30,8 @@ struct SubscriptionTests {
     }
 
     @Test func theEventsThatTheWindowManagerSendsAreAllKnown() {
-        #expect(subscribableEvents.count == 21)
-        #expect(Set(subscribableEvents).count == 21)
+        #expect(subscribableEvents.count == 27)
+        #expect(Set(subscribableEvents).count == 27)
         #expect(subscribableEvents.contains("displays_changed"))
     }
 

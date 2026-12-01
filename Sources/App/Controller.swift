@@ -47,6 +47,39 @@ final class AppController: HostBridge, @unchecked Sendable {
     private let menuReader = MenuReader()
     @MainActor private lazy var menuPopup = MenuPopup()
     private lazy var host = LuaHost(bridge: self)
+    @MainActor private var systemEvents: SystemEvents?
+    @MainActor private var volume: VolumeWatcher?
+    @MainActor private lazy var themePicker: ThemePickerPanel = {
+        let picker = ThemePickerPanel()
+        // The reload waits for the Lua thread, which may wait for the main thread.
+        picker.onApply = { [unowned self] name in Task.detached { _ = self.setTheme(name) } }
+        return picker
+    }()
+    @MainActor private lazy var calendarPanel = CalendarPanel()
+    @MainActor lazy var nativeMenu: NativeMenu = {
+        let menu = NativeMenu()
+        menu.passThrough = { [unowned self] in bar.passThrough($0) }
+        bar.holdsPictures = { [unowned menu] in menu.isMoving }
+        return menu
+    }()
+    @MainActor private lazy var bar = BarController { [unowned self] generation, key, event, detail in
+        let payload: [String: LuaValue] = switch detail {
+        case .click(let button, let frame): [
+            "button": .string(button), "x": .number(frame.minX), "y": .number(frame.minY),
+            "w": .number(frame.width), "h": .number(frame.height),
+        ]
+        case .scroll(let delta): ["delta": .number(Double(delta))]
+        case .hover(let inside): ["inside": .bool(inside)]
+        case .drop(let data, let after): ["data": .string(data), "after": .bool(after)]
+        case .change(let value): ["value": .number(Double(value))]
+        }
+        if case .click = detail {
+            // When the button came up, for the timing of a menu in the log.
+            let age = NSApp.currentEvent.map { ProcessInfo.processInfo.systemUptime - $0.timestamp } ?? 0
+            nativeMenu.clickedAt = Date().addingTimeInterval(-age)
+        }
+        host.barEvent(generation: generation, key: key, name: event.rawValue, payload: payload)
+    }
     private var server: SocketServer?
     @MainActor var onConfigError: (String?) -> Void = { _ in }
     @MainActor var trayVisible: () -> Bool = { false }
@@ -91,6 +124,10 @@ final class AppController: HostBridge, @unchecked Sendable {
             guard let pid = runShell(request.command) else { return }
             if let options = request.options { manager.expectWindow(from: pid, options: options) }
         }
+        systemEvents = SystemEvents(emit: { [manager] name, payload in manager.events.emit(name, payload) })
+        volume = VolumeWatcher { [manager] state in manager.events.emit("volume_changed", Self.payload(state)) }
+        manager.roomForWindows = { [unowned self] display in bar.room(of: display) }
+        bar.onRoomChange = { [manager] in manager.scheduleRefresh() }
         manager.runRuleCommand = { [unowned self] command, window in _ = run(command, target: window) }
         manager.events.add { [unowned self] name, payload in
             host.fire(event: name, payload: payload)
@@ -147,9 +184,12 @@ final class AppController: HostBridge, @unchecked Sendable {
         return answer
     }
 
-    @MainActor private func showMenu(of target: WindowID?) -> ServerAnswer {
+    /// The menus of the app of `target`, or with `apple` the Apple menu, at the pointer.
+    @MainActor private func showMenu(of target: WindowID?, apple: Bool = false) -> ServerAnswer {
         let pid: pid_t
-        if let id = target ?? manager.focused, let managed = manager.windows[id] {
+        if apple, let owner = NSWorkspace.shared.menuBarOwningApplication {
+            pid = owner.processIdentifier
+        } else if let id = target ?? manager.focused, let managed = manager.windows[id] {
             pid = managed.info.pid
         } else if let front = NSWorkspace.shared.frontmostApplication {
             pid = front.processIdentifier
@@ -158,7 +198,7 @@ final class AppController: HostBridge, @unchecked Sendable {
         }
         let reader = menuReader
         Task { @MainActor in
-            guard let tree = await reader.read(pid: pid) else {
+            guard let tree = await apple ? reader.readApple(pid: pid) : reader.read(pid: pid) else {
                 onNotify("This app has no menus that wm can read", 2)
                 return
             }
@@ -190,6 +230,10 @@ final class AppController: HostBridge, @unchecked Sendable {
         switch args.first {
         case "version": return ok("wm \(Self.version) (Lua 5.4)\n")
         case "noop": return ok()
+        case "bar": return barCommand(Array(args.dropFirst()))
+        case "volume": return volumeCommand(Array(args.dropFirst()))
+        case "theme": return themeCommand(Array(args.dropFirst()))
+        case "calendar": return calendarCommand(Array(args.dropFirst()))
         case "doctor":
             if args.count > 1 {
                 guard args.dropFirst() == ["show"] else { return fail("doctor takes show", 2, usage: "doctor show") }
@@ -202,6 +246,7 @@ final class AppController: HostBridge, @unchecked Sendable {
                     isAppBundle: Bundle.main.bundleURL.pathExtension == "app", onboarded: Onboarding.isDone(),
                     native: manager.nativeFacts(), secureInput: SecureInput.state(),
                     keyLevelRefused: input.tap.wantedLevel != input.tap.level, menuBarShown: trayVisible())
+                facts.hiddenMenuIcons = MenuExtras.list().filter { $0.window == nil }.map { $0.appName.isEmpty ? $0.name : $0.appName }
                 if let conflicts = swipeConflicts() {
                     facts.takenGestures = conflicts.user
                     facts.takenSwipes = conflicts.builtIn
@@ -267,7 +312,9 @@ final class AppController: HostBridge, @unchecked Sendable {
                 return selector.command(mode ?? "toggle").map { fail($0) } ?? ok()
             }
         case "menu":
-            return onMain { showMenu(of: target) }
+            let words = Array(args.dropFirst())
+            guard words.isEmpty || words == ["apple"] else { return fail("menu takes apple or nothing", 2, usage: "menu") }
+            return onMain { showMenu(of: target, apple: words == ["apple"]) }
         case "palette":
             return onMain { palette.command(Array(args.dropFirst())).map { fail($0, 2, usage: "palette") } ?? ok() }
         case "layout" where args == ["layout", "tile"]:
@@ -505,6 +552,7 @@ final class AppController: HostBridge, @unchecked Sendable {
         }
         manager.apply(settings: next, rules: manager.rules, workspaceLayouts: manager.workspaceLayouts, workspaceRules: manager.workspaceRules)
         input.tap.setPointerTracking(next.focusFollowsMouse.enabled)
+        bar.hidesNativeBar = next.menuBar.hideNative
         updateTrackpad(next.trackpad)
         return ok()
     }
@@ -579,6 +627,113 @@ final class AppController: HostBridge, @unchecked Sendable {
         return ok()
     }
 
+    /// `volume <0-100>|mute|unmute|toggle`: the default output device.
+    /// `theme`, `theme list`, `theme set <name|none>`, `theme pick`.
+    private func themeCommand(_ words: [String]) -> ServerAnswer {
+        let current = StateStore.theme?.name
+        switch words.first {
+        case nil: return ok((current ?? "none") + "\n")
+        case "list" where words.count == 1:
+            return ok(ColorTheme.builtIn.map { ($0.name == current ? "* " : "  ") + $0.name }.joined(separator: "\n") + "\n")
+        case "set" where words.count == 2:
+            let name = words[1]
+            guard name == "none" || ColorTheme.named(name) != nil else {
+                return fail("there is no theme '\(name)'; `wm theme list` shows them", 2, usage: "theme")
+            }
+            return setTheme(name == "none" ? nil : name)
+        case "pick" where words.count == 1:
+            return onMain {
+                themePicker.show(ColorTheme.builtIn.map(Self.card), current: current, style: manager.settings.overlayStyle())
+                return ok()
+            }
+        default: return fail("theme takes list, set <name|none> or pick", 2, usage: "theme")
+        }
+    }
+
+    /// `calendar [--at <x> <y> <w> <h>]`: opens or closes the calendar, under that frame (screen, origin at the top left).
+    private func calendarCommand(_ words: [String]) -> ServerAnswer {
+        var anchor: CGRect?
+        if !words.isEmpty {
+            let numbers = words.dropFirst().compactMap(Double.init)
+            guard words.first == "--at", words.count == 5, numbers.count == 4 else {
+                return fail("calendar takes --at <x> <y> <w> <h>", 2, usage: "calendar")
+            }
+            anchor = CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
+        }
+        return onMain {
+            calendarPanel.toggle(under: anchor, style: manager.settings.overlayStyle())
+            return ok()
+        }
+    }
+
+    private func setTheme(_ name: String?) -> ServerAnswer {
+        do { try StateStore.saveTheme(name) } catch { return fail("cannot save the theme: \(error.localizedDescription)") }
+        Log.write(.info, "theme: \(name ?? "none")", source: "config")
+        return reload(notify: false)
+    }
+
+    private nonisolated static func card(_ theme: ColorTheme) -> ThemePickerPanel.Card {
+        func color(_ hex: String) -> Color { Color(hex: hex) ?? .clear }
+        return ThemePickerPanel.Card(
+            name: theme.name, background: color(theme.background), foreground: color(theme.foreground), swatches: theme.swatches.map(color))
+    }
+
+    private func volumeCommand(_ words: [String]) -> ServerAnswer {
+        guard words.count == 1, let word = words.first else { return fail("volume needs a level or mute, unmute or toggle", 2, usage: "volume") }
+        let done: Bool
+        switch word {
+        case "mute": done = VolumeWatcher.set(muted: true)
+        case "unmute": done = VolumeWatcher.set(muted: false)
+        case "toggle": done = VolumeWatcher.set(muted: !(VolumeWatcher.read()?.muted ?? false))
+        default:
+            guard let level = Int(word), (0...100).contains(level) else {
+                return fail("'\(word)' is not a level from 0 to 100, mute, unmute or toggle", 2, usage: "volume")
+            }
+            done = VolumeWatcher.set(volume: level)
+        }
+        return done ? ok() : fail("the output device has no volume that wm can set")
+    }
+
+    private static func payload(_ state: VolumeWatcher.State) -> [String: LuaValue] {
+        ["volume": .number(Double(state.volume)), "muted": .bool(state.muted)]
+    }
+
+    private func barCommand(_ words: [String]) -> ServerAnswer {
+        if words.count >= 2, words[0] == "press" {
+            guard let press = BarPress(Array(words.dropFirst())) else {
+                return fail("bar press needs the id of a menu bar icon; --at takes a number, --button left or right", 2, usage: "bar press")
+            }
+            Task { @MainActor [self] in
+                if await nativeMenu.open(press.ids, anchorX: bar.hidesNativeBar ? press.at.map { CGFloat($0) } : nil, right: press.right) { return }
+                guard let other = press.fallback else {
+                    return Log.write(.warn, "there is no menu extra '\(press.ids.joined(separator: "', '"))'", source: "bar")
+                }
+                _ = NSWorkspace.shared.open(other)
+            }
+            return ok()
+        }
+        guard words.count >= 2, ["set", "trigger"].contains(words[0]) else {
+            return fail("bar needs set <id>, trigger <event> or press <id>", 2, usage: "bar set")
+        }
+        let name = words[1]
+        guard let values = barValues(Array(words.dropFirst(2))) else {
+            return fail("the values are key=value", 2, usage: "bar \(words[0])")
+        }
+        if words[0] == "trigger" {
+            host.fire(event: name, payload: values)
+            return ok()
+        }
+        guard !values.isEmpty else { return fail("bar set needs a key=value", 2, usage: "bar set") }
+        // The main thread must not wait for the Lua thread, which may be waiting for the main thread.
+        if Thread.isMainThread {
+            Task.detached { [self] in
+                if let message = host.barSet(id: name, props: values) { logError(message) }
+            }
+            return ok()
+        }
+        return host.barSet(id: name, props: values).map { fail($0) } ?? ok()
+    }
+
     @discardableResult
     private func runShell(_ command: String, window: WindowID? = nil) -> Int32? {
         let process = Process()
@@ -622,12 +777,15 @@ final class AppController: HostBridge, @unchecked Sendable {
     func reload(notify: Bool = true) -> ServerAnswer {
         guard FileManager.default.fileExists(atPath: configURL.path) else {
             let message = "no config at \(configURL.path); using defaults"
-            onMain { apply(LoadedConfig(settings: Settings(), binds: [:], rules: [])); onConfigError(message) }
+            var settings = Settings()
+            if let theme = StateStore.theme { settings.apply(theme) }
+            onMain { apply(LoadedConfig(settings: settings, binds: [:], rules: [])); onConfigError(message) }
+            updateBars([], generation: 0)
             if notify { notifyConfig(title: "wm: no config", body: message) }
             return fail(message)
         }
         do {
-            let loaded = try host.load(configURL: configURL)
+            let loaded = try host.load(configURL: configURL, theme: StateStore.theme)
             onMain { apply(loaded); onConfigError(nil) }
             Log.write(.info, "config loaded: \(configURL.path)", source: "config")
             if notify { notifyConfig(title: "wm", body: "Config reloaded: \(configURL.lastPathComponent)") }
@@ -740,6 +898,8 @@ final class AppController: HostBridge, @unchecked Sendable {
         manager.apply(
             settings: loaded.settings, rules: loaded.rules, workspaceLayouts: loaded.workspaceLayouts,
             workspaceRules: loaded.workspaceRules)
+        bar.hidesNativeBar = loaded.settings.menuBar.hideNative
+        MenuBarSpacing.apply(loaded.settings.menuBar.compact)
         applySystemShortcuts()
         input.tap.setPointerTracking(loaded.settings.focusFollowsMouse.enabled)
         updateTrackpad(loaded.settings.trackpad)
@@ -781,7 +941,15 @@ final class AppController: HostBridge, @unchecked Sendable {
     }
 
     func query(_ what: String) -> LuaValue {
-        onMain { manager.query(what) ?? .nil }
+        // On the Lua thread: it asks every app, which would stop the main thread. The pictures of the tray list them every 2
+        // seconds; a click waits on the Lua thread, so reuse that.
+        if what == "tray" {
+            return .array(MenuExtras.list(within: 3).map { extra in
+                .table(["id": .string(extra.id), "app": .string(extra.app), "app_name": .string(extra.appName), "name": .string(extra.name)])
+            })
+        }
+        if what == "volume" { return VolumeWatcher.read().map { .table(Self.payload($0)) } ?? .nil }
+        return onMain { manager.query(what) ?? .nil }
     }
 
     func exec(_ command: String) {
@@ -791,6 +959,19 @@ final class AppController: HostBridge, @unchecked Sendable {
     func exec(_ command: String, options: ExecOptions) {
         guard let pid = runShell(command) else { return }
         onMain { manager.expectWindow(from: pid, options: options) }
+    }
+
+    // shortcut: the timeout stops zsh only, so a pipeline can run past it; stop the process group if that happens.
+    func spawn(_ command: String, completion: @escaping @Sendable (String, Int32) -> Void) {
+        Task.detached {
+            let result = await Subprocess.run("/bin/zsh", ["-c", command], timeout: 10)
+            completion(result.output, result.status)
+        }
+    }
+
+    // Async: the Lua thread must not wait for the main thread here, and the main queue keeps the order.
+    func updateBars(_ bars: [BarSpec], generation: Int) {
+        DispatchQueue.main.async { [self] in bar.apply(bars, generation: generation) }
     }
 
     func log(_ message: String) {

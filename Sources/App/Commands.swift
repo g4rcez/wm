@@ -1291,6 +1291,8 @@ extension WindowManager {
             })
         case "monitors":
             return .array(monitors.indices.map { monitorValue(at: $0) })
+        case "menubar":
+            return .array(menuSegments.map { .table(["text": .string($0.text), "current": .bool($0.isCurrent)]) })
         case "memory":
             return .array(memory.windows.map { entry in
                 var fields: [String: LuaValue] = [

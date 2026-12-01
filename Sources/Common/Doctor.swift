@@ -38,6 +38,8 @@ public struct DoctorFacts: Codable, Equatable, Sendable {
     public var takenGestures: [String]?
     /// The swipes that wm has without a config and that macOS uses.
     public var takenSwipes: [String]?
+    /// The menu bar icons that macOS hides for the menus of the front app. `nil` from an older daemon.
+    public var hiddenMenuIcons: [String]?
 
     public init(
         accessibility: Bool, keyTap: Bool, screenRecording: Bool, loginItemWanted: Bool, loginItemEnabled: Bool, isAppBundle: Bool,
@@ -132,6 +134,11 @@ public func daemonChecks(_ facts: DoctorFacts) -> [DoctorCheck] {
     }
     if facts.menuBarShown == false {
         checks.append(DoctorCheck("menu bar", .warn, "macOS hides the icon of wm", hint: "turn wm on in System Settings > Menu Bar"))
+    }
+    if let hidden = facts.hiddenMenuIcons, !hidden.isEmpty {
+        checks.append(DoctorCheck(
+            "menu bar icons", .warn, "macOS hides \(hidden.joined(separator: ", ")) to make room for the menus of the front app",
+            hint: "set menubar.compact = true and log out, or show the clock as analog in System Settings > Control Center"))
     }
     if let holder = facts.secureInput {
         checks.append(DoctorCheck(

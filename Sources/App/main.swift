@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             templates: { [manager] in manager.templates(of: manager.focused) },
             tile: { [controller] name in Task.detached { _ = controller!.run(["layout", "tile", name]) } }
         )
+        menu.onChange = { [manager] segments in manager.menuSegments = segments }
         // While a key sequence waits for its next key: the menu bar icon and a small floating label show it.
         controller.input.onPending = { [weak self] steps in
             guard let self else { return }
@@ -53,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             refreshLabel()
         }
         controller.onConfigError = { [menu] message in menu?.setError(message) }
+        controller.nativeMenu.setLength = { [menu] points in menu?.setLength(points) }
         controller.onShowDoctor = { [weak self] in self?.showDoctor() }
         controller.onNotify = { [weak self] text, seconds in
             guard let self else { return }

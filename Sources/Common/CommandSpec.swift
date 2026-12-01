@@ -283,8 +283,8 @@ public let commandSections: [CommandSection] = [
             details: "The palette opens where you last dragged it. This forgets that spot: the palette opens centered, a little above the\nmiddle, again. Cmd-0 does the same while the palette is open.",
             example: "wm palette reset"),
         CommandSpec(
-            "menu", "", "", "Show the menus of the app at the pointer.",
-            details: "It reads the menu bar of the app of the window (the focused app) and shows it as a menu at the mouse pointer. An item\nthat you choose runs in that app. It shows what the app gives to the Accessibility API; an app that fills its menus\nonly when you open them can show fewer items.",
+            "menu", "[apple]", "", "Show the menus of the app, or the Apple menu.",
+            details: "It reads the menu bar of the app of the window (the focused app) and shows it as a menu at the mouse pointer. An item\nthat you choose runs in that app. It shows what the app gives to the Accessibility API; an app that fills its menus\nonly when you open them can show fewer items. `wm menu apple` shows the Apple menu, as the `apple` widget of the bar does.",
             example: "wm menu"),
         CommandSpec(
             "mode", "<name|back>", "", "Switch the binding mode (`back`: the one before).",
@@ -315,6 +315,30 @@ public let commandSections: [CommandSection] = [
             details: "The icon shows the text as it is, in place of the workspaces, until `wm menubar reset` or a restart. It is for the\nLua config: a `wm.on` handler can build the text from `wm.query` and call `wm.dispatch(\"menubar set ...\")`.\nThe automatic text is set with `menubar` in `wm.config`.",
             example: "wm menubar set 'build: ok'"),
         CommandSpec("menubar reset", "", "", "Go back to the automatic menu bar text."),
+        CommandSpec(
+            "volume", "<0-100|mute|unmute|toggle>", "", "Set the volume of the output device, or its mute.",
+            details: "A level above 0 also unmutes. A device without a volume of its own (an HDMI display, for one) cannot be set.",
+            example: "wm volume 40"),
+        CommandSpec(
+            "theme", "[list | set <name|none> | pick]", "", "Show, list, set or pick the color theme.",
+            details: "A theme gives the colors of the bar, the overlays, the window border, the tab indicator and the hints\nthat the config does not set. `pick` opens the picker; `none` goes back to the colors of the config alone.\nThe choice is kept in $XDG_STATE_HOME/wm/theme and survives a restart.",
+            example: "wm theme set catppuccin-mocha"),
+        CommandSpec(
+            "calendar", "[--at <x> <y> <w> <h>]", "", "Open or close the calendar of the bar.",
+            details: "A month with the events of Calendar: dots under the days with events, holidays in red, and the events of the\nselected day. --at puts it under that frame (screen points, origin at the top left), as the clock widget does.\nThe first time, macOS asks for access to Calendar.",
+            example: "wm calendar"),
+        CommandSpec(
+            "bar set", "<id> <key=value> ...", "", "Change a node of a bar made with `wm.bar`.",
+            details: "The keys are those of the node, for example `label`, `color` or `hidden`. `true`, `false` and numbers are read as such;\nany other value is text. The change lasts until the next reload.",
+            example: "wm bar set build label=ok color='#a6e3a1'"),
+        CommandSpec(
+            "bar press", "<id> ... [--at x] [url]", "", "Click a menu bar icon, as `bar:tray` does.",
+            details: "An id is the `id` of an entry of `wm.query(\"tray\")`. The first id that macOS shows is clicked. It needs Accessibility.\nWith --at and menubar.hide_native, the real icon moves to that x first, so its menu opens there.\n--button right sends a right click.\nWhen macOS shows none of them, the url opens, for example a pane of System Settings.",
+            example: "wm bar press com.apple.menuextra.wifi"),
+        CommandSpec(
+            "bar trigger", "<event> [key=value ...]", "", "Send an event of your own to Lua.",
+            details: "For a script that tells the bar that something changed. The event reaches `wm.on(\"<event>\", ...)` and the items that\nname it in `events`. The keys become fields of the event.",
+            example: "wm bar trigger mail unread=3"),
         CommandSpec("notify", "<text>", "[--seconds=n]", "Show a message on screen for 2 seconds (or n).", example: "wm notify 'build done'"),
         CommandSpec(
             "key send", "<chord>", "", "Send a key to the window's app, without focusing it.",

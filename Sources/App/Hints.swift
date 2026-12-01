@@ -199,7 +199,8 @@ final class HintController {
             note = LabelContent(badge: "hints" + found, entries: entries)
         } else {
             note = LabelContent(badge: "hints", entries: [
-                LabelEntry(key: "ab", text: "click"), LabelEntry(key: "/", text: "search"), LabelEntry(key: "esc", text: "close"),
+                LabelEntry(key: "ab", text: "click"), LabelEntry(key: "⇧", text: "right click"), LabelEntry(key: "/", text: "search"),
+                LabelEntry(key: "esc", text: "close"),
             ])
         }
         overlay.show(HintContent(badges: badges, note: note, noteAnchor: CGEvent(source: nil)?.location ?? .zero, colors: colors()))

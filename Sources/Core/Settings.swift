@@ -52,6 +52,22 @@ public struct Color: Sendable, Equatable {
     }
 
     public static let clear = Color(red: 0, green: 0, blue: 0, alpha: 0)
+
+    /// `#rrggbb` or `#rrggbbaa`; `nil` for any other text.
+    public init?(hex text: String) {
+        guard text.hasPrefix("#") else { return nil }
+        let digits = text.dropFirst()
+        guard digits.count == 6 || digits.count == 8, digits.allSatisfy({ $0.isASCII && $0.isHexDigit }),
+              let number = UInt32(digits, radix: 16)
+        else { return nil }
+        let hasAlpha = digits.count == 8
+        func channel(_ shift: UInt32) -> Double { Double((number >> shift) & 0xff) / 255 }
+        self = hasAlpha
+            ? Color(red: channel(24), green: channel(16), blue: channel(8), alpha: channel(0))
+            : Color(red: channel(16), green: channel(8), blue: channel(0))
+    }
+
+    public func with(alpha: Double) -> Color { Color(red: red, green: green, blue: blue, alpha: alpha) }
 }
 
 public enum NewWindowSide: String, Sendable, CaseIterable {
@@ -404,6 +420,10 @@ public struct MenuBarSettings: Sendable, Equatable {
     public var other = "{name}"
     public var separator = " "
     public var modes: [LayoutKind: String] = [:]
+    /// Covers the menu bar of macOS.
+    public var hideNative = false
+    /// `true` makes macOS put less room around its menu bar icons, `false` gives the room back, `nil` leaves it as it is.
+    public var compact: Bool?
     public init() {}
 }
 

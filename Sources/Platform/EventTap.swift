@@ -236,6 +236,8 @@ public final class EventTap: @unchecked Sendable {
             onPointer?(event.location)
             return pass
         case .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged:
+            // The clicks and drags that wm posts itself (on the menu bar, for hints) are not for its mouse features.
+            guard event.getIntegerValueField(.eventSourceUserData) != Self.ownEventTag else { return pass }
             let button: MouseButton = [.leftMouseDown, .leftMouseUp, .leftMouseDragged].contains(type) ? .left : .right
             let kind: MouseEventKind = [.leftMouseDown, .rightMouseDown].contains(type) ? .down
                 : [.leftMouseUp, .rightMouseUp].contains(type) ? .up : .dragged

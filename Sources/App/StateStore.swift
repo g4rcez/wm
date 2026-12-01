@@ -46,6 +46,24 @@ enum StateStore {
 
     static var templatesURL: URL { url.deletingLastPathComponent().appendingPathComponent("custom-templates.json") }
 
+    /// The name of the theme that `wm theme` or the picker chose.
+    static var themeURL: URL { url.deletingLastPathComponent().appendingPathComponent("theme") }
+
+    static var theme: ColorTheme? {
+        (try? String(contentsOf: themeURL, encoding: .utf8)).flatMap { ColorTheme.named($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
+
+    /// `nil` goes back to the colors of the config alone.
+    static func saveTheme(_ name: String?) throws {
+        guard let name else {
+            if FileManager.default.fileExists(atPath: themeURL.path) { try FileManager.default.removeItem(at: themeURL) }
+            return
+        }
+        try FileManager.default.createDirectory(
+            at: themeURL.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try Data((name + "\n").utf8).write(to: themeURL, options: .atomic)
+    }
+
     static func load(from url: URL = url) -> SavedState? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         do {

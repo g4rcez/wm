@@ -41,6 +41,7 @@ public func defaultSocketPath() -> String {
 /// The events that `wm subscribe` and `wm.on` can name, as they appear in the `event` field of a line.
 public let subscribableEvents = [
     "window_open", "window_close", "window_focus", "window_title", "window_floating", "window_fullscreen", "window_moved",
-    "workspace_changed", "special_changed", "monitor_changed", "displays_changed", "layout_changed", "mode_changed", "config_reloaded",
+    "workspace_changed", "special_changed", "monitor_changed", "displays_changed", "layout_changed", "mode_changed", "menubar_changed", "config_reloaded",
     "window_swallow", "window_unswallow", "window_urgent", "idle", "resume", "session_open", "session_done",
+    "app_launched", "app_terminated", "front_app_changed", "system_woke", "volume_changed",
 ]
