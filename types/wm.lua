@@ -325,6 +325,9 @@
 ---@field compact? boolean `true`: less room around the menu bar icons, so macOS hides fewer; `false`: the room of macOS. Takes effect after a logout.
 ---@field modes? wm.MenuBarModes The text of `{mode}` for each layout, for example `{ tiling = "tiling", scrolling = "S" }`.
 
+---@class (exact) wm.BarConfig
+---@field enabled? boolean `false`: the bars of `wm.bar` do not show, and `menubar.hide_native` does not cover the menu bar of macOS. The rest of the config stays. Default true.
+
 --- What `{mode}` says in the menu bar. A layout that is missing keeps its letter. `floating` is also the text while the focused window floats.
 ---@class (exact) wm.MenuBarModes
 ---@field tiling? string Default "T".
@@ -454,6 +457,7 @@
 ---@field pip? wm.PipConfig The live pictures of `window pip`.
 ---@field zen? wm.ZenConfig The zen mode: the focused window alone, centered.
 ---@field sidebar? wm.SidebarConfig The sidebar with the workspaces and the window groups (`wm sidebar`).
+---@field bar? wm.BarConfig The bars of `wm.bar`: whether they show.
 ---@field floating? wm.FloatingConfig Floating windows: whether they open where the last one closed.
 ---@field keyboards? wm.KeyboardsConfig Which keyboards wm manages: `{ default = true, ["Keyboard name"] = false, ["046d:c52b"] = true }`. See `wm query keyboards`.
 ---@field overview? wm.OverviewConfig The overview (`wm overview`): all workspaces, one under the other.

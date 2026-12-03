@@ -196,7 +196,7 @@ let topLevelConfigKeys = [
     "layout", "workspaces", "gaps", "animations", "border", "dim", "pip", "focus_follows_mouse", "mouse_follows_focus",
     "start_at_login", "wrap_focus", "mouse", "trackpad", "workspace_back_and_forth", "tiling", "scrolling", "switcher", "prefix", "url",
     "tab_indicator", "binds", "zen", "special", "overview", "hints", "select", "keyboards", "floating", "master",
-    "commands", "menubar", "swallow", "urgent", "appearance", "sidebar",
+    "commands", "menubar", "swallow", "urgent", "appearance", "sidebar", "bar",
 ]
 
 private let appearanceKeys = [
@@ -493,6 +493,10 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
         if let count = try master.integer("count", min: 1) { settings.master.count = count }
         if let value = try master.choice("orientation", MasterOrientation.self) { settings.master.orientation = value }
         if let value = try master.choice("new_window", MasterSettings.NewWindow.self) { settings.master.newWindow = value }
+    }
+
+    if let bar = try top.table("bar", allowed: ["enabled"]) {
+        if let flag = try bar.bool("enabled") { settings.bar.enabled = flag }
     }
 
     if let floating = try top.table("floating", allowed: ["remember_position"]) {

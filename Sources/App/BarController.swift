@@ -21,15 +21,23 @@ final class BarController {
     private var warned = false
     private let screen = ThumbnailService()
     private let cover = MenuBarCover()
-    /// `menubar.hide_native`: the menu bar of macOS is covered, and the bars may take its place.
-    var hidesNativeBar: Bool {
-        get { cover.isOn }
-        set {
-            guard newValue != cover.isOn else { return }
-            cover.isOn = newValue
-            draw()
-            onRoomChange()
-        }
+    /// `bar.enabled`.
+    private var isOn = true
+    /// The menu bar of macOS is covered, and the bars may take its place.
+    var hidesNativeBar: Bool { cover.isOn }
+    /// The bars on screen: none while `bar.enabled` is off.
+    private var live: [BarSpec] { isOn ? bars : [] }
+
+    /// `bar.enabled` and `menubar.hide_native`. With the bars off, the menu bar of macOS is not covered, whatever
+    /// `hide_native` says: nothing would take its place.
+    func configure(enabled: Bool, hideNative: Bool) {
+        let covers = enabled && hideNative
+        guard enabled != isOn || covers != cover.isOn else { return }
+        isOn = enabled
+        cover.isOn = covers
+        draw()
+        onRoomChange()
+        watchMenuExtras()
     }
 
     /// While on, clicks go through the bars and the cover to the menu bar of macOS.
@@ -63,7 +71,7 @@ final class BarController {
     /// Takes new pictures every 2 seconds while a bar shows a menu extra.
     // shortcut: polling; a capture stream for each icon would follow animations and cost less when nothing changes.
     private func watchMenuExtras() {
-        guard bars.contains(where: { !$0.aliases.isEmpty }) else {
+        guard live.contains(where: { !$0.aliases.isEmpty }) else {
             capture?.cancel()
             capture = nil
             pictures = [:]
@@ -83,7 +91,7 @@ final class BarController {
 
     private func takePictures() async {
         guard !holdsPictures() else { return }
-        let wanted = bars.reduce(into: Set<String>()) { $0.formUnion($1.aliases) }
+        let wanted = live.reduce(into: Set<String>()) { $0.formUnion($1.aliases) }
         let extras = await Task.detached { MenuExtras.list() }.value.filter { wanted.contains($0.id) }
         let windows = extras.compactMap { extra in extra.window.map { ($0, extra.frame.size) } }
         let images = await screen.pictures(Dictionary(windows) { first, _ in first })
@@ -105,7 +113,7 @@ final class BarController {
 
     /// The work area of `display` without the bars that reserve room.
     func room(of display: DisplayInfo) -> CGRect {
-        guard !bars.isEmpty else { return display.workArea }
+        guard !live.isEmpty else { return display.workArea }
         // macOS keeps windows out of the strip of the menu bar, covered or not.
         return placeBars(shown(on: display, among: Displays.all()).map(\.element), in: area(of: display)).remaining
             .intersection(display.workArea)
@@ -124,13 +132,13 @@ final class BarController {
         let sorted = displays.sorted { $0.frame.minX < $1.frame.minX }
         let index = sorted.firstIndex { $0.id == display.id } ?? 0
         let main = sorted.firstIndex(where: \.isMain) ?? 0
-        return bars.enumerated().filter { _, bar in
+        return live.enumerated().filter { _, bar in
             bar.displays == "all" || MonitorSelector.matches(bar.displays, index: index, name: display.name, mainIndex: main)
         }
     }
 
     private func draw() {
-        guard !bars.isEmpty else { return overlay.show(pictures: [:], []) }
+        guard !live.isEmpty else { return overlay.show(pictures: [:], []) }
         let displays = Displays.all()
         overlay.show(pictures: pictures, displays.flatMap { display in
             let shown = shown(on: display, among: displays)

@@ -567,7 +567,7 @@ final class AppController: HostBridge, @unchecked Sendable {
         }
         manager.apply(settings: next, rules: manager.rules, workspaceLayouts: manager.workspaceLayouts, workspaceRules: manager.workspaceRules)
         input.tap.setPointerTracking(next.focusFollowsMouse.enabled)
-        bar.hidesNativeBar = next.menuBar.hideNative
+        bar.configure(enabled: next.bar.enabled, hideNative: next.menuBar.hideNative)
         sidebar.configure()
         updateTrackpad(next.trackpad)
         return ok()
@@ -917,7 +917,7 @@ final class AppController: HostBridge, @unchecked Sendable {
         manager.apply(
             settings: loaded.settings, rules: loaded.rules, workspaceLayouts: loaded.workspaceLayouts,
             workspaceRules: loaded.workspaceRules)
-        bar.hidesNativeBar = loaded.settings.menuBar.hideNative
+        bar.configure(enabled: loaded.settings.bar.enabled, hideNative: loaded.settings.menuBar.hideNative)
         sidebar.configure()
         MenuBarSpacing.apply(loaded.settings.menuBar.compact)
         applySystemShortcuts()

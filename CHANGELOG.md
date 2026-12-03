@@ -31,6 +31,8 @@ refuses to release while `Unreleased` is empty.
 - **The bar keeps clear of the notch.** Nothing of a top bar goes under it: the center group joins the right one, and
   what does not fit right of the notch goes on at its left.
 - **The tray of the bar shows 5 icons**, and the others are in a dropdown. `bar:tray { limit = n }` sets the number.
+- **`bar = { enabled = false }`** turns the bar off and keeps its config. `wm set bar.enabled` switches it until the next
+  reload.
 - **A month calendar** under the clock of the bar (`wm calendar`), with your events and the holidays. Needs Calendar access.
 - **Color themes** with a picker: `wm theme pick|list|set`. Colors that your config sets still win.
 - **A sidebar** (`wm sidebar`) with the workspaces and the windows of the focused one, sorted into **named groups**

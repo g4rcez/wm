@@ -443,6 +443,12 @@ public struct MenuBarSettings: Sendable, Equatable {
     public init() {}
 }
 
+public struct BarSettings: Sendable, Equatable {
+    /// `false` keeps the bars of `wm.bar` off the screen and the menu bar of macOS as it is.
+    public var enabled = true
+    public init() {}
+}
+
 public struct Settings: Sendable, Equatable {
     public var layout: LayoutKind = .tiling
     public var gaps = Gaps(inner: 8, outer: 8)
@@ -467,6 +473,7 @@ public struct Settings: Sendable, Equatable {
     public var switcher = SwitcherSettings()
     public var prefix = PrefixSettings()
     public var menuBar = MenuBarSettings()
+    public var bar = BarSettings()
     public var commands = CommandSettings()
     public var binds = BindSettings()
     public var zen = ZenSettings()

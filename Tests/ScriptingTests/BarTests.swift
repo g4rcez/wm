@@ -286,6 +286,15 @@ struct BarScriptTests {
         #expect(config.settings.menuBar.compact == nil)
     }
 
+    @Test func theBarsCanBeTurnedOffAndStayInTheConfig() throws {
+        let config = try host.load(configURL: dir.write("init.lua", "wm.config { bar = { enabled = false } }; wm.bar {}"))
+        #expect(!config.settings.bar.enabled)
+        #expect(bridge.bars.count == 1)
+        var settings = config.settings
+        try applyRuntimeSetting(path: "bar.enabled", value: "true", to: &settings)
+        #expect(settings.bar.enabled)
+    }
+
     @Test func theRoomAroundTheMenuBarIconsCanBeMadeSmaller() throws {
         let config = try host.load(configURL: dir.write("init.lua", "wm.config { menubar = { compact = true } }"))
         #expect(config.settings.menuBar.compact == true)

@@ -25,6 +25,16 @@ end)
 
 A bar has three groups: `bar:left(fn)`, `bar:center(fn)` and `bar:right(fn)`. On a vertical bar, `bar:top(fn)` and `bar:bottom(fn)` are the same as `left` and `right`. What `fn` adds, with `bar:item`, `bar:widget`, `bar:add` or `bar:tray`, goes to that group, in the order of the calls. Outside these functions, it goes to the left.
 
+## Turn the bar off
+
+```lua
+wm.config { bar = { enabled = false } }
+```
+
+No bar of `wm.bar` shows, and your `wm.bar` code stays as it is. The windows take the room of the bars, and the menu bar of macOS shows, even with [`menubar.hide_native`](#hide-the-menu-bar-of-macos). `wm set bar.enabled false` and `wm set bar.enabled true` turn them off and on until the next reload.
+
+The scripts and commands of the items still run, so a bar that you turn on again is up to date.
+
 ## The notch
 
 On a display with a notch, nothing of a top bar that reaches it goes under it, so every item stays in sight and takes clicks. There is nothing to set.
