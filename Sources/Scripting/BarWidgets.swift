@@ -132,7 +132,7 @@ function widgets.battery(bar, spec)
   local level, source, remaining, saver = wm.ui.text({}), wm.ui.text({}), wm.ui.text({}), wm.ui.text({})
   local popup = not native and panel({ title("Battery"), level, source, remaining, saver, settings("Battery Settings…", "com.apple.Battery-Settings.extension") }) or nil
   return item(bar, "battery", {
-    command = "pmset -g batt; pmset -g | grep -i lowpowermode", update = 60, events = { "system_woke" }, popup = popup,
+    command = "pmset -g batt; pmset -g | grep -i lowpowermode", update = 60, events = { "system_woke", "power_changed" }, popup = popup,
     on_click = native and function(e) press(e, "com.apple.menuextra.battery", pane("com.apple.Battery-Settings.extension")) end or nil,
     script = function(self, output)
       local percent = tonumber(output:match("(%d+)%%"))
@@ -197,7 +197,7 @@ function widgets.wifi(bar, spec)
     on_click = native and function(e) press(e, "com.apple.menuextra.wifi", pane("com.apple.wifi-settings-extension")) end or nil,
     command = "networksetup -getairportpower " .. interface .. "; echo; ipconfig getifaddr " .. interface
       .. "; echo; ipconfig getsummary " .. interface .. " | awk -F ' SSID : ' '/ SSID : / { print $2 }'",
-    update = 10, events = { "system_woke" }, popup = popup,
+    update = 10, events = { "system_woke", "network_changed" }, popup = popup,
     script = function(self, output)
       local on = output:match("Power %b(): (%a+)") ~= "Off"
       local address = output:match("(%d+%.%d+%.%d+%.%d+)")
@@ -238,7 +238,7 @@ function widgets.now_playing(bar, spec)
 osascript -e "tell application \"$app\" to if player state is playing then return (artist of current track) & \" - \" & (name of current track)"
 break; done]]
   return item(bar, "now_playing", {
-    icon = "sf:music.note", max_width = 260, update = 5, command = script,
+    icon = "sf:music.note", max_width = 260, update = 5, events = { "media_changed" }, command = script,
     script = function(self, output) self:set({ hidden = output == "", label = output }) end,
     on_click = function() wm.press("play") end,
   }, spec)

@@ -124,11 +124,11 @@ bar:right(function() bar:widget("clock", { format = "%H:%M" }) end)
 | `theme` | a palette button | | click: the theme picker (`wm theme pick`) |
 | `notifications` | a clock button | | click: Notification Center, through the clock of the menu bar (Accessibility) |
 | `clock` | the day of the month as the icon, and the time | `format` as in date-fns, with other zones as in Calendr (default `HH:mm`; see `wm.date` in the [Lua API](/docs/lua-api)), like `HH:mm \| HH:mm@GMT-5 'work'`; a format with `%` is one of `os.date`; `icon` in place of the day; `calendar = false` | click: a month of Calendar with your events, holidays in red (`wm calendar`); with `calendar = false`, Notification Center |
-| `battery` | the charge; hidden without a battery | `icons`: charging, full, high, half, low, empty | click: the Battery menu of macOS; `native = false`: a popup of wm |
+| `battery` | the charge, updated when the charger or Low Power Mode changes; hidden without a battery | `icons`: charging, full, high, half, low, empty | click: the Battery menu of macOS; `native = false`: a popup of wm |
 | `volume` | the volume of the output device | `icons`: muted, low, medium, high | click: the Sound menu of macOS (or Control Center); `native = false`: a popup with a slider and Mute; right click: mute; scroll: louder or quieter |
-| `wifi` | whether Wi-Fi is on and has an address | `interface` (`en0`); `icons`: connected, disconnected, off | click: the Wi-Fi menu of macOS; `native = false`: a popup with the network and Turn Wi-Fi On or Off |
+| `wifi` | whether Wi-Fi is on and has an address, updated when the network changes | `interface` (`en0`); `icons`: connected, disconnected, off | click: the Wi-Fi menu of macOS; `native = false`: a popup with the network and Turn Wi-Fi On or Off |
 | `cpu`, `memory` | the use, in percent | | click: Activity Monitor |
-| `now_playing` | the track that Spotify or Music plays; macOS asks for permission once | | click: play or pause |
+| `now_playing` | the track that Spotify or Music plays, updated when it plays, pauses or changes; macOS asks for permission once | | click: play or pause |
 
 **Icons.** `icon = "sf:<name>"` replaces the icon of any widget. A widget whose icon changes with its state takes `icons`, one icon for each state:
 

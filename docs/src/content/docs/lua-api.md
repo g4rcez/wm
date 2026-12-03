@@ -23,9 +23,9 @@ order: 2
   ```
 - Events: `window_open`, `window_close`, `window_focus`, `window_title`, `window_floating`, `window_fullscreen`,
   `window_moved`, `window_swallow`, `window_unswallow`, `window_urgent`, `group_changed`, `workspace_changed`, `special_changed`, `monitor_changed`, `displays_changed`, `layout_changed`, `mode_changed`, `menubar_changed`,
-  `session_open`, `session_done`, `app_launched`, `app_terminated`, `front_app_changed`, `system_woke`, `volume_changed` and `config_reloaded`. `wm.on(event, [filter,] handler)` takes an optional table of fields that must match.
+  `session_open`, `session_done`, `app_launched`, `app_terminated`, `front_app_changed`, `system_woke`, `volume_changed`, `power_changed`, `network_changed`, `media_changed` and `config_reloaded`. `wm.on(event, [filter,] handler)` takes an optional table of fields that must match.
 - `menubar_changed` has `text`, the text of the menu bar icon. `wm.query("menubar")` gives it in pieces of `{ text, current }`: see [Workspace indicator](/docs/bar#workspace-indicator).
-- `app_launched`, `app_terminated` and `front_app_changed` are about apps with a Dock icon. Their fields are `app` (the bundle id), `name` and `pid`. `system_woke` has no fields. `volume_changed` has `volume` (0 to 100) and `muted`; `wm.query("volume")` gives the same, or `nil` for a device without a volume.
+- `app_launched`, `app_terminated` and `front_app_changed` are about apps with a Dock icon. Their fields are `app` (the bundle id), `name` and `pid`. `system_woke` has no fields. `power_changed` (the charger, the charge or Low Power Mode changed), `network_changed` (the network came, went or changed) and `media_changed` (Spotify or Music played, paused or changed track) have no fields either. `volume_changed` has `volume` (0 to 100) and `muted`; `wm.query("volume")` gives the same, or `nil` for a device without a volume.
 - `idle` and `resume` follow the keyboard and the mouse, as hypridle does.
   - `wm.on("idle", { seconds = 300 }, handler)` runs once when there has been no input for 300 seconds.
   - `wm.on("resume", handler)` runs when input comes back after an `idle`.

@@ -581,6 +581,9 @@
 ---| "front_app_changed"
 ---| "system_woke"
 ---| "volume_changed"
+---| "power_changed"
+---| "network_changed"
+---| "media_changed"
 
 --- Match fields for `wm.on`. The handler runs only when every field equals the same field of the event.
 ---@class (exact) wm.EventFilter
@@ -667,6 +670,15 @@
 ---@field pid integer
 
 ---@class wm.SystemWokeEvent
+
+--- The charger, the charge or Low Power Mode changed.
+---@class wm.PowerEvent
+
+--- The network came, went or changed.
+---@class wm.NetworkEvent
+
+--- Spotify or Music played, paused or changed track.
+---@class wm.MediaEvent
 
 ---@class wm.VolumeEvent
 ---@field volume integer 0 to 100.
@@ -939,6 +951,12 @@ function wm.workspace(name, spec) end
 ---@overload fun(event: "system_woke", filter: wm.EventFilter, handler: fun(e: wm.SystemWokeEvent))
 ---@overload fun(event: "volume_changed", handler: fun(e: wm.VolumeEvent))
 ---@overload fun(event: "volume_changed", filter: wm.EventFilter, handler: fun(e: wm.VolumeEvent))
+---@overload fun(event: "power_changed", handler: fun(e: wm.PowerEvent))
+---@overload fun(event: "power_changed", filter: wm.EventFilter, handler: fun(e: wm.PowerEvent))
+---@overload fun(event: "network_changed", handler: fun(e: wm.NetworkEvent))
+---@overload fun(event: "network_changed", filter: wm.EventFilter, handler: fun(e: wm.NetworkEvent))
+---@overload fun(event: "media_changed", handler: fun(e: wm.MediaEvent))
+---@overload fun(event: "media_changed", filter: wm.EventFilter, handler: fun(e: wm.MediaEvent))
 ---@param event wm.EventName
 ---@param filter wm.EventFilter|fun(e: table)
 ---@param handler? fun(e: table)

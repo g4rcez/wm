@@ -45,4 +45,5 @@ public let subscribableEvents = [
     "group_changed",
     "window_swallow", "window_unswallow", "window_urgent", "idle", "resume", "session_open", "session_done",
     "app_launched", "app_terminated", "front_app_changed", "system_woke", "volume_changed",
+    "power_changed", "network_changed", "media_changed",
 ]

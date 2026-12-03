@@ -406,7 +406,7 @@ wm subscribe workspace_changed window_focus window_open window_close | while rea
 `wm subscribe --snapshot` adds a first `snapshot` line with the state. For a bar that polls, read once: `wm list workspaces --json`.
 
 Events to follow: `workspace_changed` (`workspace`, `previous`, `monitor`), `window_open`, `window_close`, `window_moved`, `window_focus` (`id`, `app`, `title`), `window_title`, `mode_changed` (`mode`), `menubar_changed` (`text`), `special_changed`, `layout_changed` (`workspace`, `layout`), `displays_changed` (`count`, `monitors`), `window_urgent` (`id`, `app`, `badge`), `window_swallow`, `window_unswallow`, `session_open` (`name`, `matched`, `waiting`),
-`session_done` (`name`, `missing`), `group_changed` (`workspace`), `app_launched`, `app_terminated` and `front_app_changed` (`app`, `name`, `pid`), `system_woke`, `volume_changed` (`volume`, `muted`) and `config_reloaded`.
+`session_done` (`name`, `missing`), `group_changed` (`workspace`), `app_launched`, `app_terminated` and `front_app_changed` (`app`, `name`, `pid`), `system_woke`, `volume_changed` (`volume`, `muted`), `power_changed`, `network_changed`, `media_changed` and `config_reloaded`.
 
 `displays_changed` also fires once when wm starts. The same events reach `wm.on` in your config. A Lua handler that takes more than 2 seconds is stopped. See [CLI](/docs/cli) for the socket protocol.
 
