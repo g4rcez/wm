@@ -131,6 +131,8 @@ final class WindowManager {
 
     let events = EventHub()
     var onRelayout: ((_ workspace: String?, _ layout: LayoutKind?, _ label: [StatusSegment]) -> Void)?
+    /// The displays whose workspace shows a window in fullscreen: the bar leaves them.
+    var onFullscreenDisplays: ((_ displays: Set<UInt32>) -> Void)?
     var onWorkspacesShown: ((_ shown: [UInt32: (workspace: String, special: String?)]) -> Void)?
     private(set) var menuLabelOverride: String?
     /// What the menu bar icon shows now: `wm.query("menubar")`.
@@ -1986,7 +1988,18 @@ final class WindowManager {
         updateTabIndicator()
         publishStatus()
         onWorkspacesShown?(Dictionary(uniqueKeysWithValues: monitors.map { ($0.id, (workspace: $0.workspace, special: specials[$0.id])) }))
+        onFullscreenDisplays?(fullscreenDisplays())
         scheduleSave()
+    }
+
+    /// The displays with a window in fullscreen: wm's own, or the focused window in native fullscreen (a video of a browser).
+    private func fullscreenDisplays() -> Set<UInt32> {
+        var shown = Set(monitors.filter { workspace(activeWorkspace(of: $0)).fullscreen.map { windows[$0] != nil } ?? false }.map(\.id))
+        if let focused, let managed = windows[focused], managed.nativeFullscreen,
+           let monitor = monitor(containing: CGPoint(x: managed.info.frame.midX, y: managed.info.frame.midY)) {
+            shown.insert(monitor.id)
+        }
+        return shown
     }
 
     private func slideStarts(

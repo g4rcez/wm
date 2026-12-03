@@ -40,7 +40,7 @@ A bar has three groups: `bar:left(fn)`, `bar:center(fn)` and `bar:right(fn)`. On
 | `blur` | `0` | the radius of the blur behind the background, 0 to 100: see [Blur](#blur) |
 | `font`, `font_size`, `font_weight` | system, `13`, `medium` | the text of every node |
 
-A bar sits inside the area that macOS leaves free, so it does not cover the menu bar or the Dock. To put a top bar at the top of the screen, [hide the menu bar](#hide-the-menu-bar-of-macos). A native fullscreen space has no bar.
+A bar sits inside the area that macOS leaves free, so it does not cover the menu bar or the Dock. To put a top bar at the top of the screen, [hide the menu bar](#hide-the-menu-bar-of-macos). A display hides its bars while it shows a window in fullscreen, wm's own (`window fullscreen`) or the native one of macOS (the button of the window, or the video of a browser), and shows them again when the window leaves it.
 
 ## Glass
 

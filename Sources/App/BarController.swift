@@ -32,6 +32,15 @@ final class BarController {
         }
     }
 
+    /// The displays that show a window in fullscreen: no bar there.
+    var fullscreenDisplays: Set<UInt32> = [] {
+        didSet {
+            guard fullscreenDisplays != oldValue else { return }
+            cover.hiddenDisplays = fullscreenDisplays
+            draw()
+        }
+    }
+
     /// While on, clicks go through the bars and the cover to the menu bar of macOS.
     func passThrough(_ on: Bool) {
         overlay.passThrough(on)
@@ -132,7 +141,7 @@ final class BarController {
     private func draw() {
         guard !bars.isEmpty else { return overlay.show(pictures: [:], []) }
         let displays = Displays.all()
-        overlay.show(pictures: pictures, displays.flatMap { display in
+        overlay.show(pictures: pictures, displays.filter { !fullscreenDisplays.contains($0.id) }.flatMap { display in
             let shown = shown(on: display, among: displays)
             let frames = placeBars(shown.map(\.element), in: area(of: display)).frames
             return zip(shown, frames).map {

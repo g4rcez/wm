@@ -122,6 +122,7 @@ final class AppController: HostBridge, @unchecked Sendable {
         idleWatcher = IdleWatcher(emit: { [manager] name, payload in manager.events.emit(name, payload) }, isPaused: { [manager] in manager.isPaused })
         wallpaper = WallpaperSwitcher()
         manager.onWorkspacesShown = { [unowned self] shown in wallpaper.update(shown: shown) }
+        manager.onFullscreenDisplays = { [unowned self] displays in bar.fullscreenDisplays = displays }
         manager.runOnEmpty = { [unowned self] request in
             guard let pid = runShell(request.command) else { return }
             if let options = request.options { manager.expectWindow(from: pid, options: options) }

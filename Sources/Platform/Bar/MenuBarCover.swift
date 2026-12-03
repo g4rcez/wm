@@ -3,7 +3,7 @@ import Core
 
 /// Hides the menu bar of macOS: a panel over its strip on each display shows the wallpaper under it. The bar is still drawn
 /// below the panel, so `bar:tray` can take pictures of its icons; a bar that macOS makes invisible gives blank pictures. A
-/// native fullscreen space has no panel.
+/// display that shows a window in fullscreen has no panel.
 @MainActor
 public final class MenuBarCover {
     private var panels: [UInt32: NSPanel] = [:]
@@ -18,6 +18,11 @@ public final class MenuBarCover {
             guard isOn != oldValue else { return }
             if isOn { start() } else { stop() }
         }
+    }
+
+    /// The displays that show a window in fullscreen: their strip stays open, or it would be a black band over the window.
+    public var hiddenDisplays: Set<UInt32> = [] {
+        didSet { if hiddenDisplays != oldValue, isOn { watch() } }
     }
 
     /// While on, clicks go through the strips to the menu bar under them.
@@ -67,7 +72,7 @@ public final class MenuBarCover {
         for display in displays {
             // No strip: macOS already hides the menu bar there.
             let height = display.workArea.minY - display.frame.minY
-            guard height > 0 else {
+            guard height > 0, !hiddenDisplays.contains(display.id) else {
                 panels.removeValue(forKey: display.id)?.orderOut(nil)
                 continue
             }
