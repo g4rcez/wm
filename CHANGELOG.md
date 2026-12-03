@@ -21,6 +21,8 @@ refuses to release while `Unreleased` is empty.
 - Tiling a sticky window ends sticky. Minimizing a window ends its fullscreen.
 - A Lua C module loads only from the config folder unless the config sets `package.cpath`.
 - The default `animations.rate` is 22 (it was 16), closer to the pace of macOS.
+- The prefix and mode label waits 1 second before it shows, so a quick chord does not flash it. `prefix = { label = { delay = 0 } }`
+  shows it at once.
 
 ### Added
 
