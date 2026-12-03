@@ -9,6 +9,14 @@ struct EnhancedInterfaceTests {
         private var values: [Bool] = []
         func add(_ value: Bool) { lock.withLock { values.append(value) } }
         var all: [Bool] { lock.withLock { values } }
+
+        /// The restore runs on a utility queue, which a busy machine starts late: wait for the write, not for a fixed time.
+        func wait(for count: Int) async throws {
+            let deadline = ContinuousClock.now + .seconds(30)
+            while all.count < count, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        }
     }
 
     @Test func staysOffForTheWholeAnimationAndComesBackAfterIt() async throws {
@@ -19,7 +27,7 @@ struct EnhancedInterfaceTests {
             interface.resume()
         }
         #expect(writes.all == [false])
-        try await Task.sleep(for: .seconds(0.6))
+        try await writes.wait(for: 2)
         #expect(writes.all == [false, true])
     }
 
@@ -32,7 +40,7 @@ struct EnhancedInterfaceTests {
         try await Task.sleep(for: .seconds(0.3))
         #expect(writes.all == [false])
         interface.resume()
-        try await Task.sleep(for: .seconds(0.3))
+        try await writes.wait(for: 2)
         #expect(writes.all == [false, true])
     }
 
