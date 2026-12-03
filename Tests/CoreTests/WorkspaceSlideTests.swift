@@ -48,4 +48,26 @@ struct WorkspaceSlideTests {
         let atEdge = CGRect(x: 999, y: 0, width: 100, height: 100)
         #expect(WorkspaceSlide.start(of: atEdge, viewport: viewport, style: .slide, forward: true, freeEdges: all) == nil)
     }
+
+    @Test func aSwitchMovesTheWholeScreenOneViewportToTheLeft() {
+        let leaving = CGRect(x: 0, y: 0, width: 500, height: 800)
+        let moves = WorkspaceSlide.transition(outgoing: [1: leaving], incoming: [2: target], viewport: viewport, style: .slide, forward: true)
+        #expect(moves[1] == PictureSlide.Move(from: leaving, to: CGRect(x: -1000, y: 0, width: 500, height: 800)))
+        #expect(moves[2] == PictureSlide.Move(from: CGRect(x: 1100, y: 50, width: 400, height: 300), to: target))
+    }
+
+    @Test func anEarlierWorkspaceMovesTheScreenToTheRight() {
+        let moves = WorkspaceSlide.transition(outgoing: [1: target], incoming: [:], viewport: viewport, style: .slide, forward: false)
+        #expect(moves[1]?.to == CGRect(x: 1100, y: 50, width: 400, height: 300))
+    }
+
+    @Test func slidevertMovesTheScreenUpAndTheNewOnesComeFromTheBottom() {
+        let moves = WorkspaceSlide.transition(outgoing: [1: target], incoming: [2: target], viewport: viewport, style: .slidevert, forward: true)
+        #expect(moves[1]?.to == CGRect(x: 100, y: -750, width: 400, height: 300))
+        #expect(moves[2]?.from == CGRect(x: 100, y: 850, width: 400, height: 300))
+    }
+
+    @Test func noStyleGivesNoTransition() {
+        #expect(WorkspaceSlide.transition(outgoing: [1: target], incoming: [2: target], viewport: viewport, style: .none, forward: true).isEmpty)
+    }
 }

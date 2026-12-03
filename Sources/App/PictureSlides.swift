@@ -15,6 +15,8 @@ final class PictureSlides {
     private static let captureLimit = 0.3
     /// How long (in seconds) the pictures are on screen before the real windows move, and how long the apps get to draw after.
     private static let settle = 0.034, redraw = 0.05
+    /// The seconds of the fade of a switch (Reduce Motion), the time that macOS takes for its own.
+    private static let fadeTime = 0.25
 
     private unowned let manager: WindowManager
     private let camera = ThumbnailService()
@@ -27,6 +29,9 @@ final class PictureSlides {
     private var kept: [WindowID: CGImage] = [:]
     private var end: DispatchWorkItem?
     private var warned = false
+    /// Set while a switch of workspace shows (`transition`): where the pictures of the windows that leave go, the spring of the
+    /// switch and whether it fades instead of sliding.
+    private var switching: (destinations: [WindowID: CGRect], rate: Double, fade: Bool)?
 
     init(manager: WindowManager) { self.manager = manager }
 
@@ -73,9 +78,69 @@ final class PictureSlides {
         guard phase != .idle else { return }
         generation += 1
         phase = .idle
+        switching = nil
         end?.cancel()
         end = nil
         for overlay in overlays.values { overlay.hide() }
+    }
+
+    /// For a switch of workspace or special workspace: the pictures of the windows that leave slide out and those of the windows
+    /// that come in slide in, so the whole screen moves, as a Space does. With `fade` they do not move: the old ones fade out and the
+    /// new ones fade in (Reduce Motion). `moves` are the pictures of each monitor, `real` is where each window is now and `incoming`
+    /// are the windows that come in. Returns `true` when the real windows must wait: this sends their frames later.
+    func transition(
+        _ stages: [(monitor: Monitor, moves: [WindowID: PictureSlide.Move])], real: [WindowID: CGRect], incoming: Set<WindowID>,
+        rate: Double, fade: Bool
+    ) -> Bool {
+        cancel()
+        phase = .capturing
+        generation += 1
+        let current = generation
+        switching = (stages.reduce(into: [:]) { $0.merge($1.moves.mapValues(\.to)) { $1 } }, rate, fade)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.captureLimit) { [weak self] in
+            MainActor.assumeIsolated { self?.giveUp(current, "the capture took too long") }
+        }
+        Task { @MainActor in
+            let stacking = WindowList.stacking()
+            var wanted: [WindowID: CGRect] = [:]
+            for stage in stages { for id in stage.moves.keys { wanted[id] = real[id] ?? stage.moves[id]?.from } }
+            async let taken = take(wanted)
+            for stage in stages where backdrops[stage.monitor.id] == nil {
+                backdrops[stage.monitor.id] = await camera.backdrop(display: stage.monitor.id)
+            }
+            let (shots, _) = await taken
+            guard current == generation else { return }
+            let missing = wanted.keys.filter { manager.windows[$0] != nil && shots[$0] == nil }
+            guard missing.isEmpty, stages.allSatisfy({ backdrops[$0.monitor.id] != nil }) else {
+                return giveUp(current, "no picture of \(missing.isEmpty ? "the desktop" : "windows \(missing)")")
+            }
+            var order = stacking.map(\.id).reversed() as [WindowID]
+            if let focused = manager.focused { order = order.filter { $0 != focused } + [focused] }
+            for stage in stages {
+                guard let backdrop = backdrops[stage.monitor.id] else { continue }
+                let unlisted = stage.moves.keys.filter { !order.contains($0) }.sorted()
+                let pictures = (unlisted + order).compactMap { id -> SlideOverlay.Picture? in
+                    guard let move = stage.moves[id], let shot = shots[id] else { return nil }
+                    return SlideOverlay.Picture(
+                        id: id, image: shot.image, frame: move.from, patch: shot.patch, opacity: fade && incoming.contains(id) ? 0 : 1)
+                }
+                let overlay = overlays[stage.monitor.id] ?? SlideOverlay()
+                overlays[stage.monitor.id] = overlay
+                overlay.show(area: stage.monitor.workArea, screen: stage.monitor.frame, backdrop: backdrop, pictures: pictures)
+            }
+            manager.updateBorder()
+            manager.updateTabIndicator()
+            try? await Task.sleep(for: .seconds(Self.settle))
+            guard current == generation else { return }
+            phase = .sliding
+            manager.applier.send(manager.animator.frames, windows: manager.windows)
+            if fade {
+                let opacities = Dictionary(uniqueKeysWithValues: wanted.keys.map { ($0, Float(incoming.contains($0) ? 1 : 0)) })
+                for overlay in overlays.values { overlay.fade(to: opacities, duration: Self.fadeTime) }
+            }
+            slide()
+        }
+        return true
     }
 
     private func targets() -> [WindowID: CGRect] {
@@ -98,7 +163,8 @@ final class PictureSlides {
             let before = from.merging(others) { mine, _ in mine }
             var shots: [WindowID: Shot] = [:]
             var counts = (screen: 0, earlier: 0, capture: 0)
-            kept = kept.filter { manager.isOnScreen($0.key) }
+            // Also the windows of other workspaces: their last picture is what slides in when the workspace comes back.
+            kept = kept.filter { manager.windows[$0.key] != nil }
             var stages: [(monitor: Monitor, shown: [WindowID: PictureSlide.Move])] = []
             // Twice: a change that arrives during the first capture can bring another window in sight.
             for _ in 0..<2 {
@@ -204,9 +270,11 @@ final class PictureSlides {
 
     private func slide() {
         let animations = manager.settings.animations
-        let rate = manager.animator.rate
-        let duration = PictureSlide.duration(rate: rate)
-        let frames = targets()
+        let rate = switching?.rate ?? manager.animator.rate
+        let duration = switching?.fade == true ? Self.fadeTime : PictureSlide.duration(rate: rate)
+        // The windows that leave are no longer in the layout: their pictures go where the switch sends them.
+        var frames = targets()
+        if let switching { frames.merge(switching.destinations) { live, _ in live } }
         var turned = false
         for overlay in overlays.values {
             turned = overlay.slide(to: frames, rate: rate, fps: animations.fps, duration: duration) || turned

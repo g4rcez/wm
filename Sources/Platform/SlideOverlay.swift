@@ -23,11 +23,14 @@ public final class SlideOverlay {
         public let frame: CGRect
         /// A newer picture of a part of the window, laid over `image`.
         public let patch: Patch?
-        public init(id: WindowID, image: CGImage, frame: CGRect, patch: Patch? = nil) {
+        /// 0 for a picture that fades in (`fade`).
+        public let opacity: Float
+        public init(id: WindowID, image: CGImage, frame: CGRect, patch: Patch? = nil, opacity: Float = 1) {
             self.id = id
             self.image = image
             self.frame = frame
             self.patch = patch
+            self.opacity = opacity
         }
     }
 
@@ -82,6 +85,7 @@ public final class SlideOverlay {
         layer.contents = picture.image
         layer.contentsGravity = .resize
         layer.frame = local(picture.frame)
+        layer.opacity = picture.opacity
         if let patch = picture.patch {
             let part = CALayer()
             part.contents = patch.image
@@ -118,6 +122,22 @@ public final class SlideOverlay {
         }
         CATransaction.commit()
         return turned
+    }
+
+    /// Fades each picture to the opacity it gets (0 or 1), from the one it has now, without moving it: the switch that Reduce Motion asks for.
+    public func fade(to opacities: [WindowID: Float], duration: Double) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (id, opacity) in opacities {
+            guard let layer = layers[id]?.layer else { continue }
+            let animation = CABasicAnimation(keyPath: "opacity")
+            animation.fromValue = layer.presentation()?.opacity ?? layer.opacity
+            animation.toValue = opacity
+            animation.duration = duration
+            layer.opacity = opacity
+            layer.add(animation, forKey: "opacity")
+        }
+        CATransaction.commit()
     }
 
     public func hide() {

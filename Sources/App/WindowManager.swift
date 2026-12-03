@@ -180,7 +180,7 @@ final class WindowManager {
     private var rebootStarted = false
     private var spawnClaims = SpawnClaims<WindowRule>()
     private var swallowedAt: [WindowID: TimeInterval] = [:]
-    private var pendingSlide: (kind: SlideKind, workspace: String, forward: Bool)?
+    private var pendingSlide: (kind: SlideKind, workspace: String, forward: Bool, monitor: UInt32)?
     private enum SlideKind { case workspace, special }
     private var urgent = UrgentTracker()
     private var badgeTimer: Timer?
@@ -1421,10 +1421,12 @@ final class WindowManager {
         specials = next
         for (monitor, name) in old where next[monitor] != name {
             events.emit("special_changed", ["workspace": .string(name), "monitor": .number(Double(monitor)), "visible": .bool(false)])
+            // A special workspace that goes away slides out, the way it came.
+            if next[monitor] == nil { pendingSlide = (.special, name, false, monitor) }
         }
         for (monitor, name) in next where old[monitor] != name {
             _ = workspace(name)
-            pendingSlide = (.special, name, true)
+            pendingSlide = (.special, name, true, monitor)
             runOnEmptyIfEmpty(name)
             events.emit("special_changed", ["workspace": .string(name), "monitor": .number(Double(monitor)), "visible": .bool(true)])
         }
@@ -1498,7 +1500,7 @@ final class WindowManager {
         focusedMonitorID = monitorID
         if old != name {
             previousWorkspace = old
-            pendingSlide = (.workspace, name, WorkspaceSlide.isForward(from: old, to: name))
+            pendingSlide = (.workspace, name, WorkspaceSlide.isForward(from: old, to: name), monitorID)
             runOnEmptyIfEmpty(name)
             events.emit("workspace_changed", ["workspace": .string(name), "previous": .string(old), "monitor": .number(Double(monitorID))])
         }
@@ -1956,17 +1958,21 @@ final class WindowManager {
             targets[id] = CGRect(origin: corner, size: size)
         }
         let parkedNow = Set(visible.filter { targets[$0]?.origin == corner })
+        // The setting of macOS: no window slides, and a switch of workspace fades.
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let switching = snapAll ? nil : switchTransition(targets: targets, visible: visible, parked: parkedNow, reduceMotion: reduceMotion)
+        if switching != nil { pendingSlide = nil }
         let slides = slideStarts(targets: targets, visible: visible, corner: corner)
         var snap = visible.symmetricDifference(lastVisible)
             .union(targets.keys.filter { !visible.contains($0) })
             .union(parkedNow).union(lastParked)
-        if !settings.animations.windows.enabled { snap.formUnion(targets.keys) }
+        if !settings.animations.windows.enabled || reduceMotion { snap.formUnion(targets.keys) }
         if let drag = modifierDrag, drag.picture { snap.insert(drag.window) }
         snap.subtract(slides.keys)
         // Pictures slide only for a change that moves or resizes the windows that already show.
         let animations = settings.animations
         let pictures = animations.enabled && animations.windows.enabled && animations.windows.pictures && !snapAll && slides.isEmpty
-            && modifierDrag == nil && dragDrop == nil && visible == lastVisible && parkedNow == lastParked && pictureSlides.isAllowed()
+            && !reduceMotion && modifierDrag == nil && dragDrop == nil && visible == lastVisible && parkedNow == lastParked && pictureSlides.isAllowed()
         if pictures { snap.formUnion(targets.keys) }
         let from = animator.frames
         lastVisible = visible
@@ -1975,13 +1981,17 @@ final class WindowManager {
         animator.setTargets(targets, snap: snapAll ? Set(targets.keys) : snap)
         if !snapAll { for (id, slide) in slides { animator.start(id, from: slide.from, rate: slide.rate) } }
         // Apps draw the moves themselves, but not the ones that follow the pointer: those change with every mouse event.
-        let native = animations.enabled && animations.windows.enabled && animations.windows.native && !snapAll
+        let native = animations.enabled && animations.windows.enabled && animations.windows.native && !snapAll && !reduceMotion
             && modifierDrag == nil && dragDrop == nil
         let glides = native ? animator.handOver() : [:]
         if !glides.isEmpty, clock == nil { applier.stats.reset() }
         // A window that slides in goes to where it comes from first.
         applier.send(glides.filter { slides[$0.key] != nil }, windows: windows)
-        if !pictureSlides.relayout(from: from, eligible: pictures) { applier.send(animator.frames, windows: windows, glides: glides) }
+        // The real windows wait for the pictures of a switch or a slide of the layout: those send their frames when they cover the screen.
+        let waits = switching.map {
+            pictureSlides.transition($0.stages, real: $0.real, incoming: $0.incoming, rate: $0.rate, fade: reduceMotion)
+        } ?? pictureSlides.relayout(from: from, eligible: pictures)
+        if !waits { applier.send(animator.frames, windows: windows, glides: glides) }
         startClockIfNeeded()
         updateBorder()
         updateDim()
@@ -2002,12 +2012,41 @@ final class WindowManager {
         return shown
     }
 
+    /// The pictures of a switch of workspace (or a toggle of a special one) that slide the whole screen as macOS does with a Space, when
+    /// `animations.windows.pictures` is on; with Reduce Motion they fade. `nil` when the windows slide (`slideStarts`) or jump.
+    private func switchTransition(
+        targets: [WindowID: CGRect], visible: Set<WindowID>, parked: Set<WindowID>, reduceMotion: Bool
+    ) -> (stages: [(monitor: Monitor, moves: [WindowID: PictureSlide.Move])], real: [WindowID: CGRect], incoming: Set<WindowID>, rate: Double)? {
+        guard let request = pendingSlide, !isNative else { return nil }
+        let animations = settings.animations
+        let kind = request.kind == .workspace ? animations.workspaces : animations.special
+        guard animations.enabled, animations.windows.enabled, animations.windows.pictures, kind.enabled, kind.style != .none,
+              modifierDrag == nil, dragDrop == nil, let monitor = monitors.first(where: { $0.id == request.monitor }),
+              pictureSlides.isAllowed() else { return nil }
+        let before = animator.frames
+        let area = monitor.workArea
+        let shownBefore = lastVisible.subtracting(lastParked), shownAfter = visible.subtracting(parked)
+        var leaving: [WindowID: CGRect] = [:], coming: [WindowID: CGRect] = [:]
+        for id in shownBefore.subtracting(shownAfter) {
+            if windows[id] != nil, let frame = before[id], frame.intersects(area) { leaving[id] = frame }
+        }
+        for id in shownAfter.subtracting(shownBefore) {
+            if let frame = targets[id], frame.intersects(area) { coming[id] = frame }
+        }
+        var moves = WorkspaceSlide.transition(outgoing: leaving, incoming: coming, viewport: area, style: kind.style, forward: request.forward)
+        if reduceMotion { moves = leaving.merging(coming) { $1 }.mapValues { PictureSlide.Move(from: $0, to: $0) } }
+        guard !moves.isEmpty else { return nil }
+        // Where each window is now: a window that comes in is out of sight, and that is where its picture is taken from.
+        let real = leaving.merging(coming.keys.reduce(into: [:]) { $0[$1] = before[$1] ?? coming[$1] }) { $1 }
+        return ([(monitor, moves)], real, Set(coming.keys), kind.rate ?? animations.rate)
+    }
+
     private func slideStarts(
         targets: [WindowID: CGRect], visible: Set<WindowID>, corner: CGPoint
     ) -> [WindowID: (from: CGRect, rate: Double)] {
         guard let request = pendingSlide else { return [:] }
         pendingSlide = nil
-        if isNative { return [:] }
+        if isNative || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return [:] }
         let animations = settings.animations
         let kind = request.kind == .workspace ? animations.workspaces : animations.special
         guard animations.enabled, kind.enabled, kind.style != .none,

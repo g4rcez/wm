@@ -596,7 +596,7 @@ final class AppController: HostBridge, @unchecked Sendable {
             guard answer.exitCode == 0 else { return answer }
         }
         let master = manager.settings.animations.enabled
-        let status = manager.settings.animationStatus()
+        let status = manager.settings.animationStatus(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         if flags.contains("--json") {
             let kinds = status.map { entry -> LuaValue in
                 .table(["name": .string(entry.name), "enabled": .bool(entry.enabled), "detail": .string(entry.detail)])

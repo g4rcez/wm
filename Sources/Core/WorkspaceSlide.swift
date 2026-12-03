@@ -38,4 +38,22 @@ public enum WorkspaceSlide {
         }
         return frame == target ? nil : frame
     }
+
+    /// What a slide of pictures shows for a switch, as macOS slides a Space: the windows that leave go one viewport away and those
+    /// that come in start one viewport away on the other side, so the whole screen moves together. `slidevert` moves it up, with the
+    /// new windows coming from the bottom. `.none` gives nothing (the windows jump).
+    public static func transition(
+        outgoing: [WindowID: CGRect], incoming: [WindowID: CGRect], viewport: CGRect, style: Style, forward: Bool
+    ) -> [WindowID: PictureSlide.Move] {
+        let step: CGVector
+        switch style {
+        case .none: return [:]
+        case .slide: step = CGVector(dx: forward ? -viewport.width : viewport.width, dy: 0)
+        case .slidevert: step = CGVector(dx: 0, dy: -viewport.height)
+        }
+        var moves: [WindowID: PictureSlide.Move] = [:]
+        for (id, frame) in outgoing { moves[id] = PictureSlide.Move(from: frame, to: frame.offsetBy(dx: step.dx, dy: step.dy)) }
+        for (id, frame) in incoming { moves[id] = PictureSlide.Move(from: frame.offsetBy(dx: -step.dx, dy: -step.dy), to: frame) }
+        return moves
+    }
 }

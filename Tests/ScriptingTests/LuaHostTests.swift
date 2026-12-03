@@ -788,6 +788,20 @@ struct LuaHostTests {
         #expect(offStatus["workspaces"]?.detail.contains("Dock") == true)
     }
 
+    @Test func reduceMotionStopsTheWindowsAndFadesTheSwitchesOfPictures() throws {
+        let live = try host.load(configURL: dir.write("init.lua", "wm.config { animations = { workspaces = { style = 'slide' } } }"))
+        let jumps = Dictionary(uniqueKeysWithValues: live.settings.animationStatus(reduceMotion: true).map { ($0.name, $0) })
+        #expect(jumps["windows"]?.enabled == false)
+        #expect(jumps["workspaces"]?.enabled == false)
+        #expect(jumps["workspaces"]?.detail.contains("Reduce Motion") == true)
+        let pictures = try host.load(configURL: dir.write(
+            "init.lua", "wm.config { animations = { windows = { pictures = true }, workspaces = { style = 'slide' } } }"))
+        let fades = Dictionary(uniqueKeysWithValues: pictures.settings.animationStatus(reduceMotion: true).map { ($0.name, $0) })
+        #expect(fades["windows"]?.enabled == false)
+        #expect(fades["workspaces"]?.enabled == true)
+        #expect(fades["workspaces"]?.detail.contains("fade") == true)
+    }
+
     @Test func theStatusOfAWorkspaceSlideWithNoStyleIsOff() throws {
         let config = try host.load(configURL: dir.write("init.lua", "wm.config { animations = { special = { style = 'slide' } } }"))
         let status = Dictionary(uniqueKeysWithValues: config.settings.animationStatus().map { ($0.name, $0.enabled) })

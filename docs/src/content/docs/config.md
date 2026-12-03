@@ -93,6 +93,8 @@ wm.config { animations = { windows = { native = true } } }
 - A drag with the mouse follows the pointer as without it. The border, the dim and the tab indicator go to the new place at once.
 - An app that does not draw such moves jumps to its place.
 - With `pictures` too, the pictures take the changes they handle.
+- A window that glides is two steps in an app (the position or the size), so a move that changes both can look uneven, and an app
+  that does not draw moves jumps. [Pictures](#smooth-moves-with-pictures) slide the position and the size together in every app.
 
 #### Smooth moves with pictures
 
@@ -109,11 +111,22 @@ wm.config { animations = { windows = { pictures = true } } }
 - The content of the windows stands still during the slide. A window that is partly or fully off screen when the slide starts
   shows the picture that wm took of it last, with a fresh picture of the part in sight on top.
 - The slide starts after the capture. The first slide of a window that is off screen takes longer than the later ones.
-- It is for moves and resizes of windows that already show. A window that opens or closes, a workspace switch and a drag with
-  the mouse work as without it. When a picture cannot be taken in 0.3 s, the windows jump.
+- It is for moves and resizes of windows that already show. A window that opens or closes and a drag with the mouse work as
+  without it. When a picture cannot be taken in 0.3 s, the windows jump.
 - `rate` sets the speed, as for the live moves.
+- A switch of workspace and a toggle of a special workspace slide the whole screen, as macOS does with a Space: the pictures of the
+  windows that leave go out and those of the windows that come in slide in, in the direction of `style` (`workspaces.style`,
+  `special.style`; a special workspace that closes slides out). The windows of the other workspaces are in the picture they had when
+  they left, so the first visit of a window after wm started can take a full capture, and the windows jump when it takes more than 0.3 s.
+  Without `pictures`, the new windows slide in and the old ones jump away.
 
-`style` is `"none"` (the default: windows jump), `"slide"` (new windows come in from the right, or the left for an earlier workspace) or `"slidevert"` (from the bottom). wm moves real windows, so it cannot fade them.
+`style` is `"none"` (the default: windows jump), `"slide"` (new windows come in from the right, or the left for an earlier workspace) or `"slidevert"` (from the bottom). wm moves real windows, so it cannot fade them (only the pictures of `windows.pictures` fade, with Reduce Motion).
+
+#### Reduce Motion
+
+With **Reduce Motion** on in macOS (System Settings > Accessibility > Display), wm does not slide windows: moves, resizes and the
+`style` slides jump to the place, as `wm animations` says. With `animations.windows.pictures = true` a switch of workspace or of a
+special workspace fades the old pictures out and the new ones in, as macOS does for a Space. The overlays follow `animations.overlays`.
 
 `wm animations` lists the kinds and whether each one runs. `wm animations off` and `wm animations on` switch all of them; `wm animations off overlays` switches one kind (`windows`, `workspaces`, `special` or `overlays`). The change lasts until the next reload, as with `wm set`.
 

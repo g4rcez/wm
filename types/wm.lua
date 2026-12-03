@@ -122,14 +122,14 @@
 ---@class (exact) wm.WindowsAnimation
 ---@field enabled? boolean `false`: these moves jump. Default true.
 ---@field rate? number Spring stiffness for these moves, >= 0.1. Default: the `rate` of `animations`.
----@field pictures? boolean Slide pictures of the windows and move the real windows once, underneath: smooth with slow apps. The content is still during the slide, and the slide starts after the capture, later than a live move. Needs Screen Recording; without it the windows move live. Default false.
+---@field pictures? boolean Slide pictures of the windows and move the real windows once, underneath: smooth with slow apps. The content is still during the slide, and the slide starts after the capture, later than a live move. A switch of workspace and a toggle of a special workspace slide the whole screen with pictures too, as macOS does with a Space (`workspaces.style`, `special.style`). Needs Screen Recording; without it the windows move live. Default false.
 ---@field native? boolean Each app draws the moves of its windows itself, as smooth as macOS, and `rate` and `fps` do not apply to them. When a window moves and changes its size at once, one of the two jumps and the other glides. With `pictures`, the pictures win. Default false.
 
 --- The animation of the windows that a workspace switch (`workspaces`) or a special workspace toggle (`special`) shows.
 ---@class (exact) wm.WorkspaceAnimation
 ---@field enabled? boolean `false`: the windows jump. With `workspaces = "native"` it asks the Dock for a switch with no slide (macOS draws it, so it may stay). Default true.
 ---@field rate? number Spring stiffness of the slide, >= 0.1. Default: the `rate` of `animations`.
----@field style? wm.SlideStyle `none`: the windows jump. `slide`: they come in from the right when you go to a later workspace and from the left for an earlier one. `slidevert`: from the bottom. A side with another monitor is not used: the windows jump. Default "none".
+---@field style? wm.SlideStyle `none`: the windows jump. `slide`: they come in from the right when you go to a later workspace and from the left for an earlier one. `slidevert`: from the bottom. A side with another monitor is not used: the windows jump. With `windows.pictures` the whole screen slides (the old windows out, the new ones in) and there is no such limit. With Reduce Motion on in macOS no window slides: with `windows.pictures` the switch fades, else the windows jump. Default "none".
 
 --- The fades of the overlays: the window switcher, the overview and the cheatsheet panel.
 ---@class (exact) wm.OverlaysAnimation
