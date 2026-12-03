@@ -5,6 +5,8 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+## 1.2.0 - 2026-12-03
+
 ### Changed
 
 - **Trackpad swipes that macOS uses are off in wm.** wm reads the trackpad next to macOS and cannot hide a swipe from it, so a
