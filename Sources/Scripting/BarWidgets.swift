@@ -351,21 +351,21 @@ function widgets.workspaces(bar, spec)
 end
 
 -- The icons of the menu bar. A click presses the real one. `only` and `exclude` list apps (name or bundle id) or icon
--- names, as `wm.query("tray")` gives them. The icons that `inline` names (all without it), up to `limit` of them, stay in
--- the bar; the others go to a panel behind one button. `collapsed` puts all of them there. Cmd or Alt and a drag moves an
--- icon: to another place, into the panel or out of it. The order is kept in `order_file`.
+-- names, as `wm.query("tray")` gives them. The icons that `inline` names (all without it) stay in the bar, `limit` (5) of
+-- them at most; the others go to a panel behind one button. `collapsed` puts all of them there. Cmd or Alt and a drag moves
+-- an icon: to another place, into the panel or out of it. The order is kept in `order_file`.
 function widgets.tray(bar, spec)
   local only, rest = take(spec, "only")
   local exclude, collapsed, inline, limit, file
   exclude, rest = take(rest, "exclude", {})
   collapsed, rest = take(rest, "collapsed", false)
   inline, rest = take(rest, "inline")
-  limit, rest = take(rest, "limit")
+  limit, rest = take(rest, "limit", 5)
   local icons
   icons, rest = take(rest, "icons", {})
   expect(type(icons) == "table", "bar:tray: 'icons' must be a table of app or icon name = icon")
   expect(inline == nil or type(inline) == "table", "bar:tray: 'inline' must be a list of apps or icon names")
-  expect(limit == nil or (type(limit) == "number" and limit >= 0 and limit == math.floor(limit)), "bar:tray: 'limit' must be a whole number")
+  expect(type(limit) == "number" and limit >= 0 and limit == math.floor(limit), "bar:tray: 'limit' must be a whole number")
   local id = rest.id or "tray"
   local state = os.getenv("XDG_STATE_HOME")
   if state == nil or state == "" then state = (os.getenv("HOME") or "") .. "/.local/state" end
@@ -403,7 +403,8 @@ function widgets.tray(bar, spec)
     for _, value in ipairs(all) do known = known or value == dragged end
     if not known or dragged == target then return end
     if target == "bar" then
-      bar[#bar + 1] = dragged
+      -- In a full bar it takes the last place, and the icon that was there goes to the panel.
+      table.insert(bar, math.max(1, math.min(#bar + 1, limit)), dragged)
     elseif target == "panel" then
       panel[#panel + 1] = dragged
     else
@@ -418,6 +419,8 @@ function widgets.tray(bar, spec)
       end
       if not placed then return end
     end
+    -- The file says what shows: what no longer fits goes to the panel.
+    while #bar > limit do table.insert(panel, 1, table.remove(bar)) end
     saved = {}
     for index, value in ipairs(bar) do saved[value] = { side = "bar", index = index } end
     for index, value in ipairs(panel) do saved[value] = { side = "panel", index = index } end
@@ -479,7 +482,7 @@ function widgets.tray(bar, spec)
           table.insert(placed[place.side], extra)
         else
           -- `limit` counts the icons that no drag has placed.
-          local stays = not collapsed and (inline == nil or listed(inline, extra)) and (limit == nil or #outside < limit)
+          local stays = not collapsed and (inline == nil or listed(inline, extra)) and #outside < limit
           table.insert(stays and outside or inside, extra)
         end
       end
@@ -489,6 +492,8 @@ function widgets.tray(bar, spec)
       table.sort(placed[side], function(a, b) return saved[a.id].index < saved[b.id].index end)
       for index, extra in ipairs(placed[side]) do table.insert(list, index, extra) end
     end
+    -- The bar never has more than `limit`, whatever the saved places say.
+    while #outside > limit do table.insert(inside, 1, table.remove(outside)) end
     local ids = {}
     for _, extra in ipairs(outside) do ids[#ids + 1] = extra.id end
     ids[#ids + 1] = "|"

@@ -31,7 +31,7 @@ On a display with a notch, nothing of a top bar that reaches it goes under it, s
 
 - The notch takes the middle, so the center group joins the right group: it goes before it, at the right of the notch. Other displays keep it in the middle.
 - The right group stays right of the notch too. What does not fit there with the center group goes on at the left of the notch, in the same order: whole items, and one icon at a time for the [tray](#tray).
-- When the room runs out, the left group cuts its texts, and many icons in it can still reach under the notch. `bar:tray { limit = 4 }` puts the other icons behind a button and frees the room.
+- When the room runs out, the left group cuts its texts, and many icons in it can still reach under the notch. A lower `limit` of the [tray](#tray), such as `bar:tray { limit = 3 }`, frees room.
 
 A bar below the menu bar, at the bottom or at a side does not reach the notch.
 
@@ -213,16 +213,18 @@ The pictures of the tray are those of the menu bar of macOS, so they keep its co
 
 ```lua
 bar:right(function()
-  bar:tray { exclude = { "clock", "wm" } }                 -- all the icons in the bar
+  bar:tray { exclude = { "clock", "wm" } }                 -- 5 icons in the bar, the others behind a button
   bar:tray { inline = { "Raycast", "wifi" } }              -- these in the bar, the others behind a button
-  bar:tray { limit = 4 }                                   -- the first 4 in the bar, the others behind a button
+  bar:tray { limit = 8 }                                   -- the first 8 in the bar, the others behind a button
   bar:tray { collapsed = true }                            -- all of them behind a button
 end)
 ```
 
+At most `limit` icons stay in the bar, 5 unless you set another number; the others are in a dropdown that the button opens. `limit = 0` puts all of them there, and a large number such as `limit = 100` keeps them all in the bar.
+
 The button (a chevron) is at the left of the icons and shows only when some icons are behind it.
 
-**Move an icon** as in the menu bar of macOS: hold Cmd or Alt and drag it to another place in the bar, onto the chevron or into the open panel (to hide it there), or from the panel onto the bar. When all the icons are in the panel, drop one just right of the chevron: a line shows where it goes. A drop on the left half of an icon puts it before that icon, on the right half after it. The order is kept in `~/.local/state/wm/tray-order.txt` (`order_file` changes the path) and wins over `inline` and `limit`; icons that no drag has placed follow those rules. Delete the file to start over. This changes the bar of wm, not the menu bar of macOS. A click on it opens a panel with them, five in a row.
+**Move an icon** as in the menu bar of macOS: hold Cmd or Alt and drag it to another place in the bar, onto the chevron or into the open panel (to hide it there), or from the panel onto the bar. When all the icons are in the panel, drop one just right of the chevron: a line shows where it goes. A drop on the left half of an icon puts it before that icon, on the right half after it. The order is kept in `~/.local/state/wm/tray-order.txt` (`order_file` changes the path) and wins over `inline`; icons that no drag has placed follow `inline` and `limit`. The bar never has more than `limit` icons: an icon that you drag into a full bar sends the last one to the panel. Delete the file to start over. This changes the bar of wm, not the menu bar of macOS. A click on it opens a panel with them, five in a row.
 
 `only`, `exclude` and `inline` take app names, bundle ids or icon names (`wifi`, `battery` and `clock` for those of macOS). To see them: `wm.on("config_reloaded", function() for _, e in ipairs(wm.query("tray")) do wm.log(e.id, e.app_name, e.name) end end)`.
 

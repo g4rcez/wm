@@ -408,7 +408,7 @@ struct BarScriptTests {
     }
 
     @Test func aTrayIconCanHaveAnIconOfYourOwn() throws {
-        _ = try tray("wm.bar {}:tray { icons = { B = 'sf:bolt', c = '★' }, \(orderLua) }")
+        _ = try tray("wm.bar {}:tray { icons = { B = 'sf:bolt', c = '★' }, limit = 7, \(orderLua) }")
         let nodes = try #require(bridge.bars.first?.start[1].children)
         #expect(nodes.map(\.kind) == [.alias, .icon, .icon, .alias, .alias, .alias, .alias])
         #expect(nodes[1].symbol == "bolt")
@@ -520,8 +520,12 @@ struct BarScriptTests {
         #expect(bridge.bars.first?.aliases == ["a", "b", "c", "d", "e", "f", "g"])
     }
 
-    @Test func aTrayWithoutLimitsHasNoButton() throws {
-        let found = try tray("wm.bar {}:tray { \(orderLua) }")
+    @Test func theTrayShowsFiveIconsUnlessTheLimitSaysOtherwise() throws {
+        var found = try tray("wm.bar {}:tray { \(orderLua) }")
+        #expect(found.bar == ["a", "b", "c", "d", "e"])
+        #expect(found.panel == [["f", "g"]])
+        #expect(!found.button.style.hidden)
+        found = try tray("wm.bar {}:tray { limit = 7, \(orderLua) }")
         #expect(found.bar == ["a", "b", "c", "d", "e", "f", "g"])
         #expect(found.button.style.hidden)
     }
@@ -555,9 +559,10 @@ struct BarScriptTests {
         found = try trayNow()
         #expect(found.bar == ["b", "c", "a"])
 
+        // The bar is full: the last icon makes room.
         try drop("e", on: "b")
-        #expect(try trayNow().bar == ["e", "b", "c", "a"])
-        #expect(try trayNow().panel == [["d", "f", "g"]])
+        #expect(try trayNow().bar == ["e", "b", "c"])
+        #expect(try trayNow().panel == [["a", "d", "f", "g"]])
     }
 
     @Test func aTrayIconGoesIntoAndOutOfThePanel() throws {
@@ -572,21 +577,29 @@ struct BarScriptTests {
         found = try trayNow()
         #expect(found.bar == ["b", "g"])
         #expect(found.panel == [["c", "d", "e", "f", "a"]])
+        // A drop on the bar itself, when it is full, takes the last place.
+        let box = try #require(bridge.bars.first?.start[1])
+        host.barEvent(generation: bridge.barGeneration, key: box.key, name: "drop", payload: ["data": .string("c"), "after": .bool(false)])
+        host.flush()
+        #expect(try trayNow().bar == ["b", "c"])
     }
 
     @Test func theOrderOfTheTrayStaysAfterAReload() throws {
         _ = try tray("wm.bar {}:tray { \(orderLua) }")
         try drop("g", on: "a")
         let saved = try String(contentsOf: dir.url.appendingPathComponent("order.txt"), encoding: .utf8)
-        #expect(saved == "g\na\nb\nc\nd\ne\nf\n|\n\n")
+        #expect(saved == "g\na\nb\nc\nd\n|\ne\nf\n")
         // New rules, same file: the saved places win.
-        let found = try tray("wm.bar {}:tray { collapsed = true, \(orderLua) }")
-        #expect(found.bar == ["g", "a", "b", "c", "d", "e", "f"])
-        #expect(found.button.style.hidden)
+        var found = try tray("wm.bar {}:tray { collapsed = true, limit = 7, \(orderLua) }")
+        #expect(found.bar == ["g", "a", "b", "c", "d"])
+        #expect(found.panel == [["e", "f"]])
+        // The limit holds for saved places too.
+        found = try tray("wm.bar {}:tray { limit = 2, \(orderLua) }")
+        #expect(found.bar == ["g", "a"])
     }
 
     @Test func aDropOfSomethingElseChangesNothing() throws {
-        _ = try tray("wm.bar {}:tray { \(orderLua) }")
+        _ = try tray("wm.bar {}:tray { limit = 7, \(orderLua) }")
         try drop("1570", on: "c")
         try drop("c", on: "c")
         #expect(try trayNow().bar == ["a", "b", "c", "d", "e", "f", "g"])

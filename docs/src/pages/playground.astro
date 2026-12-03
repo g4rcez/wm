@@ -411,7 +411,7 @@ const first = presets[0].state;
     if (widget.name === "workspaces") fields.push(textInput(widget, "value", "Always show, as 1, 2, 3", { className: "wide" }));
     if (widget.name === "tray") {
       fields.push(textInput(widget, "value", "Leave out, as wifi, clock", { className: "wide" }));
-      fields.push(textInput(widget, "number", "Limit", { type: "number", min: "1", className: "short" }));
+      fields.push(textInput(widget, "number", "Limit (5)", { type: "number", min: "1", className: "short" }));
     }
     if (widget.name === "custom") {
       fields.push(textInput(widget, "icon", "Icon, as sf:cpu"), textInput(widget, "value", "Shell command", { className: "wide" }));

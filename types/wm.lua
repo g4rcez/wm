@@ -1127,7 +1127,7 @@ function wm.spawn(command, handler) end
 ---@field collapsed? boolean `tray`: all the icons go to the panel of the button. Default false.
 ---@field inline? string[] `tray`: the apps or icon names that stay in the bar; the others go to the panel of a button. Default all.
 ---@field order_file? string `tray`: where the order of a drag is kept. Default `$XDG_STATE_HOME/wm/<id>-order.txt`, else `~/.local/state/wm/<id>-order.txt`.
----@field limit? integer `tray`: at most this many icons stay in the bar, the first ones from the left; the others go to the panel.
+---@field limit? integer `tray`: at most this many icons stay in the bar, the first ones from the left; the others go to the panel of a button. Default 5.
 ---@field only? string[] `tray`: the apps or icon names to show. Default all.
 ---@field exclude? string[] `tray`: the apps or icon names to leave out.
 ---@field active? { background?: wm.Color, color?: wm.Color, border_color?: wm.Color, border_width?: number } `workspaces`, `indicator`: the look of the one in focus.

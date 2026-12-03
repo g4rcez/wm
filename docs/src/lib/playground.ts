@@ -13,7 +13,7 @@ export interface Widget {
   value?: string;
   /** `custom`: the SF Symbol. */
   icon?: string;
-  /** `custom`: seconds between runs. `tray`: the most icons in the bar. */
+  /** `custom`: seconds between runs. `tray`: the most icons in the bar, 5 when empty. */
   number?: number;
 }
 
