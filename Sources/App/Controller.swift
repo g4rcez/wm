@@ -720,7 +720,10 @@ final class AppController: HostBridge, @unchecked Sendable {
                 return fail("bar press needs the id of a menu bar icon; --at takes a number, --button left or right", 2, usage: "bar press")
             }
             Task { @MainActor [self] in
-                if await nativeMenu.open(press.ids, anchorX: bar.hidesNativeBar ? press.at.map { CGFloat($0) } : nil, right: press.right) { return }
+                // macOS shows no icon left of the notch, so the menu of one drawn there opens right of it.
+                let edge = Displays.all().first(where: \.isMain)?.notch?.maxX
+                let anchor = bar.hidesNativeBar ? press.at.map { max(CGFloat($0), edge ?? CGFloat($0)) } : nil
+                if await nativeMenu.open(press.ids, anchorX: anchor, right: press.right) { return }
                 guard let other = press.fallback else {
                     return Log.write(.warn, "there is no menu extra '\(press.ids.joined(separator: "', '"))'", source: "bar")
                 }

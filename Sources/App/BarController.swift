@@ -136,7 +136,8 @@ final class BarController {
             let shown = shown(on: display, among: displays)
             let frames = placeBars(shown.map(\.element), in: area(of: display)).frames
             return zip(shown, frames).map {
-                BarPlacement(display: display.id, index: $0.offset, frame: $1, bounds: display.frame, bar: $0.element)
+                BarPlacement(
+                    display: display.id, index: $0.offset, frame: $1, bounds: display.frame, bar: $0.element, notch: display.notch)
             }
         })
     }

@@ -8,6 +8,8 @@ public struct DisplayInfo: Sendable, Equatable {
     public var frame: CGRect
     public var workArea: CGRect
     public var isMain: Bool
+    /// The part of the screen behind the camera, in the same coordinates; `nil` on a screen without a notch.
+    public var notch: CGRect?
 }
 
 public enum Displays {
@@ -26,9 +28,18 @@ public enum Displays {
                 name: screen.localizedName,
                 frame: flip(screen.frame),
                 workArea: flip(screen.visibleFrame),
-                isMain: index == 0
+                isMain: index == 0,
+                notch: notch(of: screen).map(flip)
             )
         }
+    }
+
+    /// In Cocoa coordinates. Only the widths of the two areas beside the notch are used: their origins are not needed.
+    @MainActor private static func notch(of screen: NSScreen) -> CGRect? {
+        guard let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea else { return nil }
+        let frame = screen.frame, height = screen.safeAreaInsets.top
+        return CGRect(
+            x: frame.minX + left.width, y: frame.maxY - height, width: frame.width - left.width - right.width, height: height)
     }
 
     /// Accessibility rectangle -> Cocoa rectangle, for overlay windows.

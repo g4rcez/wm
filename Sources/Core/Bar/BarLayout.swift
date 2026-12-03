@@ -49,8 +49,9 @@ public struct BarLayout {
     }
 
     /// The frames in the order to draw them: a container comes before its children. The start group is at the start of the
-    /// bar, the end group at its end and the center group at the middle of the whole bar.
-    public func frames(of bar: BarSpec, in size: CGSize) -> [BarFrame] {
+    /// bar, the end group at its end and the center group at the middle of the whole bar. `notch` is the notch of the display
+    /// in the coordinates of the bar: nothing of a horizontal bar that it is on goes under it.
+    public func frames(of bar: BarSpec, in size: CGSize, notch: CGRect? = nil) -> [BarFrame] {
         let text = BarTextStyle.standard.applying(bar.style)
         let bounds = CGRect(origin: .zero, size: size)
         let content = inset(bounds, bar.style.padding)
@@ -59,6 +60,12 @@ public struct BarLayout {
             BarNode(kind: .box, style: BarStyle(spacing: bar.style.spacing), children: $0)
         }
         var lengths = groups.map { main(self.size(of: $0, text)) }
+        if !vertical, let notch, notch.intersects(bounds) {
+            for (group, x, width) in around(notch, groups, lengths, in: content, spacing: bar.style.spacing, text) {
+                arrangeChildren(of: group, in: CGRect(x: x, y: content.minY, width: width, height: content.height), text, into: &result)
+            }
+            return result
+        }
         // The end group comes first: the start group gets the room that is left, and cuts its last texts.
         if lengths[2] > 0 { lengths[0] = min(lengths[0], max(0, main(content.size) - lengths[2] - bar.style.spacing)) }
         for (index, group) in groups.enumerated() {
@@ -103,6 +110,70 @@ public struct BarLayout {
             if distance <= reach, distance <= best?.distance ?? .infinity { best = (item.node.key, distance) }
         }
         return best?.key
+    }
+
+    /// Where the groups of a horizontal bar go around `notch`. The center group has no middle there, so it joins the end group,
+    /// before it and right of the notch. What of the end group does not fit with it goes on at the left of the notch.
+    private func around(
+        _ notch: CGRect, _ groups: [BarNode], _ lengths: [CGFloat], in content: CGRect, spacing: CGFloat, _ text: BarTextStyle
+    ) -> [(group: BarNode, x: CGFloat, width: CGFloat)] {
+        let gap = { (length: CGFloat) in length > 0 ? length + spacing : 0 }
+        let right = max(0, content.maxX - notch.maxX)
+        let center = min(lengths[1], right)
+        let room = max(0, right - gap(center))
+        let parts: (before: BarNode?, after: BarNode?) = lengths[2] > room ? split(groups[2], room: room, text) : (nil, groups[2])
+        let over = parts.before.map { size(of: $0, text).width } ?? 0
+        let end = parts.after.map { size(of: $0, text).width } ?? 0
+
+        var result = [(group: groups[0], x: content.minX, width: min(lengths[0], max(0, notch.minX - content.minX - gap(over))))]
+        if center > 0 { result.append((groups[1], content.maxX - gap(end) - center, center)) }
+        if let node = parts.before { result.append((node, notch.minX - over, over)) }
+        if let node = parts.after { result.append((node, content.maxX - end, end)) }
+        return result
+    }
+
+    /// Cuts a row in two: `after` is the last of it that fits in `room`, `before` is the rest. A row inside it with no look and
+    /// no click of its own, such as the tray, is cut between its children too.
+    private func split(_ node: BarNode, room: CGFloat, _ inherited: BarTextStyle) -> (before: BarNode?, after: BarNode?) {
+        let text = inherited.applying(node.style)
+        let children = node.children.filter { !$0.style.hidden }
+        var used = node.style.padding.left + node.style.padding.right
+        var fitting: [BarNode] = []
+        var rest = children[...]
+        var left: [BarNode] = []
+        var taken = false
+        while let child = rest.last {
+            let width = size(of: child, text).width
+            let space = taken && width > 0 ? node.style.spacing : 0
+            if used + space + width <= room {
+                used += space + width
+                taken = taken || width > 0
+                fitting.insert(child, at: 0)
+                rest.removeLast()
+                continue
+            }
+            if canSplit(child) {
+                let parts = split(child, room: room - used - space, text)
+                if let part = parts.after { fitting.insert(part, at: 0) }
+                if let part = parts.before { left = [part] }
+                rest.removeLast()
+            }
+            break
+        }
+        func holding(_ children: [BarNode]) -> BarNode? {
+            guard !children.isEmpty else { return nil }
+            var copy = node
+            copy.children = children
+            return copy
+        }
+        return (holding(rest + left), holding(fitting))
+    }
+
+    private func canSplit(_ node: BarNode) -> Bool {
+        let style = node.style
+        return (node.kind == .row || node.kind == .box) && node.popup.isEmpty && node.events.isSubset(of: [.drop])
+            && style.background == nil && style.material == nil && style.borderWidth == 0 && style.grow == nil
+            && style.width == nil && style.minWidth == nil && style.maxWidth == nil
     }
 
     private func isVertical(_ node: BarNode) -> Bool {

@@ -2,20 +2,22 @@ import AppKit
 import Core
 import PrivateApi
 
-/// One bar on one display. `frame` and `bounds` (the display) are in screen coordinates, origin at the top left.
+/// One bar on one display. `frame`, `bounds` (the display) and `notch` are in screen coordinates, origin at the top left.
 public struct BarPlacement: Sendable, Equatable {
     public var display: UInt32
     public var index: Int
     public var frame: CGRect
     public var bounds: CGRect
     public var bar: BarSpec
+    public var notch: CGRect?
 
-    public init(display: UInt32, index: Int, frame: CGRect, bounds: CGRect, bar: BarSpec) {
+    public init(display: UInt32, index: Int, frame: CGRect, bounds: CGRect, bar: BarSpec, notch: CGRect? = nil) {
         self.display = display
         self.index = index
         self.frame = frame
         self.bounds = bounds
         self.bar = bar
+        self.notch = notch
     }
 }
 
@@ -81,7 +83,8 @@ public final class BarOverlay {
             entries[slot] = Entry(panel: entry.panel, view: entry.view, placement: placement)
             entry.panel.setFrame(Displays.cocoaRect(placement.frame), display: false)
             entry.view.frame = CGRect(origin: .zero, size: placement.frame.size)
-            entry.view.show(placement.bar, pictures: pictures)
+            let notch = placement.notch?.offsetBy(dx: -placement.frame.minX, dy: -placement.frame.minY)
+            entry.view.show(placement.bar, pictures: pictures, notch: notch)
             entry.panel.orderFrontRegardless()
             entry.panel.blur = placement.bar.blur
         }
@@ -312,10 +315,10 @@ final class BarView: NSView {
         BarLayout(vertical: bar.position.isVertical) { [unowned self] node, text in measure(node, text) }
     }
 
-    func show(_ bar: BarSpec, pictures: [String: BarPicture]) {
+    func show(_ bar: BarSpec, pictures: [String: BarPicture], notch: CGRect?) {
         self.bar = bar
         self.pictures = pictures
-        frames = layout(for: bar).frames(of: bar, in: bounds.size)
+        frames = layout(for: bar).frames(of: bar, in: bounds.size, notch: notch)
         surface?.update(backdrop: bar.style, pills: frames)
         needsDisplay = true
     }

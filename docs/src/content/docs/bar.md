@@ -25,6 +25,16 @@ end)
 
 A bar has three groups: `bar:left(fn)`, `bar:center(fn)` and `bar:right(fn)`. On a vertical bar, `bar:top(fn)` and `bar:bottom(fn)` are the same as `left` and `right`. What `fn` adds, with `bar:item`, `bar:widget`, `bar:add` or `bar:tray`, goes to that group, in the order of the calls. Outside these functions, it goes to the left.
 
+## The notch
+
+On a display with a notch, nothing of a top bar that reaches it goes under it, so every item stays in sight and takes clicks. There is nothing to set.
+
+- The notch takes the middle, so the center group joins the right group: it goes before it, at the right of the notch. Other displays keep it in the middle.
+- The right group stays right of the notch too. What does not fit there with the center group goes on at the left of the notch, in the same order: whole items, and one icon at a time for the [tray](#tray).
+- When the room runs out, the left group cuts its texts, and many icons in it can still reach under the notch. `bar:tray { limit = 4 }` puts the other icons behind a button and frees the room.
+
+A bar below the menu bar, at the bottom or at a side does not reach the notch.
+
 ## The bar
 
 | Key | Default | Meaning |
@@ -232,6 +242,7 @@ macOS opens the menu of an icon under the real icon, and has no API to move a me
 wm never moves the pointer. It clicks where the pointer is when the real icon is under it; else it sends the click to the app alone, and when no menu opens, it presses the icon through Accessibility.
 
 - The width of wm's icon only moves icons to the left. A real icon that is left of the icon you clicked (often one that you dragged out of the panel) stays where it is, and its menu opens there. To have it open under the bar, put the real icon further right in the menu bar of macOS: hold Cmd and drag it, with `hide_native` off for a moment.
+- macOS shows no icon left of the [notch](#the-notch), so the menu of an icon that the bar draws there opens right of it.
 - An icon cannot go right of Control Center and the clock. A widget further right gets the nearest place; a wide menu (Wi-Fi, Sound) is pushed in from the edge of the screen in both cases.
 - wm needs its own icon in the menu bar for this (System Settings > Menu Bar). Without it, menus open where the real icon is.
 - `wm bar press <id> --at <x>` does the same from a script.
@@ -255,7 +266,7 @@ wm.ui.find("song"):set { text = "a song" }
 - Kinds: `row`, `column`, `box` (a row, or a column on a vertical bar), `text` (`text`), `icon` (`symbol`, `app` (a bundle id, for its icon) or `text`), `image` (`path`), `alias` (`item`, a [tray](#tray) icon), `slider` (`value`, 0 to 100, and `on_change(e)` with `e.value`) and `spacer`.
 - Keys of every node: `id`, `spacing`, `padding`, `align` (`start`, `center`, `end`, `stretch`), `grow`, `width`, `height`, `min_width`, `max_width`, `min_height`, `max_height`, `color`, `background`, `material` ([Glass](#glass)), `radius`, `border_color`, `border_width`, `font`, `font_size`, `font_weight`, `hidden`, `drag` and `popup`.
 - `color` and the font keys pass to the children.
-- When the left and right groups do not both fit, the right one stays whole and the left one cuts its last texts. Icons keep their size, so a bar that is much too full still overlaps. The center group does not give way.
+- When the left and right groups do not both fit, the right one stays whole and the left one cuts its last texts. Icons keep their size, so a bar that is much too full still overlaps. The center group does not give way. On a display with a [notch](#the-notch) it is at the right.
 - A `spacer`, or a node with `grow`, takes the free room of its container. The container needs a size of its own (`width`, or `grow`), because a group is only as large as its content.
 - A node has `set`, `add`, `clear` and `remove`.
 

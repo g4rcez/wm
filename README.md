@@ -137,7 +137,7 @@ that macOS does not use itself.
   See [Configuration](https://wm.garcez.dev/docs/config).
 - **Run or raise:** one key focuses an app, or starts it when it has no window. See [Features](https://wm.garcez.dev/docs/features).
 - **Bar** (opt in): a status bar on any edge of the screen, solid, [blurred](https://wm.garcez.dev/docs/bar#blur) or [Liquid Glass](https://wm.garcez.dev/docs/bar#glass), made in Lua, with items that run your scripts and widgets for
-  workspaces, a workspace indicator, the menu bar icons, a clock with a calendar, battery, volume, Wi-Fi and more. It can take the place of the menu bar of macOS. See [Bar](https://wm.garcez.dev/docs/bar).
+  workspaces, a workspace indicator, the menu bar icons, a clock with a calendar, battery, volume, Wi-Fi and more. It can take the place of the menu bar of macOS, and keeps its items clear of the notch. See [Bar](https://wm.garcez.dev/docs/bar).
 - **Themes:** `wm theme pick` gives the bar, the overlays, the window border and the hints the same colors. See [Themes](https://wm.garcez.dev/docs/bar#themes).
 - **Menu Anywhere:** the menus of the focused app as a pop-up at the mouse pointer. See [Features](https://wm.garcez.dev/docs/features).
 

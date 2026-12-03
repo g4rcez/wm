@@ -23,7 +23,37 @@ private func bar(_ position: BarSpec.Position = .top, start: [BarNode] = [], cen
     return bar
 }
 
+/// The frames of a top bar of 200 points with a notch from 80 to 120.
+private func notched(_ bar: BarSpec) -> [CGRect] {
+    let layout = BarLayout(vertical: false) { node, _ in CGSize(width: node.content.count * 10, height: 10) }
+    let result = layout.frames(of: bar, in: CGSize(width: 200, height: 30), notch: CGRect(x: 80, y: 0, width: 40, height: 30))
+    return result.filter { $0.node.kind == .text }.sorted { $0.node.key < $1.node.key }.map(\.frame)
+}
+
 @Suite struct BarLayoutTests {
+    @Test func theCenterGroupJoinsTheRightOneAtANotch() {
+        let found = notched(bar(start: [text(1, "a")], center: [text(2, "ab")], end: [text(3, "a")]))
+        #expect(found.map(\.minX) == [8, 158, 182])
+        #expect(notched(bar(center: [text(1, "ab")])).map(\.minX) == [172])
+        // It stays right of the notch when the end group does not fit with it.
+        let full = notched(bar(center: [text(1, "ab")], end: [text(2, "abcd"), text(3, "abcd")]))
+        #expect(full.map(\.minX) == [128, 40, 152])
+    }
+
+    @Test func whatDoesNotFitRightOfTheNotchGoesOnAtItsLeft() {
+        // 72 points from the notch to the padding: the last icon of the row fits there, the first one does not.
+        let row = BarNode(key: 9, kind: .box, events: [.drop], children: [text(1, "abc"), text(2, "ab")])
+        let found = notched(bar(end: [row, text(3, "abc"), text(4, "a")]))
+        #expect(found.map(\.minX) == [50, 124, 148, 182])
+        #expect(found.allSatisfy { $0.maxX <= 80 || $0.minX >= 120 })
+    }
+
+    @Test func aRowThatIsAButtonIsNotCutAtTheNotch() {
+        let button = BarNode(key: 9, kind: .box, events: [.click], children: [text(1, "abcd"), text(2, "abcd")])
+        let found = notched(bar(end: [button]))
+        #expect(found.map(\.minX) == [0, 40])
+    }
+
     @Test func theGroupsSitAtTheStartTheMiddleAndTheEnd() {
         let found = frames(bar(start: [text(1, "ab"), text(2, "c")], center: [text(3, "ab")], end: [text(4, "abc")]), 200, 30)
         #expect(found[1] == CGRect(x: 8, y: 10, width: 20, height: 10))
