@@ -64,16 +64,30 @@ echo "release: $current -> $next ($tag)"
 timeout_cmd="$(command -v timeout || command -v gtimeout || true)"
 ${timeout_cmd:+$timeout_cmd 600} swift test
 
-# Until the commit, a failure puts the version back.
+# The release commit is made before the build, so that `wm version` of the app names the commit that the tag points to. Until the
+# push, a failure takes the commit and the tag back; the working tree was clean at the start, so nothing of yours is lost.
 work="$(mktemp -d)"
-committed=0
-cleanup() { [ "$committed" = 1 ] || git checkout --quiet -- "$file"; rm -rf "$work"; }
+base="$(git rev-parse HEAD)"
+published=0
+cleanup() {
+    if [ "$published" != 1 ]; then
+        git tag -d "$tag" >/dev/null 2>&1 || true
+        git reset --quiet --hard "$base"
+    fi
+    rm -rf "$work"
+}
 trap cleanup EXIT
 
+scripts/changelog.sh notes CHANGELOG.md > "$work/notes.md"
 sed -i '' "s/wmVersion = \"$current\"/wmVersion = \"$next\"/" "$file"
+scripts/changelog.sh stamp CHANGELOG.md "$next"
+git add "$file" CHANGELOG.md
+git commit -q -m "chore(release): $tag" -m "- Bump the version so \`wm version\` matches the tag and the app of the release."
+commit="$(git rev-parse --short=12 HEAD)"
+want="wm $next (commit $commit)"
 
 # A universal binary: the package supports Intel Macs too.
-CODESIGN_IDENTITY="$identity" TIMESTAMP=1 STRIP=1 NO_START=1 NO_STOP=1 SWIFT_BUILD_FLAGS="--arch arm64 --arch x86_64" \
+WM_COMMIT="$commit" CODESIGN_IDENTITY="$identity" TIMESTAMP=1 STRIP=1 NO_START=1 NO_STOP=1 SWIFT_BUILD_FLAGS="--arch arm64 --arch x86_64" \
     ./build-app.sh release
 
 app=.build/wm.app
@@ -82,7 +96,7 @@ codesign --verify --deep --strict "$app"
 for arch in arm64 x86_64; do
     lipo "$app/Contents/MacOS/wmd" -verify_arch "$arch" || die "the app has no $arch slice"
 done
-[ "$("$app/Contents/MacOS/wm" --version)" = "wm $next" ] || die "the built app is not version $next"
+[ "$("$app/Contents/MacOS/wm" --version)" = "$want" ] || die "the built app does not say \"$want\""
 
 # The asset is public: no folder of this machine goes in it.
 if LC_ALL=C grep -qaF "$HOME/" "$app/Contents/MacOS/"*; then die "the binaries name folders under your home"; fi
@@ -118,16 +132,14 @@ cp LICENSE "$work/pack/"
 COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname root --gname wheel --no-xattrs --no-mac-metadata \
     -C "$work/pack" -czf "$work/$asset" wm.app LICENSE
 # Nothing is committed or published unless the archive passes: notarized, the same requirement, nothing personal.
-scripts/verify-release.sh "$work/$asset"
+scripts/verify-release.sh "$work/$asset" "$want"
 sha="$(shasum -a 256 "$work/$asset" | cut -d' ' -f1)"
 echo "$sha" > "$work/$asset.sha256"
 
-scripts/changelog.sh notes CHANGELOG.md > "$work/notes.md"
-scripts/changelog.sh stamp CHANGELOG.md "$next"
-git add "$file" CHANGELOG.md
-git commit -m "chore(release): $tag" -m "- Bump the version so \`wm version\` matches the tag and the app of the release."
-committed=1
 git tag -a "$tag" -m "wm $next"
+[ "$(git rev-parse --short=12 "$tag^{commit}")" = "$commit" ] || die "the tag $tag is not on the commit $commit that the app names"
+# From the push on, nothing is taken back.
+published=1
 git push origin main "$tag"
 
 gh release create "$tag" "$work/$asset" "$work/$asset.sha256" --title "wm $next" --notes-file "$work/notes.md" --generate-notes --verify-tag
@@ -143,4 +155,9 @@ sed -e "s#@URL@#$url#" -e "s#@SHA256@#$sha#" -e "s#@TEAM@#$team#" scripts/wm.rb.
 git -C "$work/tap" add Formula/wm.rb
 git -C "$work/tap" commit --quiet -m "wm $next"
 git -C "$work/tap" push --quiet origin HEAD:main
-echo "tap: Formula/wm.rb is at $next; run: brew update && brew upgrade g4rcez/tap/wm"
+# The tap must serve exactly this release: read the formula back from GitHub, not from the clone that wrote it.
+git -C "$work/tap" fetch --quiet origin main
+served="$(git -C "$work/tap" show origin/main:Formula/wm.rb)"
+grep -qxF "  url \"$url\"" <<<"$served" && grep -qxF "  sha256 \"$sha\"" <<<"$served" \
+    || die "the tap does not serve $tag: its Formula/wm.rb has another url or checksum"
+echo "tap: Formula/wm.rb serves exactly $tag ($want); run: brew update && brew upgrade g4rcez/tap/wm"

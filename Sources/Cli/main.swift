@@ -81,7 +81,8 @@ if arguments.first != "exec", arguments.contains("--help") || arguments.first ==
     exit(0)
 }
 if arguments == ["version"] || arguments == ["--version"] {
-    print("wm \(wmVersion)")
+    // The commit of the app that runs, not of the one that `brew` links now: after an upgrade they differ.
+    print(versionLine(commit: ownBundle().flatMap { buildCommit(infoPlist: $0.appendingPathComponent("Contents/Info.plist")) }))
     exit(0)
 }
 if let first = arguments.first, !commandNames.contains(first) {
@@ -92,15 +93,21 @@ if windowId != nil || windowSelector != nil, localCommands.contains(where: { Arr
     die("--window does not apply to '\(arguments.prefix(2).filter { !$0.hasPrefix("--") }.joined(separator: " "))'", code: 2)
 }
 
-/// The wm.app that this `wm` belongs to: `wm` lives in wm.app/Contents/MacOS, also when reached through a symlink.
-func appBundle() -> URL? {
+/// The wm.app that this executable is in, as it is on disk: `wm` lives in wm.app/Contents/MacOS, also when reached through a
+/// symlink. `nil` for a `wm` that is not in an app (a `swift build`).
+func ownBundle() -> URL? {
     var size: UInt32 = 0
     _NSGetExecutablePath(nil, &size)
     var buffer = [CChar](repeating: 0, count: Int(size))
     guard _NSGetExecutablePath(&buffer, &size) == 0, let real = realpath(buffer, nil) else { return nil }
     defer { free(real) }
     let bundle = URL(fileURLWithPath: String(cString: real)).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    if bundle.pathExtension == "app" { return URL(fileURLWithPath: stableBundlePath(bundle.path)) }
+    return bundle.pathExtension == "app" ? bundle : nil
+}
+
+/// The wm.app that this `wm` belongs to, by the path that stays the same through upgrades.
+func appBundle() -> URL? {
+    if let bundle = ownBundle() { return URL(fileURLWithPath: stableBundlePath(bundle.path)) }
     let home = FileManager.default.homeDirectoryForCurrentUser
     return [URL(fileURLWithPath: "/Applications/wm.app"), home.appendingPathComponent("Applications/wm.app")]
         .first { FileManager.default.fileExists(atPath: $0.path) }

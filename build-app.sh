@@ -4,6 +4,7 @@
 # It stops a running wm just before it replaces the bundle, and starts the new build when it is done.
 # NO_START=1 builds without starting it. NO_STOP=1 does not stop a running wm (the Homebrew formula builds in a temporary folder).
 # STRIP=1 removes the debug symbols from the binaries (a release).
+# WM_COMMIT sets the commit that `wm version` shows; without it, it is the HEAD of the git checkout (and `-dirty` when it has changes).
 # SWIFT_BUILD_FLAGS adds flags to `swift build` (the formula passes --disable-sandbox).
 # TIMESTAMP=1 asks Apple for a secure timestamp, which notarization needs (a release). It needs the network.
 set -euo pipefail
@@ -23,6 +24,14 @@ staging=".build/wm.app.new"
 rm -rf "$staging"
 mkdir -p "$staging/Contents/MacOS"
 cp bundle/Info.plist "$staging/Contents/Info.plist"
+# The commit that the app is built from, for `wm version`: it tells which source an installed wm is, and a release checks that it is
+# the commit of its tag. `-dirty` marks a build with changes that are not committed. A build outside a git checkout has none.
+commit="${WM_COMMIT:-}"
+if [ -z "$commit" ] && git rev-parse --git-dir >/dev/null 2>&1; then
+    commit="$(git rev-parse --short=12 HEAD 2>/dev/null || true)"
+    if [ -n "$commit" ] && [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then commit="$commit-dirty"; fi
+fi
+if [ -n "$commit" ]; then /usr/libexec/PlistBuddy -c "Add :WMCommit string $commit" "$staging/Contents/Info.plist"; fi
 # The Lua type stubs go in the bundle, so `wm lsp` can point editors at them (they must be here before the signing).
 mkdir -p "$staging/Contents/Resources/types"
 cp types/wm.lua "$staging/Contents/Resources/types/wm.lua"

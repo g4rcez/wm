@@ -2,12 +2,13 @@
 # Asserts that a release archive is safe to publish. brew installs this file, so the checks read the archive and not the build
 # folder. release.sh runs it before it publishes.
 #
-#   scripts/verify-release.sh <wm-version-macos.tar.gz>
+#   scripts/verify-release.sh <wm-version-macos.tar.gz> [expected output of `wm --version`]
 #
 # It fails unless:
 #   - wm.app has exactly the designated requirement of scripts/designated-requirement, so that macOS keeps the permissions of
 #     the users through the upgrade;
 #   - the signature is intact, Apple notarized the app and the ticket is stapled to it;
+#   - given the expected `wm --version`, the app of the archive prints exactly that: the version and the commit of the release;
 #   - the archive names no user, home folder or computer of this Mac.
 set -euo pipefail
 
@@ -34,6 +35,11 @@ assessment="$(spctl --assess --type execute --verbose "$app" 2>&1)" || die "Gate
 grep -qxF "source=Notarized Developer ID" <<<"$assessment" || die "Gatekeeper does not see a notarized app: $assessment"
 # With the assessments switched off, spctl accepts everything and says so.
 ! grep -q "^override=" <<<"$assessment" || die "Gatekeeper is switched off on this Mac: $assessment"
+
+if [ -n "${2:-}" ]; then
+    printed="$("$app/Contents/MacOS/wm" --version)"
+    [ "$printed" = "$2" ] || die "the app of the archive says \"$printed\", not \"$2\""
+fi
 
 owners="$(tar -tvzf "$archive" | awk '{ print $3 ":" $4 }' | sort -u)"
 [ "$owners" = "root:wheel" ] || die "the archive names the owners of its files: $owners"

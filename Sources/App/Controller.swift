@@ -9,6 +9,8 @@ import ServiceManagement
 
 final class AppController: HostBridge, @unchecked Sendable {
     static let version = wmVersion
+    /// The commit that this build is of (`nil` for a build outside an app).
+    static let commit = buildCommit(infoPlist: Bundle.main.bundleURL.appendingPathComponent("Contents/Info.plist"))
 
     let manager: WindowManager
     let configURL: URL
@@ -233,7 +235,7 @@ final class AppController: HostBridge, @unchecked Sendable {
 
     func run(_ args: [String], target: WindowID? = nil) -> ServerAnswer {
         switch args.first {
-        case "version": return ok("wm \(Self.version) (Lua 5.4)\n")
+        case "version": return ok(versionLine(commit: Self.commit) + " (Lua 5.4)\n")
         case "noop": return ok()
         case "bar": return barCommand(Array(args.dropFirst()))
         case "volume": return volumeCommand(Array(args.dropFirst()))
@@ -511,7 +513,8 @@ final class AppController: HostBridge, @unchecked Sendable {
         let debug = ProcessInfo.processInfo.environment["WM_DEBUG"] != nil
         if json {
             return ok(LuaValue.table([
-                "running": .bool(true), "version": .string(Self.version), "bundle": .string(Bundle.main.bundleURL.path),
+                "running": .bool(true), "version": .string(Self.version), "commit": .string(Self.commit ?? ""),
+                "bundle": .string(Bundle.main.bundleURL.path),
                 "workspace": .string(workspace?.name ?? ""), "layout": .string(workspace?.kind.rawValue ?? ""),
                 "mode": .string(manager.mode), "windows": .number(Double(manager.windows.count)),
                 "monitors": .number(Double(manager.monitors.count)), "menu_bar_visible": .bool(trayVisible()),
@@ -524,6 +527,7 @@ final class AppController: HostBridge, @unchecked Sendable {
             ["monitors", String(manager.monitors.count)],
             ["menu bar", trayVisible() ? "shown" : "hidden by macOS: allow wm in System Settings > Menu Bar"],
         ]
+        if let commit = Self.commit { rows.insert(["commit", commit], at: 0) }
         if debug { rows += [["tray", trayDebug()], ["animation", manager.animationSummary]] }
         let width = rows.map { $0[0].count }.max() ?? 0
         return ok((["wm \(Self.version) is running"] + rows.map { "  " + $0[0].padding(toLength: width, withPad: " ", startingAt: 0) + "  " + $0[1] }).joined(separator: "\n") + "\n")

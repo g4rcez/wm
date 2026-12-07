@@ -480,7 +480,10 @@ public let commandSections: [CommandSection] = [
             "skills", "", "", "Print a skill that teaches an AI agent to use wm.",
             details: "Prints a SKILL.md: the rules for an agent, how to choose a window, and every command with its usage. The command list is built from\nthe same table as `wm help`, so it is always the list of this version. Save it where your agent reads skills. It works without the daemon.",
             example: "wm skills > ~/.claude/skills/wm/SKILL.md"),
-        CommandSpec("version", "", "", "Print the version."),
+        CommandSpec(
+            "version", "", "", "Print the version and the commit it was built from.",
+            details: "A release prints `wm 1.2.2 (commit 3b1c9ad04f2e)`: the commit is the one that the tag `v1.2.2` points to, so `git rev-parse v1.2.2`\nstarts with it. `-dirty` after the hash marks a build with changes that were not committed. A build outside a git checkout prints only the version.\n`wm daemon status` shows the commit of the running daemon, which is older than this `wm` until `wm daemon reload`.",
+            example: "wm version"),
     ]),
 ]
 

@@ -44,16 +44,20 @@ Releases are made on the Mac that holds the Developer ID certificate, not in CI.
 
 1. checks that `main` is clean and in sync, that the certificate and the notarization credentials work, that `gh` is logged in,
    and that `CHANGELOG.md` has an entry under `## Unreleased` (`scripts/changelog.sh check`);
-2. runs the tests and bumps `Version.swift`;
+2. runs the tests, renames `## Unreleased` to the version, bumps `Version.swift` and commits both (`chore(release): vX.Y.Z`),
+   before the build, so that the commit is the one the tag will point to. Until the push, a failure takes that commit back;
 3. builds a universal `wm.app` with `build-app.sh` and signs it with the Developer ID certificate, the hardened runtime and a
-   secure timestamp, without the debug symbols (they name your folders);
+   secure timestamp, without the debug symbols (they name your folders). `build-app.sh` writes the commit to `WMCommit` in the
+   Info.plist, and `wm version` prints it: `wm X.Y.Z (commit <12 characters>)`;
 4. checks the signature, sends the app to Apple to be notarized and staples the ticket to it. It waits up to 2 hours for
    Apple (`NOTARY_TIMEOUT=4h` waits longer); without an answer, nothing is published;
-5. packs the app and runs `scripts/verify-release.sh` on the archive, before anything is published;
-6. renames `## Unreleased` to the version, commits, tags, pushes and creates the GitHub release with `wm-<version>-macos.tar.gz`
-   (and its `.sha256`); the notes are the changelog section, followed by the generated list of commits;
+5. packs the app and runs `scripts/verify-release.sh` on the archive, before anything is published; the app of the archive must
+   print the version and the commit of the release;
+6. tags the release commit, pushes and creates the GitHub release with `wm-<version>-macos.tar.gz` (and its `.sha256`); the notes
+   are the changelog section, followed by the generated list of commits;
 7. downloads the asset again, and only when it is the verified file writes `Formula/wm.rb` of `g4rcez/homebrew-tap` from
-   `scripts/wm.rb.in`. Change the formula there, not in the tap.
+   `scripts/wm.rb.in`. Change the formula there, not in the tap. It then reads the formula back from GitHub and stops with an
+   error unless it names exactly the URL and the checksum of this release, so users get this version and no other.
 
 `--dry-run` stops after the checks of step 1.
 
@@ -63,10 +67,11 @@ Releases are made on the Mac that holds the Developer ID certificate, not in CI.
 
 - `wm.app` has exactly the designated requirement of `scripts/designated-requirement`;
 - the signature is intact, Gatekeeper sees a notarized Developer ID app and the ticket is stapled;
+- the app of the archive prints `wm <version> (commit <hash>)` for the commit of the release;
 - the owners in the archive are `root:wheel`, and it contains no home folder, user name or computer name of the release Mac.
 
-`brew test wm` checks the installed app: the signature is intact, it is of the pinned team and the notarization ticket is
-there. Gatekeeper does not run in the sandbox of the test. To ask it, run
+`brew test wm` checks the installed app: the signature is intact, it is of the pinned team, the notarization ticket is
+there and `wm --version` says the version of the formula. Gatekeeper does not run in the sandbox of the test. To ask it, run
 `spctl --assess --type execute --verbose "$(brew --prefix)/opt/wm/wm.app"`.
 
 A Developer ID signature is public: every copy of the app carries the name on the certificate (for an individual membership,
