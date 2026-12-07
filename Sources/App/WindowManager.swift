@@ -471,8 +471,11 @@ final class WindowManager {
     private func reconcileMissing(_ id: WindowID, unread: Set<pid_t>, hidden: Set<pid_t>, inSystemList: Bool) {
         let place = WindowSpace.place(of: id)
         let now = ProcessInfo.processInfo.systemUptime
-        let started = place == .gone && goneSince[id] == nil
-        goneSince[id] = place == .gone ? goneSince[id] ?? now : nil
+        // The system lists the window, the Accessibility API does not: it may be between two Spaces, or the app left it out for a
+        // moment. Either way it gets the grace before wm forgets it and its workspace.
+        let missing = place == .gone || (place == .here && inSystemList)
+        let started = missing && goneSince[id] == nil
+        goneSince[id] = missing ? goneSince[id] ?? now : nil
         let appHidden = windows[id].map { hidden.contains($0.info.pid) } ?? false
         let forgotten = shouldForgetMissingWindow(
             appUnreadable: windows[id].map { unread.contains($0.info.pid) } ?? false,
@@ -519,8 +522,12 @@ final class WindowManager {
         if let spawn = takeSpawnRule(for: info) { rule = rule.map { $0.merging(spawn) } ?? spawn }
         // An app that quit and came back (an update, a crash) restores its windows as new ones: each takes the place of a
         // window that the app had before, not the workspace that shows now.
+        // A window that the app left out of its list and lists again has the same id: it goes back where it was.
+        let uptime = ProcessInfo.processInfo.systemUptime
         let reopened = didFirstScan
-            ? recentlyClosed.take(bundleID: info.bundleID, pid: info.pid, title: info.title, now: ProcessInfo.processInfo.systemUptime) : nil
+            ? recentlyClosed.takeSame(id: info.id, pid: info.pid, now: uptime)
+                ?? recentlyClosed.take(bundleID: info.bundleID, pid: info.pid, title: info.title, now: uptime)
+            : nil
         let remembered = didFirstScan ? memory.match(app: info.bundleID, title: info.title) : nil
         let host = didFirstScan && remembered == nil && rule?.workspace == nil && rule?.monitor == nil ? swallowHost(for: info) : nil
         let last = didFirstScan && remembered == nil && settings.floating.rememberPosition && rule?.float == true && rule?.size == nil
@@ -1235,7 +1242,7 @@ final class WindowManager {
             recentlyClosed.add(
                 RecentlyClosed.Place(
                     bundleID: managed.info.bundleID, pid: managed.info.pid, title: managed.info.title, workspace: managed.workspace,
-                    floating: managed.floating, floatFrame: managed.floatFrame),
+                    floating: managed.floating, floatFrame: managed.floatFrame, id: id),
                 now: ProcessInfo.processInfo.systemUptime)
         }
         let wasFocused = focused == id

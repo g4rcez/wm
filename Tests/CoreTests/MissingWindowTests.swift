@@ -26,8 +26,18 @@ struct MissingWindowTests {
         #expect(shouldForgetMissingWindow(appUnreadable: true, appHidden: false, inSystemList: false, place: .gone, goneFor: 0))
     }
 
-    @Test func anUnlistedWindowOfAShownAppOnTheActiveSpaceIsForgotten() {
-        #expect(shouldForgetMissingWindow(appUnreadable: false, appHidden: false, inSystemList: true, place: .here, goneFor: 0))
+    @Test func anUnlistedWindowOfAShownAppOnTheActiveSpaceIsKeptForTheGrace() {
+        // A Chromium browser can leave a window out of its list for a moment: forgetting it then loses its workspace.
+        #expect(!shouldForgetMissingWindow(appUnreadable: false, appHidden: false, inSystemList: true, place: .here, goneFor: 0))
+        #expect(!shouldForgetMissingWindow(appUnreadable: false, appHidden: false, inSystemList: true, place: .here, goneFor: spaceTransitionGrace - 0.1))
+    }
+
+    @Test func anUnlistedWindowOfAShownAppOnTheActiveSpaceIsForgottenAfterTheGrace() {
+        #expect(shouldForgetMissingWindow(appUnreadable: false, appHidden: false, inSystemList: true, place: .here, goneFor: spaceTransitionGrace))
+    }
+
+    @Test func aWindowTheSystemLostOnTheActiveSpaceGetsNoGrace() {
+        #expect(shouldForgetMissingWindow(appUnreadable: false, appHidden: false, inSystemList: false, place: .here, goneFor: 0))
     }
 
     @Test(arguments: [WindowPlace.here, .elsewhere, .gone, .unknown])

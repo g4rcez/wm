@@ -3,8 +3,50 @@ import Testing
 @testable import Core
 
 struct RecentlyClosedTests {
-    private func place(_ title: String, _ workspace: String, pid: pid_t = 10, floating: Bool = false) -> RecentlyClosed.Place {
-        RecentlyClosed.Place(bundleID: "com.rex", pid: pid, title: title, workspace: workspace, floating: floating, floatFrame: nil)
+    private func place(_ title: String, _ workspace: String, pid: pid_t = 10, floating: Bool = false, id: WindowID = 0) -> RecentlyClosed.Place {
+        RecentlyClosed.Place(bundleID: "com.rex", pid: pid, title: title, workspace: workspace, floating: floating, floatFrame: nil, id: id)
+    }
+
+    @Test func aWindowThatIsListedAgainGoesBackToItsWorkspace() {
+        var closed = RecentlyClosed()
+        closed.add(place("tab", "2", id: 89), now: 0)
+        closed.add(place("other", "5", id: 90), now: 0)
+        #expect(closed.takeSame(id: 89, pid: 10, now: 840)?.workspace == "2")
+        #expect(closed.takeSame(id: 89, pid: 10, now: 840) == nil)
+        #expect(closed.takeSame(id: 90, pid: 10, now: 840)?.workspace == "5")
+    }
+
+    @Test func theSameIdFromAnotherProcessIsNotTheSameWindow() {
+        var closed = RecentlyClosed()
+        closed.add(place("tab", "2", id: 89), now: 0)
+        #expect(closed.takeSame(id: 89, pid: 11, now: 1) == nil)
+    }
+
+    @Test func aWindowWithoutAnIdIsNeverTheSameWindow() {
+        var closed = RecentlyClosed()
+        closed.add(place("tab", "2"), now: 0)
+        #expect(closed.takeSame(id: 0, pid: 10, now: 1) == nil)
+    }
+
+    @Test func aPlaceTakenByItsWindowIsNotLeftForAnotherOne() {
+        var closed = RecentlyClosed()
+        closed.add(place("tab", "2", id: 89), now: 0)
+        _ = closed.takeSame(id: 89, pid: 10, now: 1)
+        #expect(closed.take(bundleID: "com.rex", pid: 11, title: "tab", now: 2) == nil)
+    }
+
+    @Test func aWindowWaitsAnHourForItsOwnListing() {
+        var closed = RecentlyClosed()
+        closed.add(place("tab", "2", id: 89), now: 0)
+        #expect(closed.takeSame(id: 89, pid: 10, now: RecentlyClosed.keepSameWindow + 1) == nil)
+        closed.add(place("tab", "2", id: 89), now: 5000)
+        #expect(closed.takeSame(id: 89, pid: 10, now: 5000 + RecentlyClosed.keepSameWindow - 1)?.workspace == "2")
+    }
+
+    @Test func aPlaceOlderThanFiveMinutesIsNotGivenToANewProcess() {
+        var closed = RecentlyClosed()
+        closed.add(place("tab", "2", id: 89), now: 0)
+        #expect(closed.take(bundleID: "com.rex", pid: 11, title: "tab", now: RecentlyClosed.keep + 1) == nil)
     }
 
     @Test func anAppThatComesBackGetsItsWorkspacesBack() {

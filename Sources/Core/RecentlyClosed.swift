@@ -8,8 +8,12 @@ import Foundation
 ///
 /// Only a window from a new process of the app counts: a window that the same process opens (Cmd-N after closing a document)
 /// is a new window, and opens where the user is.
+///
+/// One thing is the exception: a window id is never used twice, so the same id from the same process is the same window. An
+/// app can leave a window out of its Accessibility list for a while and list it again: it goes back where it was.
 public struct RecentlyClosed: Sendable {
     public struct Place: Sendable, Equatable {
+        public var id: WindowID
         public var bundleID: String
         public var pid: pid_t
         public var title: String
@@ -17,7 +21,10 @@ public struct RecentlyClosed: Sendable {
         public var floating: Bool
         public var floatFrame: CGRect?
 
-        public init(bundleID: String, pid: pid_t, title: String, workspace: String, floating: Bool, floatFrame: CGRect?) {
+        public init(
+            bundleID: String, pid: pid_t, title: String, workspace: String, floating: Bool, floatFrame: CGRect?, id: WindowID = 0
+        ) {
+            self.id = id
             self.bundleID = bundleID
             self.pid = pid
             self.title = title
@@ -30,6 +37,10 @@ public struct RecentlyClosed: Sendable {
     /// How long a place waits for its app to come back, in seconds: an update can take minutes.
     public static let keep: TimeInterval = 300
 
+    /// How long a place waits for its own window to be listed again, in seconds. The id says it is the same window, so this
+    /// can be long: it only bounds the memory.
+    public static let keepSameWindow: TimeInterval = 3600
+
     private var places: [(place: Place, closed: TimeInterval, order: Int)] = []
     private var counter = 0
 
@@ -41,11 +52,18 @@ public struct RecentlyClosed: Sendable {
         places.append((place, now, counter))
     }
 
+    /// The place of the window `id` of process `pid` when it was forgotten, and that place is used up.
+    public mutating func takeSame(id: WindowID, pid: pid_t, now: TimeInterval) -> Place? {
+        prune(now)
+        guard id != 0, let index = places.lastIndex(where: { $0.place.id == id && $0.place.pid == pid }) else { return nil }
+        return places.remove(at: index).place
+    }
+
     /// The place of a closed window that a new window of `bundleID` from process `pid` takes, and that place is used up.
     public mutating func take(bundleID: String, pid: pid_t, title: String, now: TimeInterval) -> Place? {
         prune(now)
         let candidates = places.enumerated().compactMap { index, entry -> RestoreCandidate? in
-            guard entry.place.bundleID == bundleID, entry.place.pid != pid else { return nil }
+            guard entry.place.bundleID == bundleID, entry.place.pid != pid, now - entry.closed <= Self.keep else { return nil }
             return RestoreCandidate(key: index, bundleID: bundleID, title: entry.place.title, order: entry.order)
         }
         guard let best = bestRestoreMatch(bundleID: bundleID, title: title, among: candidates) else { return nil }
@@ -53,6 +71,6 @@ public struct RecentlyClosed: Sendable {
     }
 
     private mutating func prune(_ now: TimeInterval) {
-        places.removeAll { now - $0.closed > Self.keep }
+        places.removeAll { now - $0.closed > Self.keepSameWindow }
     }
 }
