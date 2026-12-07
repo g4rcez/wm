@@ -59,4 +59,20 @@ struct FloatGeometryTests {
         let right = CGRect(x: 1000, y: 0, width: 1000, height: 600)
         #expect(FloatGeometry.centered(frame, in: right) == CGRect(x: 1300, y: 150, width: 400, height: 300))
     }
+
+    private let corner = CGPoint(x: 999, y: 599)
+
+    @Test func aFrameOnTheScreenIsNotUnparked() {
+        #expect(FloatGeometry.unparked(frame, corner: corner, in: area) == nil)
+    }
+
+    @Test func aParkedFrameComesBackInTheMiddleAtItsSize() {
+        let parked = CGRect(x: 999, y: 560, width: 400, height: 300)
+        #expect(FloatGeometry.unparked(parked, corner: corner, in: area) == CGRect(x: 300, y: 150, width: 400, height: 300))
+    }
+
+    @Test func aParkedFrameLargerThanTheAreaIsCutDownToIt() {
+        let parked = CGRect(x: 999, y: 560, width: 1500, height: 900)
+        #expect(FloatGeometry.unparked(parked, corner: corner, in: area) == area)
+    }
 }

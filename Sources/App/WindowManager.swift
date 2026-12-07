@@ -414,14 +414,33 @@ final class WindowManager {
 
     /// A tiled window that is not where wm put it (macOS shrank it after a display change or a wake, or the app restored its own
     /// size) gets its frame again: the applier and the watcher would otherwise skip it, as they think it is there.
-    private func resendIfDrifted(_ info: WindowInfo, _ managed: ManagedWindow, parked: Bool) {
-        guard !managed.floating, !managed.isOutOfLayout, !parked, !managed.minimized, !managed.nativeFullscreen,
+    private func resendIfDrifted(_ info: WindowInfo, _ managed: ManagedWindow) {
+        // A window that wm parked on purpose (zen, a drag picture) is at the corner by design; any other one is not.
+        guard !managed.floating, !managed.isOutOfLayout, !lastParked.contains(info.id), !managed.minimized, !managed.nativeFullscreen,
               managed.workspaceVisible(self), modifierDrag?.window != info.id, !applier.isBusy(info.id),
               // A window that the user drags by its title bar is where the user puts it, until the drop.
               titleBarPress?.id != info.id, dragDrop?.dragged != info.id,
               animator.isSettled(info.id), !applier.isGliding(info.id), let sent = applier.sentFrame(info.id),
               drift.shouldResend(info.id, actual: info.frame, sent: sent) else { return }
         Log.write(.debug, "window \(info.id) (\(info.appName)) is at \(info.frame), not \(sent): sending the frame again", source: "layout", prefix: "wmd")
+        applier.resend(info.id, pid: info.pid)
+    }
+
+    /// A floating window of a shown workspace that sits at the parking corner although wm did not park it: the write that put it
+    /// back was lost, or the window was saved that way. It goes to its own place, or to the middle of the screen when it has none.
+    /// The corner is never taken for the place of the window.
+    private func bringBackFromCorner(_ info: WindowInfo, _ managed: ManagedWindow) {
+        guard !lastParked.contains(info.id), !managed.isOutOfLayout, !managed.minimized, !managed.nativeFullscreen,
+              managed.workspaceVisible(self), workspace(managed.workspace).fullscreen != info.id,
+              modifierDrag?.window != info.id, titleBarPress?.id != info.id, dragDrop?.dragged != info.id,
+              !applier.isBusy(info.id), !applier.isGliding(info.id), animator.isSettled(info.id),
+              let area = (monitor(showing: managed.workspace) ?? focusedMonitor)?.workArea else { return }
+        let corner = hiddenCorner()
+        guard let frame = managed.floatFrame.flatMap({ MonitorGeometry.isParked($0, corner: corner) ? nil : $0 })
+                ?? FloatGeometry.unparked(info.frame, corner: corner, in: area),
+              drift.shouldResend(info.id, actual: info.frame, sent: frame) else { return }
+        Log.write(.debug, "window \(info.id) (\(info.appName)) is at \(info.frame) on a shown workspace: putting it at \(frame)", source: "layout", prefix: "wmd")
+        setFloatFrame(info.id, frame)
         applier.resend(info.id, pid: info.pid)
     }
 
@@ -450,7 +469,7 @@ final class WindowManager {
                 let fullscreenChanged = info.isFullscreen != managed.nativeFullscreen
                 if fullscreenChanged { setNativeFullscreen(info.id, info.isFullscreen) }
                 windows[info.id]?.info = managed.info
-                let parked = info.frame.minX >= hiddenCorner().x - 1 && info.frame.minY >= hiddenCorner().y - 1
+                let parked = MonitorGeometry.isParked(info.frame, corner: hiddenCorner())
                 if managed.floating, !fullscreenChanged, !managed.isOutOfLayout, !parked, managed.workspaceVisible(self), !applier.isGliding(info.id),
                    workspace(managed.workspace).fullscreen != info.id {
                     if let until = openingHold[info.id], ProcessInfo.processInfo.systemUptime < until {
@@ -460,7 +479,8 @@ final class WindowManager {
                         windows[info.id]?.floatFrame = info.frame
                     }
                 }
-                resendIfDrifted(info, managed, parked: parked)
+                if parked, managed.floating { bringBackFromCorner(info, managed) }
+                resendIfDrifted(info, managed)
                 if titleChanged { reevaluateDynamicRules(info.id) }
                 continue
             }
@@ -586,6 +606,10 @@ final class WindowManager {
         var placed = floatFrame ?? (floating ? info.frame : nil)
         if didFirstScan, floating, let frame = placed, let area = monitor?.workArea, let fitted = fittedFrame(frame, in: area) {
             placed = fitted
+        }
+        // A window that opens at the parking corner (found there after a restart) is not placed there.
+        if floating, let frame = placed, let area = monitor?.workArea, let healed = FloatGeometry.unparked(frame, corner: hiddenCorner(), in: area) {
+            placed = healed
         }
         windows[info.id] = ManagedWindow(
             info: info, workspace: workspaceName, floating: floating, minimized: info.isMinimized, nativeFullscreen: info.isFullscreen,
@@ -1986,7 +2010,14 @@ final class WindowManager {
             for (id, managed) in windows where managed.workspace == workspace.name && managed.floating && !managed.isOutOfLayout {
                 // A tab of a group that does not show waits out of sight, like a window of a hidden workspace.
                 if waiting.contains(id) { continue }
-                targets[id] = workspace.fullscreen == id ? monitor.workArea : (managed.floatFrame ?? managed.info.frame)
+                var frame = managed.floatFrame ?? managed.info.frame
+                // A frame that is the parking place (saved that way, or taken from a window that was parked) would keep the window
+                // out of sight on a shown workspace.
+                if let healed = FloatGeometry.unparked(frame, corner: hiddenCorner(), in: monitor.workArea) {
+                    frame = healed
+                    windows[id]?.floatFrame = healed
+                }
+                targets[id] = workspace.fullscreen == id ? monitor.workArea : frame
                 visible.insert(id)
             }
         }

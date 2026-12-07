@@ -50,6 +50,13 @@ public enum MonitorGeometry {
         return CGPoint(x: right - 1, y: bottom - 1)
     }
 
+    /// The window is where wm parks the windows of hidden workspaces. Only the x is tested: macOS moves a window that sticks out
+    /// at the bottom up, so that its title bar stays reachable, and a parked window is found at `y` 940 on a screen of 982, not
+    /// at the corner. A window that starts at the right edge of every monitor is out of sight whatever its y is.
+    public static func isParked(_ frame: CGRect, corner: CGPoint) -> Bool {
+        frame.minX >= corner.x - 1
+    }
+
     /// `frame` moved the shortest way into `area`. A frame that is larger than the area lines up with its top-left corner.
     public static func clamped(_ frame: CGRect, in area: CGRect) -> CGRect {
         CGRect(

@@ -53,6 +53,14 @@ public enum FloatGeometry {
         inside(CGRect(x: area.midX - frame.width / 2, y: area.midY - frame.height / 2, width: frame.width, height: frame.height), area)
     }
 
+    /// Where a floating window goes when its frame is the parking place of a hidden workspace: the same size (cut to the
+    /// area when larger), in the middle of the area. `nil` when the frame is not parked.
+    public static func unparked(_ frame: CGRect, corner: CGPoint, in area: CGRect) -> CGRect? {
+        guard MonitorGeometry.isParked(frame, corner: corner) else { return nil }
+        let size = CGSize(width: min(frame.width, area.width), height: min(frame.height, area.height))
+        return centered(CGRect(origin: .zero, size: size), in: area)
+    }
+
     /// The frame with the same size and its top left corner at `origin`, moved the least that keeps it in the area.
     public static func placed(_ frame: CGRect, at origin: CGPoint, in area: CGRect) -> CGRect {
         inside(CGRect(origin: origin, size: frame.size), area)

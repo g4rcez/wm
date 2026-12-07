@@ -146,4 +146,28 @@ struct FloatableFrameTests {
         #expect(floated.count == 3)
         #expect(floated.values.allSatisfy { area.contains($0) })
     }
+
+    // A 1512x982 screen: the corner is (1511, 981).
+    private let corner = MonitorGeometry.hiddenCorner(of: [CGRect(x: 0, y: 0, width: 1512, height: 982)])
+
+    @Test func aWindowAtTheCornerIsParked() {
+        #expect(MonitorGeometry.isParked(CGRect(x: 1511, y: 981, width: 1512, height: 950), corner: corner))
+    }
+
+    @Test func aParkedWindowThatMacOSMovedUpIsStillParked() {
+        // macOS keeps the title bar of a window reachable: the parked windows of a real log sat at y 940 and 950.
+        #expect(MonitorGeometry.isParked(CGRect(x: 1511, y: 940, width: 1512, height: 950), corner: corner))
+        #expect(MonitorGeometry.isParked(CGRect(x: 1511, y: 950, width: 1512, height: 950), corner: corner))
+    }
+
+    @Test func aWindowOnTheScreenIsNotParked() {
+        #expect(!MonitorGeometry.isParked(CGRect(x: 1000, y: 940, width: 400, height: 40), corner: corner))
+        #expect(!MonitorGeometry.isParked(CGRect(x: 0, y: 32, width: 1512, height: 950), corner: corner))
+    }
+
+    @Test func theCornerIsTheRightEdgeOfTheRightmostMonitor() {
+        let corner = MonitorGeometry.hiddenCorner(of: [CGRect(x: 0, y: 0, width: 1512, height: 982), CGRect(x: 1512, y: 0, width: 2560, height: 1440)])
+        #expect(!MonitorGeometry.isParked(CGRect(x: 1600, y: 100, width: 400, height: 300), corner: corner))
+        #expect(MonitorGeometry.isParked(CGRect(x: 4071, y: 940, width: 400, height: 300), corner: corner))
+    }
 }
