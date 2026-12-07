@@ -338,12 +338,22 @@ final class WindowManager {
         let mainIndex = displays.firstIndex(where: \.isMain) ?? 0
         var next: [Monitor] = []
         refreshNative()
+        // A display that is new in this update takes over the workspace of one that went away, so those windows stay on screen.
+        let leaving = monitors.filter { old in !displays.contains { $0.id == old.id } }.sorted { $0.frame.minX < $1.frame.minX }
+        var handover = DisplayMemory.handover(
+            leaving: leaving.map(\.workspace),
+            keep: Set(monitors.filter { old in displays.contains { $0.id == old.id } }.map(\.workspace)))
+        func takeHandover(taken: [String]) -> String? {
+            guard let index = handover.firstIndex(where: { !taken.contains($0) }) else { return nil }
+            return handover.remove(at: index)
+        }
         for (displayIndex, display) in displays.enumerated() {
             let existing = monitors.first { $0.id == display.id }
             let taken = next.map(\.workspace)
             let stays = Set(taken).union(monitors.filter { old in displays.contains { $0.id == old.id } }.map(\.workspace))
             let workspace = nativeWorkspace(onDisplay: display.id) ?? existing?.workspace ?? displayMemory.returning(display.id, shown: stays)
                 ?? restoredWorkspace(of: display.id, name: display.name, taken: taken)
+                ?? takeHandover(taken: taken)
                 ?? defaultWorkspace(display: displayIndex, name: display.name, main: mainIndex, taken: taken)
                 ?? unusedWorkspaceName(taken: taken, display: displayIndex, name: display.name, main: mainIndex)
             next.append(Monitor(id: display.id, name: display.name, frame: display.frame, workArea: roomForWindows(display), workspace: workspace, isMain: display.isMain))
@@ -360,6 +370,9 @@ final class WindowManager {
         if !monitors.contains(where: { $0.id == focusedMonitorID }) {
             focusedMonitorID = monitors.first(where: { $0.frame.origin == .zero })?.id ?? monitors.first?.id ?? 0
         }
+        // A focus on a workspace that no monitor shows is stale: while it stays, the focus of the system on that window
+        // (App Exposé, the Dock, Cmd-Tab) is no change, so wm would never bring the workspace back.
+        if !isNative, let id = focused, let managed = windows[id], !isVisible(managed.workspace) { focused = nil }
     }
 
     private func announceDisplays(_ monitors: [Monitor]) {
