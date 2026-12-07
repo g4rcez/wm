@@ -5,6 +5,8 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+## 1.2.2 - 2026-12-07
+
 ### Added
 
 - **`wm version` shows the commit it was built from.** A release prints `wm 1.2.2 (commit 3b1c9ad04f2e)`, and the commit is the
