@@ -173,7 +173,7 @@ public let commandSections: [CommandSection] = [
             example: "wm group focus next"),
         CommandSpec(
             "window send workspace", "<name>", "[--stay] [--tile] [--column]", "Send the window to a workspace; --stay keeps the view.",
-            details: "The name can also be next, prev or empty (see `wm help workspace`). On an empty workspace the window arrives maximized; on one that has windows it joins the layout and the\nlayout is balanced. With --tile it only joins the layout. `special:<name>` is a special workspace.\nWith --column the whole column goes (scrolling), with its stack, width and tabs, and joins the layout like --tile.\nThe workspace that the window is on already changes nothing.",
+            details: "The name can also be next, prev or empty (see `wm help workspace`). On an empty workspace the window arrives maximized until another window is tiled there; on one that has windows it joins the layout and the\nlayout is balanced. With --tile it only joins the layout. `special:<name>` is a special workspace.\nWith --column the whole column goes (scrolling), with its stack, width and tabs, and joins the layout like --tile.\nThe workspace that the window is on already changes nothing.",
             example: "wm window send workspace 3 --stay"),
         CommandSpec(
             "window send monitor", "<monitor>", "[--tile] [--column]", "Send the window to another monitor and follow it.",

@@ -23,6 +23,8 @@ struct SavedWorkspace: Codable {
     var maximized: [WindowID]
     var fullscreen: WindowID?
     var groups: WindowGroups? = nil
+    /// The window whose maximize is only its arrival on an empty workspace. `nil` in a state saved before wm marked it.
+    var arrivalMaximized: [WindowID]? = nil
 }
 
 struct SavedState: Codable {

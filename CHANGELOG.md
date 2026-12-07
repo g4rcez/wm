@@ -11,6 +11,10 @@ refuses to release while `Unreleased` is empty.
   leave a window out of the list that macOS gives wm for a moment or longer while the window is still open. wm took that for a
   close and, when the window came back, placed it as a new window on the workspace that was showing. wm now waits 2 seconds
   before it counts such a window as closed, and a window that comes back with the same id goes to its old workspace.
+- **A window sent to an empty workspace no longer stays over the windows that open there later.** It arrives maximized because it
+  is alone, and that maximize never ended: the next window tiled underneath it, so the workspace looked as if it had lost its
+  tiling. The arrival maximize now ends when a second window is tiled there, and a saved state with a lone maximized window gets
+  the same treatment when wm starts. A `window maximize` that you ask for stays until you toggle it.
 
 ## 1.2.0 - 2026-12-03
 

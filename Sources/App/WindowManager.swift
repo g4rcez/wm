@@ -43,7 +43,12 @@ final class Workspace {
     var engine: any LayoutEngine
     var history: [WindowID] = []
     var fullscreen: WindowID?
-    var maximized: Set<WindowID> = []
+    var maximized: Set<WindowID> = [] {
+        didSet { if let arrival = arrivalMaximized, !maximized.contains(arrival) { arrivalMaximized = nil } }
+    }
+    /// The window that is maximized only because it arrived on an empty workspace (`window send workspace`), not because the
+    /// user asked for it. That maximize ends when a second window is tiled: see `endArrivalMaximize`.
+    var arrivalMaximized: WindowID?
     var pseudo: [WindowID: CGSize] = [:]
     var zen = false
     /// The named groups that the sidebar sorts the windows by.
@@ -721,6 +726,8 @@ final class WindowManager {
             space.engine = engine
             space.history = savedSpace.history.compactMap { mapping[$0] }
             space.maximized = Set(savedSpace.maximized.compactMap { mapping[$0] })
+            space.arrivalMaximized = restoredArrival(
+                saved: savedSpace.arrivalMaximized?.compactMap { mapping[$0] }, maximized: space.maximized, tiled: Set(space.engine.windows))
             space.fullscreen = savedSpace.fullscreen.flatMap { mapping[$0] }
             if var groups = savedSpace.groups {
                 groups.prune(keeping: Set(mapping.keys))
@@ -774,7 +781,11 @@ final class WindowManager {
         space.engine.relabel([placeholder: info.id])
         space.history = space.history.map { $0 == placeholder ? info.id : $0 }
         space.groups.relabel([placeholder: info.id])
-        if space.maximized.remove(placeholder) != nil { space.maximized.insert(info.id) }
+        let arrives = space.arrivalMaximized == placeholder
+        if space.maximized.remove(placeholder) != nil {
+            space.maximized.insert(info.id)
+            if arrives { space.arrivalMaximized = info.id }
+        }
         if space.fullscreen == placeholder { space.fullscreen = info.id }
         if saved.floating || info.isMinimized || info.isFullscreen {
             space.engine.remove(info.id)
@@ -839,6 +850,7 @@ final class WindowManager {
             for id in tiled.subtracting(space.engine.windows).sorted() { space.engine.insert(id, after: space.engine.windows.last) }
             space.history = savedSpace.history.filter { windows[$0]?.workspace == name }
             space.maximized = Set(savedSpace.maximized.filter(tiled.contains))
+            space.arrivalMaximized = restoredArrival(saved: savedSpace.arrivalMaximized, maximized: space.maximized, tiled: tiled)
             space.fullscreen = savedSpace.fullscreen.flatMap { windows[$0]?.workspace == name ? $0 : nil }
             if let kind = workspaceLayouts[name], saved.configLayouts[name] != kind, kind != space.kind { rebuild(space, as: kind) }
         }
@@ -869,7 +881,7 @@ final class WindowManager {
             workspaces: workspaces.mapValues {
                 SavedWorkspace(
                     layout: $0.savedLayout, history: $0.history, maximized: $0.maximized.sorted(), fullscreen: $0.fullscreen,
-                    groups: $0.groups.isEmpty ? nil : $0.groups)
+                    groups: $0.groups.isEmpty ? nil : $0.groups, arrivalMaximized: $0.arrivalMaximized.map { [$0] } ?? [])
             },
             monitors: Dictionary(uniqueKeysWithValues: monitors.map { (String($0.id), $0.workspace) }),
             configLayouts: workspaceLayouts,
@@ -1078,7 +1090,11 @@ final class WindowManager {
         if !opened.floating {
             workspace.engine.relabel([host: child])
             if let size = workspace.pseudo.removeValue(forKey: host) { workspace.pseudo[child] = size }
-            if workspace.maximized.remove(host) != nil { workspace.maximized.insert(child) }
+            let arrives = workspace.arrivalMaximized == host
+            if workspace.maximized.remove(host) != nil {
+                workspace.maximized.insert(child)
+                if arrives { workspace.arrivalMaximized = child }
+            }
             if workspace.fullscreen == host { workspace.fullscreen = child }
         }
         workspace.groups.relabel([host: child])
@@ -1106,7 +1122,10 @@ final class WindowManager {
                 workspace.engine.insert(host, after: workspace.history.first { $0 != id })
             }
             if let size = workspace.pseudo[id] { workspace.pseudo[host] = size }
-            if workspace.maximized.contains(id) { workspace.maximized.insert(host) }
+            if workspace.maximized.contains(id) {
+                workspace.maximized.insert(host)
+                if workspace.arrivalMaximized == id { workspace.arrivalMaximized = host }
+            }
             if workspace.fullscreen == id { workspace.fullscreen = host }
         }
         workspace.groups.relabel([id: host])
@@ -1596,6 +1615,7 @@ final class WindowManager {
             _ = destination.engine.perform(.balance, focused: id, in: layoutContext(forWorkspace: destination.name))
         } else {
             destination.maximized.insert(id)
+            destination.arrivalMaximized = id
         }
         destination.history.removeAll { $0 == id }
         destination.history.insert(id, at: 0)
@@ -1905,11 +1925,24 @@ final class WindowManager {
         }
     }
 
+    /// A window that arrived alone on a workspace is maximized. When a second window is tiled there, the maximize ends, so the
+    /// first window does not cover every window that opens later. Done here, before the frames are made, because windows reach
+    /// a workspace by many ways (a new window, a drag, the sidebar, a swallow) and every one of them ends in a relayout.
+    private func endArrivalMaximize() {
+        for space in workspaces.values {
+            guard let window = space.arrivalMaximized,
+                  arrivalMaximizeEnds(window: window, tiled: space.engine.windows, maximized: space.maximized) else { continue }
+            space.maximized.remove(window)
+            space.arrivalMaximized = nil
+        }
+    }
+
     func relayout(snapAll: Bool = false) {
         let started = CACurrentMediaTime()
         // Counted only while an animation runs: that is when its time competes with the frames.
         defer { if clock != nil { applier.stats.relayout(seconds: CACurrentMediaTime() - started) } }
         followSticky()
+        endArrivalMaximize()
         var targets: [WindowID: CGRect] = [:]
         var visible: Set<WindowID> = []
         syncNativeWindows()

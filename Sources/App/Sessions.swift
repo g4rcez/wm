@@ -192,6 +192,8 @@ extension WindowManager {
         let history = saved.history.compactMap { mapping[$0] }
         space.history = history + space.history.filter { !history.contains($0) }
         space.maximized = Set(saved.maximized.compactMap { mapping[$0] })
+        space.arrivalMaximized = restoredArrival(
+            saved: saved.arrivalMaximized?.compactMap { mapping[$0] }, maximized: space.maximized, tiled: Set(space.engine.windows))
         space.fullscreen = saved.fullscreen.flatMap { mapping[$0] }
         if var groups = saved.groups {
             groups.prune(keeping: Set(mapping.keys))
