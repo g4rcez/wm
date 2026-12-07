@@ -13,7 +13,7 @@ FOCUS AND MOVE   focus <dir> | focus back | focus next|prev | focus window <id> 
                  focus column <first|last|n> | focus stack <first|last|n> | focus strip <horizontal|vertical|other>
                  move <dir> [points] [--wrap] | swap <dir> [--wrap] | resize <width|height|smart|left|right|up|down> <+n|-n>
                  resize dir <left|right|up|down> <n>
-WINDOWS          window close | float [on|off] | center | fullscreen | native-fullscreen | maximize | pseudo | raise-floating | rescue
+WINDOWS          window close | float [on|off] | center | fullscreen | native-fullscreen | maximize | pseudo | raise-floating | rescue | center-all
                  window snap <left|right|top|bottom|top-left|top-right|bottom-left|bottom-right|top-center|bottom-center|center> | sticky
                  window place <pattern> <n> | move-to <x> <y>
                  window minimize | swipe <left|right|up|down> | group <next|prev> | ungroup

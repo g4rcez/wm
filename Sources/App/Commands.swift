@@ -440,6 +440,8 @@ extension WindowManager {
         if sub == "send" { return sendCommand(Array(words.dropFirst()), flags, id) }
         if sub == "pip" { return pip.command(Array(words.dropFirst()), flags, id) }
         if let bad = unknownOption(flags, allowed: sub == "remember" || sub == "forget" ? ["--title"] : [], usage: "window " + sub) { return bad }
+        // Needs no focused window: it is the way out when wm has lost track of them.
+        if sub == "center-all" { return centerAll() }
         guard let id, let managed = windows[id] else {
             guard id != nil else { return fail("there is no focused window") }
             return fail(
@@ -701,6 +703,30 @@ extension WindowManager {
         let ordered = floating.sorted { (recent.firstIndex(of: $0) ?? Int.max, $0) > (recent.firstIndex(of: $1) ?? Int.max, $1) }
         for id in ordered.dropLast() { windows[id].flatMap { watcher(for: $0.info.pid) }?.raise(id) }
         if let top = ordered.last { focus(top) }
+        return ok()
+    }
+
+    /// The way back when windows went missing: every window of every workspace comes to the workspace of the focused monitor,
+    /// floats (a tiled one first) and sits in the middle of that monitor, as `window center` puts it, at its own size.
+    private func centerAll() -> ServerAnswer {
+        guard let monitor = focusedMonitor, let target = focusedWorkspace else { return fail("there is no workspace") }
+        let previous = focused
+        var moved = 0
+        for id in windows.keys.sorted() {
+            guard let managed = windows[id], !managed.isOutOfLayout else { continue }
+            setFloating(id, true)
+            moveWindow(id, to: target.name)
+            guard let frame = windows[id]?.floatFrame ?? currentFrame(of: id) else { continue }
+            setFloatFrame(id, FloatGeometry.centered(frame, in: monitor.workArea))
+            moved += 1
+        }
+        guard moved > 0 else { return fail("there is no window in the layout to center") }
+        // Nothing may cover the windows that came.
+        target.fullscreen = nil
+        target.maximized = []
+        // `moveWindow` drops the focus of a window that moved.
+        if let previous, windows[previous] != nil { focus(previous, warpMouse: false) }
+        relayout(snapAll: true)
         return ok()
     }
 

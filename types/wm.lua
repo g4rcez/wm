@@ -46,7 +46,7 @@
 ---| "window snap left" | "window snap right" | "window snap top" | "window snap bottom" | "window snap center"
 ---| "window snap top-left" | "window snap top-right" | "window snap bottom-left" | "window snap bottom-right"
 ---| "window snap top-center" | "window snap bottom-center"
----| "window raise-floating" | "window rescue" | "window unmark" | "window remember" | "window remember --title"
+---| "window raise-floating" | "window rescue" | "window center-all" | "window unmark" | "window remember" | "window remember --title"
 ---| "window forget" | "window forget --title"
 ---| "window send monitor left" | "window send monitor right" | "window send monitor up" | "window send monitor down" | "window send monitor next" | "window send monitor prev" | "window send monitor last"
 ---| "window send monitor main" | "window send monitor secondary" | "window send monitor tertiary"

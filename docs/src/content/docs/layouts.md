@@ -148,6 +148,7 @@ wm.workspace("chat", { layout = "grid" })
 | `window move-to <x> <y>` | Top left corner at a point, in points or percent (`50% 10%`). |
 | `window place <pattern> <n>` | Floats into cell n of a tile template, from 1 in reading order. A tiled window stays tiled and swaps places with the window at position n. |
 | `window rescue` | Moves a mostly off-screen window back into the work area. |
+| `window center-all` | For windows that went missing: every window of every workspace comes to the workspace of the focused monitor, floats, keeps its size and piles up in the middle of that monitor. Needs no focused window. Minimized, hidden-app and macOS fullscreen windows are left alone. `workspace float-all off` tiles them again. |
 | `move <dir> [points]` | Moves by `points` (40 by default). Stops at the monitor edge. |
 | `resize <width\|height\|smart> <+n\|-n>` | Changes size by n points. `smart` changes both sides around the center. |
 | `resize <left\|right\|up\|down> <+n\|-n>` | Moves one edge: `+n` outward, `-n` inward. On a tiled window it moves the divider. |

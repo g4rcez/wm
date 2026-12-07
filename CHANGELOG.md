@@ -5,6 +5,12 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+### Added
+
+- **`wm window center-all` brings every window back to the middle of the screen.** Every window of every workspace comes to the
+  workspace of the focused monitor, floats, keeps its size and goes to the middle of that monitor. It works with no window in
+  focus, so it is the way back when windows went missing. `wm workspace float-all off` tiles them again.
+
 ## 1.2.1 - 2026-12-07
 
 ### Fixed

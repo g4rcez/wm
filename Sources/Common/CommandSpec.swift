@@ -133,6 +133,10 @@ public let commandSections: [CommandSection] = [
         CommandSpec("window raise-floating", "", "", "Bring the floating windows to the front."),
         CommandSpec("window rescue", "", "", "Move floating windows that are off screen back onto it."),
         CommandSpec(
+            "window center-all", "", "", "Gather every window here, floating and centered.",
+            details: "For windows that went missing. Every window of every workspace comes to the workspace of the focused monitor, floats (a tiled one first),\nkeeps its size and goes to the middle of that monitor; a window larger than the work area starts at its corner. They pile up in the middle, and\nfullscreen and maximize on this workspace end so that nothing covers them. It needs no focused window. A minimized window, one in native\nfullscreen or one of a hidden app is left alone. `workspace float-all off` tiles the windows again.",
+            example: "wm window center-all"),
+        CommandSpec(
             "window native-fullscreen", "", "", "Enter or leave macOS fullscreen.",
             details: "The window goes to a Space of its own and wm leaves it out of the layout. When it leaves fullscreen it comes back\nto its workspace."),
         CommandSpec(
