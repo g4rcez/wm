@@ -5,6 +5,8 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+## 1.2.1 - 2026-12-07
+
 ### Fixed
 
 - **A window no longer jumps to the workspace on screen by itself.** Some apps, Chromium browsers such as Helium most of all,
