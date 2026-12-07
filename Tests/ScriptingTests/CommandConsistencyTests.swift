@@ -37,6 +37,16 @@ struct CommandConsistencyTests {
         #expect(completed(["workspace", "all", ""]) == layouts)
     }
 
+    /// Textual on purpose: `App` has no test target. The event taps are active and run on the main thread, so while quitting
+    /// waits for other apps (restoring the windows) macOS holds every key and click of the Mac, unless the taps went first.
+    @Test func quittingRemovesTheEventTapsBeforeAnythingThatWaits() throws {
+        let main = try repositoryFile("Sources/App/main.swift")
+        let body = try #require(main.components(separatedBy: "func applicationWillTerminate").dropFirst().first)
+        let stop = try #require(body.range(of: "controller.stopListening()"))
+        let server = try #require(body.range(of: "controller.stopServer()"))
+        #expect(stop.lowerBound < server.lowerBound)
+    }
+
     @Test func snapPlacesAreCompletedFromTheSnapPlaces() {
         #expect(completed(["window", "snap", ""]) == Set(SnapPlace.allCases.map(\.rawValue)))
     }

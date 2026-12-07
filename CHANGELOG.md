@@ -18,6 +18,23 @@ refuses to release while `Unreleased` is empty.
   workspace and no monitor showed the old one: all its windows stayed parked off screen, seen only in App Exposé. The new display
   now takes over the workspace of the display that left. Clicking such a window in Exposé, the Dock or Cmd-Tab also brings its
   workspace back, which it did not when wm still counted the window as focused.
+- **Quitting wm no longer freezes the keyboard and the mouse.** wm listens for keys and clicks with event taps that run on its
+  main thread. On quit it put the windows back first, and that waits for other apps, up to 3 seconds, while macOS held every key
+  and click of the Mac for the busy tap. The taps are now removed before anything else on quit.
+
+### Added
+
+- **`wm window center-all` brings every window back to the middle of the screen.** Every window of every workspace comes to the
+  workspace of the focused monitor, floats, keeps its size and goes to the middle of that monitor. It works with no window in
+  focus, so it is the way back when windows went missing. `wm workspace float-all off` tiles them again.
+
+### Fixed
+
+- **Windows no longer vanish when the displays change.** When a display went away and another arrived in the same moment (a dock
+  or a KVM, a lid closed with an external monitor, a wake that gives the displays new ids), the new display showed an empty
+  workspace and no monitor showed the old one: all its windows stayed parked off screen, seen only in App Exposé. The new display
+  now takes over the workspace of the display that left. Clicking such a window in Exposé, the Dock or Cmd-Tab also brings its
+  workspace back, which it did not when wm still counted the window as focused.
 
 ### Added
 

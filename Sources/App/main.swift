@@ -166,7 +166,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        controller.restoreSystemShortcuts()
+        // First of all, before anything that waits: the taps are active and run on this thread, so while it is busy (restoring the
+        // windows waits for other apps, up to 3 seconds) macOS holds every key and click of the Mac. It also gives the keys back.
+        controller.stopListening()
         controller.stopServer()
     }
 
