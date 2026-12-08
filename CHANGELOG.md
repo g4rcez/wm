@@ -5,6 +5,12 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+### Fixed
+
+- **`make publish` no longer fails at the end because of a broken Homebrew tap.** `brew update` exits with an error when any tap
+  on the Mac is gone (a deleted repository, say), and that stopped `make publish` after the release was already published, before
+  it upgraded this Mac. A failed `brew update` is now a warning: the upgrade and the check of the installed version still run.
+
 ## 1.2.3 - 2026-12-08
 
 ### Added

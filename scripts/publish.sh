@@ -167,7 +167,9 @@ verify_published "$version"
 
 if [ "$install" = 1 ]; then
     step "upgrading this Mac"
-    brew update --quiet
+    # `brew update` fails when any tap on this Mac is broken (a deleted repository, say), even though g4rcez/tap was updated. The release
+    # is already published here, so a failed update is a warning: the upgrade below and check_local still prove the new version is in.
+    brew update --quiet || echo "warning: brew update failed (see above); upgrading with the taps as they are"
     if brew list --versions wm >/dev/null 2>&1; then brew upgrade g4rcez/tap/wm; else brew install g4rcez/tap/wm; fi
     brew_wm="$(brew --prefix)/bin/wm"
     # A daemon that runs is switched to the new build; one that does not run stays off.
