@@ -5,6 +5,8 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+## 1.2.3 - 2026-12-08
+
 ### Added
 
 - **Directional focus reaches floating windows.** `wm focus left|right|up|down` used to walk only the tiled windows, so a dialog
