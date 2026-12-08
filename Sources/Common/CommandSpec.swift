@@ -33,7 +33,7 @@ public let commandSections: [CommandSection] = [
     CommandSection(title: "Focus and move", specs: [
         CommandSpec(
             "focus", "<dir>", "[--wrap]", "Focus the window in that direction; --wrap goes around.",
-            details: "The nearest window in that direction gets the focus. Without --wrap the focus stops at the edge; with it, it goes\naround to the other side.",
+            details: "The nearest tiled window in that direction gets the focus. The floating windows come after the tiled ones: right and\ndown go on to the first floating window from the last tiled one, and then through them; left and up go back. Without\n--wrap the focus stops at the edge (and moves on to the monitor next to it); with it, it goes around to the other side.",
             example: "wm focus left --wrap"),
         CommandSpec(
             "focus back", "", "", "Focus the previous window.",

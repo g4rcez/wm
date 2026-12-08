@@ -259,10 +259,14 @@ extension WindowManager {
         return ok()
     }
 
+    /// The floating windows of a workspace that are in its layout, in the order that the focus goes through them.
+    private func floatingWindows(in workspace: Workspace) -> [WindowID] {
+        windows.filter { $0.value.workspace == workspace.name && $0.value.floating && !$0.value.isOutOfLayout }.keys.sorted()
+    }
+
     private func focusStep(_ step: Int, wrap: Bool) -> ServerAnswer {
         guard let workspace = focusedWorkspace else { return fail("there is no workspace") }
-        let floating = windows.filter { $0.value.workspace == workspace.name && $0.value.floating && !$0.value.isOutOfLayout }.keys.sorted()
-        let order = workspace.engine.windows.filter { windows[$0] != nil } + floating
+        let order = workspace.engine.windows.filter { windows[$0] != nil } + floatingWindows(in: workspace)
         guard !order.isEmpty else { return fail("there is no window on this workspace") }
         guard let current = focused.flatMap({ order.firstIndex(of: $0) }) else {
             focus(order[0])
@@ -943,23 +947,29 @@ extension WindowManager {
             }
             return
         }
+        // The floating windows come after the tiled ones in the order of the focus.
+        let floating = floatingWindows(in: workspace)
         var next: WindowID?
         if managed.floating {
-            var frames: [WindowID: CGRect] = [:]
-            for (other, window) in windows where window.workspace == workspace.name && !window.isOutOfLayout {
-                frames[other] = currentFrame(of: other)
-            }
-            next = nearestWindowByCenter(from: id, direction, in: frames, wrap: wrap)
+            let tiled = workspace.engine.windows.filter { windows[$0] != nil }
+            next = FloatingFocus.next(from: id, direction, tiled: tiled, floating: floating, wrap: wrap)
         } else {
             let context = layoutContext(forWorkspace: workspace.name)
-            next = workspace.engine.neighbor(of: id, direction, wrap: wrap, in: context)
-            // While a restore waits for an app, its cell holds a placeholder: the focus goes on past it to a real window.
-            var hops = 0
-            while let cell = next, windows[cell] == nil, hops < workspace.engine.windows.count {
-                next = workspace.engine.neighbor(of: cell, direction, wrap: wrap, in: context)
-                hops += 1
+            func tiledNeighbor(wrap: Bool) -> WindowID? {
+                var next = workspace.engine.neighbor(of: id, direction, wrap: wrap, in: context)
+                // While a restore waits for an app, its cell holds a placeholder: the focus goes on past it to a real window.
+                var hops = 0
+                while let cell = next, windows[cell] == nil, hops < workspace.engine.windows.count {
+                    next = workspace.engine.neighbor(of: cell, direction, wrap: wrap, in: context)
+                    hops += 1
+                }
+                if let cell = next, windows[cell] == nil || cell == id { next = nil }
+                return next
             }
-            if let cell = next, windows[cell] == nil || cell == id { next = nil }
+            // The edge of the tiled windows leads to the floating ones. Without any, the focus wraps over the tiled windows.
+            next = tiledNeighbor(wrap: false)
+                ?? FloatingFocus.pastTiledEdge(direction, floating: floating, wrap: wrap)
+                ?? (wrap ? tiledNeighbor(wrap: true) : nil)
         }
         if let next {
             focus(next)

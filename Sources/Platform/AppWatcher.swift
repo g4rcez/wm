@@ -17,6 +17,8 @@ public final class AppWatcher: @unchecked Sendable {
     private var observer: AXObserver?
     private var elements: [WindowID: AXUIElement] = [:]
     private var observed: Set<WindowID> = []
+    /// The windows that were seen with a title-bar button (see `hasTitleButtons`).
+    private var titled: Set<WindowID> = []
     private var interface: EnhancedInterface?
     /// Whether a title change of a window is reported (see `watchTitles`).
     private var titleWatching = false
@@ -204,22 +206,32 @@ public final class AppWatcher: @unchecked Sendable {
             subscribe(window, id)
             let position: CGPoint = point(window, kAXPositionAttribute) ?? .zero
             let size: CGSize = size(window, kAXSizeAttribute) ?? .zero
-            infos.append(WindowInfo(
+            let subrole: String = attribute(window, kAXSubroleAttribute) ?? ""
+            var info = WindowInfo(
                 id: id,
                 pid: pid,
                 bundleID: bundleID,
                 appName: appName,
                 title: attribute(window, kAXTitleAttribute) ?? "",
                 role: attribute(window, kAXRoleAttribute) ?? "",
-                subrole: attribute(window, kAXSubroleAttribute) ?? "",
+                subrole: subrole,
                 identifier: attribute(window, "AXIdentifier") ?? "",
                 frame: CGRect(origin: position, size: size),
                 isMinimized: attribute(window, kAXMinimizedAttribute) ?? false,
                 isFullscreen: attribute(window, "AXFullScreen") ?? false
-            ))
+            )
+            if subrole == "AXStandardWindow" {
+                info.hasTitleButtons = hasTitleButtons(window, id)
+                if !info.hasTitleButtons {
+                    info.isResizable = isSettable(window, kAXSizeAttribute)
+                    info.holdsOnlyMenu = holdsOnlyMenu(window)
+                }
+            }
+            infos.append(info)
         }
         elements = elements.filter { alive.contains($0.key) }
         observed.formIntersection(alive)
+        titled.formIntersection(alive)
         writersLock.withLock { writers = writers.filter { alive.contains($0.key) } }
         return infos
     }
@@ -239,6 +251,27 @@ public final class AppWatcher: @unchecked Sendable {
             AXObserverAddNotification(observer, window, name as CFString, context)
         }
         if titleWatching { AXObserverAddNotification(observer, window, kAXTitleChangedNotification as CFString, context) }
+    }
+
+    /// Whether the window has a title-bar button. A window that has one keeps it, so only that answer is remembered: a window
+    /// that gets its buttons late is not left out for good.
+    private func hasTitleButtons(_ window: AXUIElement, _ id: WindowID) -> Bool {
+        if titled.contains(id) { return true }
+        let names = [kAXCloseButtonAttribute, kAXMinimizeButtonAttribute, kAXZoomButtonAttribute, "AXFullScreenButton"]
+        let found = names.contains { (attribute(window, $0) as AXUIElement?) != nil }
+        if found { titled.insert(id) }
+        return found
+    }
+
+    /// A window whose children are all menus is a popup that an app draws itself (a context menu).
+    private func holdsOnlyMenu(_ window: AXUIElement) -> Bool {
+        guard let children: [AXUIElement] = attribute(window, kAXChildrenAttribute), !children.isEmpty else { return false }
+        return children.allSatisfy { (attribute($0, kAXRoleAttribute) as String?) == kAXMenuRole }
+    }
+
+    private func isSettable(_ element: AXUIElement, _ name: String) -> Bool {
+        var settable: DarwinBoolean = false
+        return AXUIElementIsAttributeSettable(element, name as CFString, &settable) == .success && settable.boolValue
     }
 
     private func windowID(_ window: AXUIElement) -> WindowID? {

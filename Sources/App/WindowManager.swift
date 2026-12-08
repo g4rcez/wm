@@ -543,7 +543,7 @@ final class WindowManager {
                 let app = info.bundleID.isEmpty ? "(no bundle id)" : info.bundleID
                 Log.write(
                     .debug,
-                    "window skipped: id=\(info.id) app=\(app) name=\(info.appName) title=\(Log.title(info.title)) role=\(info.role) subrole=\(info.subrole.isEmpty ? "(none)" : info.subrole) identifier=\(info.identifier.isEmpty ? "(none)" : info.identifier) fullscreen=\(info.isFullscreen)",
+                    "window skipped: id=\(info.id) app=\(app) name=\(info.appName) title=\(Log.title(info.title)) role=\(info.role) subrole=\(info.subrole.isEmpty ? "(none)" : info.subrole) identifier=\(info.identifier.isEmpty ? "(none)" : info.identifier) fullscreen=\(info.isFullscreen) buttons=\(info.hasTitleButtons) resizable=\(info.isResizable) menu-only=\(info.holdsOnlyMenu)",
                     source: "window")
             }
             return
