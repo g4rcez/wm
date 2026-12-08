@@ -5,6 +5,8 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+## 1.2.4 - 2026-12-08
+
 ### Fixed
 
 - **`make publish` no longer fails at the end because of a broken Homebrew tap.** `brew update` exits with an error when any tap

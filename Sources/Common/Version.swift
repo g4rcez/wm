@@ -1,6 +1,6 @@
 import Foundation
 
-public let wmVersion = "1.2.3"
+public let wmVersion = "1.2.4"
 
 /// The commit that an app was built from, as `build-app.sh` writes it to the `WMCommit` key of its Info.plist: the short hash of
 /// `HEAD`, with `-dirty` when the build had changes that were not committed. `nil` for a build without a git checkout, and for
