@@ -140,6 +140,8 @@ wm.workspace("chat", { layout = "grid" })
 
 `wm layout set floating` floats every window of the workspace where it is, and new windows float in the frame that tiling would give them. A window that the old layout kept out of sight (monocle, a column scrolled off the screen) floats on the screen. `layout set` with the layout that the workspace already has changes nothing. A rule or `window remember` keeps the place of a window. Switching to another layout leaves windows floating; only later windows tile. `workspace float-all off` tiles them all. The menu bar letter is `F`.
 
+Floating windows are part of the focus order of every layout, and they are always at its end, after the tiled windows. `focus right` and `focus down` go on from the last tiled window to the first floating one, then through the floating windows (by window id). `focus left` and `focus up` go back, and from the first floating window to the last tiled one. At the end of the order the focus stops, or goes around with `--wrap` (`wrap_focus`). Without `--wrap` it moves to the monitor next to it, if there is one. `focus next` and `focus prev` use the same order.
+
 | Command | What it does |
 |---|---|
 | `window float [on\|off]` | No argument: floats the window in the middle of its screen at its size (a full-area window gets 60%). `on` and `off` never toggle, so a bind repeats safely. `off` tiles it. |

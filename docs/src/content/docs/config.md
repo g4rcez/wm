@@ -332,6 +332,8 @@ wm.rule { app = "org.mozilla.firefox", title = "^Picture-in-Picture$", float = t
 
 wm adds default rules after yours: browser popups and picture-in-picture, Finder, Preview, Calculator, Activity Monitor, Archive Utility, QuickTime Player, System Settings and the Raycast settings start floating and centered. `wm.floating.disable("finder", "preview")` tiles those again (names such as `finder`, `preview`, `calculator`, `system-settings`), `wm.floating.enabled = false` removes them all, and a rule of yours wins.
 
+Rules apply only to the windows that wm manages. Standard windows are tiled, and dialogs and palettes float. Everything else is left alone: popups, helpers, and a standard window that has no close, minimize, zoom or full screen button and either cannot be resized or holds only a menu. Some apps draw their context menus in a window of that kind. `wm logs` has a `window skipped` line for each of them, with its subrole, `buttons`, `resizable` and `menu-only`.
+
 ### Native workspaces
 
 `wm.config { workspaces = "native" }` gives every workspace a macOS desktop (a Space) and keeps SIP on. `workspace 2` swipes to desktop 2, `window send workspace 3` moves the window to desktop 3, and a window that you drag to another desktop in Mission Control changes workspace. The method is the one of [Dinky](https://github.com/mikker/Dinky): a synthetic Dock swipe to switch, and the bridged window move of SkyLight to send. Both are private macOS interfaces and can change with a macOS update.
