@@ -10,7 +10,8 @@ timeout 600 swift test      # unit tests: layout engines, geometry, Lua host, IP
 ```
 
 `make` lists the same tasks: `make deps` checks the toolchain, `make test` runs the tests with a timeout, `make version-check`
-checks that `Version.swift` is the latest tag, and `make install` builds, signs and installs the app. CI runs the tests, the
+checks that `Version.swift` is the latest tag, `make install` builds, signs and installs the app, and `make publish` releases a
+new version ([Releases and signing](#releases-and-signing)). CI runs the tests, the
 version check and a release build on every push.
 
 The app icon is `assets/icon-windows.svg`. `assets/make-icns.sh` makes `bundle/wm.icns` from it. It needs `rsvg-convert`,
@@ -40,7 +41,23 @@ left out. A newer Swift or Xcode can add warnings: fix them, so that CI and a bu
 
 ## Releases and signing
 
-Releases are made on the Mac that holds the Developer ID certificate, not in CI. `scripts/release.sh patch|minor|major|X.Y.Z`:
+Releases are made on the Mac that holds the Developer ID certificate, not in CI. Commit your changes, write them under
+`## Unreleased` in `CHANGELOG.md`, then run `make publish` (`BUMP=minor`, `BUMP=major` or `BUMP=1.4.0` instead of the default
+`patch`). It does all of it, and stops at the first thing that is wrong:
+
+1. checks that you are on `main` with a clean tree and a changelog entry, pushes the commits that `origin` does not have yet and
+   builds (warnings are errors);
+2. runs `scripts/release.sh` as a dry run and then for real (below);
+3. checks what was published, with fresh downloads: the tag is on `main`, the asset and its checksum are on the GitHub release,
+   the formula in the tap names exactly that asset and checksum, and the app in the asset prints `wm X.Y.Z (commit <hash>)` for
+   the commit of the tag;
+4. upgrades this Mac with `brew upgrade g4rcez/tap/wm`, loads the new daemon with `wm daemon reload` and checks that the
+   installed `wm` and the running daemon are that version and commit. It warns when another copy of `wm` comes first in `PATH`.
+
+`make publish DRY_RUN=1` stops after the dry run of `release.sh` and publishes nothing. `make publish INSTALL=0` skips step 4.
+`scripts/publish.sh --check X.Y.Z` runs the checks of steps 3 and 4 for a version that is published already and changes nothing.
+
+`scripts/release.sh patch|minor|major|X.Y.Z` is the step in the middle, and can be run alone:
 
 1. checks that `main` is clean and in sync, that the certificate and the notarization credentials work, that `gh` is logged in,
    and that `CHANGELOG.md` has an entry under `## Unreleased` (`scripts/changelog.sh check`);
