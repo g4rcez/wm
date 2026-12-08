@@ -5,6 +5,21 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+### Added
+
+- **Directional focus reaches floating windows.** `wm focus left|right|up|down` used to walk only the tiled windows, so a dialog
+  or a palette could not be reached with the keyboard. Floating windows now come after every tiled window, in a fixed order (by
+  window id, because floating windows overlap and move). `right` and `down` go from the last tiled window to the first floating
+  one, `left` and `up` go back, and `--wrap` goes around at the ends.
+
+### Fixed
+
+- **A context menu drawn in a plain window no longer takes part in the layout.** Some apps (Telegram Desktop, for one) draw their
+  context menu in a window that reports itself as a standard window, so wm tiled it and split the screen between the app and its
+  menu. A standard window with no title bar buttons that cannot be resized, or that holds only a menu, is now left alone like any
+  other popup. A window with title bar buttons, a borderless window that can be resized and a titled window of fixed size are
+  still tiled. The `window skipped` line in `wm logs` shows the reason (`subrole`, `buttons`, `resizable`, `menu-only`).
+
 ## 1.2.2 - 2026-12-07
 
 ### Added
