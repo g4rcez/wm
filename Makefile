@@ -12,8 +12,11 @@ IDENTITY = $(or $(CODESIGN_IDENTITY),$(shell scripts/signing-identity.sh))
 # Tests that hang must not hold the terminal: use timeout (or gtimeout) when there is one.
 TIMEOUT := $(shell command -v timeout || command -v gtimeout)
 
+# What `make publish` bumps: patch, minor, major or an exact X.Y.Z. INSTALL=0 leaves this Mac as it is; DRY_RUN=1 publishes nothing.
+BUMP ?= patch
+
 .DEFAULT_GOAL := help
-.PHONY: help deps build test version-check install identities
+.PHONY: help deps build test version-check install identities publish
 
 help:
 	@echo "make deps         check the Swift toolchain; install the tools for the icon (librsvg, imagemagick) if they are missing"
@@ -22,8 +25,10 @@ help:
 	@echo "make version-check  check that Version.swift is the version of the latest git tag"
 	@echo "make install      build, sign with the certificate, copy to $(APP_DIR)/wm.app, link wm in $(BIN_DIR), start it"
 	@echo "make identities   list the code-signing certificates that you can give to CODESIGN_IDENTITY"
+	@echo "make publish      release a new version, start to finish, and upgrade this Mac (BUMP=patch|minor|major|X.Y.Z)"
 	@echo ""
 	@echo "make install CODESIGN_IDENTITY=\"My Certificate\"   APP_DIR=~/Applications   BIN_DIR=~/bin"
+	@echo "make publish BUMP=minor   |   make publish DRY_RUN=1   |   make publish INSTALL=0"
 
 deps:
 	@xcode-select -p >/dev/null 2>&1 || { echo "error: no Xcode or command line tools: run xcode-select --install"; exit 1; }
@@ -48,6 +53,12 @@ test:
 
 identities:
 	@security find-identity -v -p codesigning
+
+# The whole release, from the Mac that holds the certificate: push, tests, signed and notarized app, tag, GitHub release, Homebrew
+# tap, a check of what was published, and the upgrade of this Mac. See scripts/publish.sh. Commit your changes and write them under
+# `## Unreleased` in CHANGELOG.md first.
+publish:
+	@scripts/publish.sh $(BUMP) $(if $(filter 1 yes,$(DRY_RUN)),--dry-run) $(if $(filter 0 no,$(INSTALL)),--no-install)
 
 # After bumping Version.swift and tagging: both must say the same.
 version-check:
