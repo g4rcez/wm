@@ -58,6 +58,9 @@ public final class ElementReader: @unchecked Sendable {
     private var screens: [CGRect] = []
     /// The frames of the windows that were read and are in front of the next one.
     private var occluders: [CGRect] = []
+    /// The windows of wm itself on the screen (its bars). The Accessibility hit test of a point over one of them runs the
+    /// hit test of its views on this thread, and an AppKit view belongs to the main thread.
+    private var ownWindows: [CGRect] = []
     /// A web area with no children was seen: the app has not built the tree of its page.
     private var sawEmptyWebArea = false
     /// A web area with children was seen.
@@ -94,6 +97,11 @@ public final class ElementReader: @unchecked Sendable {
         }
         // The bars and the Dock are in front of the windows.
         occluders = []
+        let own = ProcessInfo.processInfo.processIdentifier
+        ownWindows = (CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []).compactMap {
+            guard $0[kCGWindowOwnerPID as String] as? Int == Int(own), let bounds = $0[kCGWindowBounds as String] as? NSDictionary else { return nil }
+            return CGRect(dictionaryRepresentation: bounds)
+        }
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.25)
         if let bar: AXUIElement = attribute(app, kAXMenuBarAttribute) { visitBarItems(of: bar, system: system) }
@@ -284,8 +292,10 @@ public final class ElementReader: @unchecked Sendable {
     }
 
     /// An item that the menu bar hides (behind the button for the hidden items, or under the notch) still has a frame, but the
-    /// element at its center is another one. When the check fails, the item stays.
+    /// element at its center is another one. When the check fails, or a window of wm covers the center, the item stays.
     private func isShown(_ item: AXUIElement, frame: CGRect, system: AXUIElement) -> Bool {
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        if ownWindows.contains(where: { $0.contains(center) }) { return true }
         var owner: pid_t = 0
         var hit: AXUIElement?
         guard AXUIElementGetPid(item, &owner) == .success,
