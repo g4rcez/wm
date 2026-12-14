@@ -5,6 +5,8 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+## 1.2.5 - 2026-12-14
+
 ### Fixed
 
 - **A menu bar item under one of wm's own bars no longer makes wm run the bar's view code off the main thread.** Such an item is
