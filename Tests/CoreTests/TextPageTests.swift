@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import Core
 
@@ -13,6 +14,40 @@ struct TextPageTests {
         TextPage(words: [
             word("File", x: 50, y: 30), word("Open", x: 0, y: 30), word("As", x: 50, y: 2, width: 20), word("Save", x: 0, y: 0),
         ])
+    }
+
+    private func words(of text: String) -> [String] {
+        let string = text as NSString
+        return TextPage.wordRanges(of: string, in: NSRange(location: 0, length: string.length), limit: 100).map { string.substring(with: $0) }
+    }
+
+    @Test func aWordStartsWithACharacterThatShows() {
+        #expect(words(of: "\u{FEFF}Open \u{200B}the\u{200E} \u{FFFC}file\u{FFFC}now\u{200B}here") == ["Open", "the", "file", "now", "here"])
+        #expect(words(of: "  a\tb\r\nc\u{00A0}d  ") == ["a", "b", "c", "d"])
+        #expect(words(of: "\u{200E} \u{FEFF}").isEmpty)
+    }
+
+    @Test func aCharacterInsideAWordThatDoesNotShowDoesNotCutIt() {
+        #expect(words(of: "hyphen\u{00AD}ation") == ["hyphen\u{00AD}ation"])
+        #expect(words(of: "👨\u{200D}👩\u{200D}👧 ok") == ["👨\u{200D}👩\u{200D}👧", "ok"])
+    }
+
+    @Test func wordRangesStopAtTheLimit() {
+        let string = "a b c d" as NSString
+        #expect(TextPage.wordRanges(of: string, in: NSRange(location: 0, length: string.length), limit: 2).count == 2)
+    }
+
+    @Test func theEdgesOfAWordPlaceItsCharacters() {
+        let page = TextPage(words: [
+            TextWord("iw", frame: CGRect(x: 0, y: 0, width: 100, height: 20), edges: [0, 0.2, 1]),
+        ])
+        #expect(page.rects(from: TextPosition(word: 0, offset: 1), to: TextPosition(word: 0, offset: 1)) == [
+            CGRect(x: 20, y: 0, width: 80, height: 20),
+        ])
+        #expect(page.offset(in: 0, at: 30) == 1)
+        #expect(page.offset(in: 0, at: 10) == 0)
+        #expect(page.offset(in: 0, at: -10) == 0)
+        #expect(page.offset(in: 0, at: 500) == 1)
     }
 
     @Test func wordsAreInLinesInReadingOrder() {

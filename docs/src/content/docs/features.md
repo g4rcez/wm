@@ -100,7 +100,7 @@ wm.bind("cmd-shift-y", "select")
 | `0`-`9` | the area of that number |
 | `Esc`, a mouse click | close |
 
-**Select mode.** `select` reads the text of the windows on the focused display. Type text to search, then `Return` to select the focused place. Each place then has a two-letter label.
+**Select mode.** `select` reads the text of the windows on the focused display. Type text to search, then `Return` to select the focused place. Each place then has a two-letter label. A word starts at its first letter that shows: blank space before it and invisible characters are neither highlighted nor copied.
 
 | Select key | Effect |
 | --- | --- |

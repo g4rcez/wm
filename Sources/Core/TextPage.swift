@@ -14,8 +14,12 @@ public struct TextWord: Sendable, Equatable {
     public var frame: CGRect
     public var window: Int
     public var source: TextSource
+    /// Where each character starts and the last one ends, as shares of the width of `frame`: one value more than there are
+    /// characters. `nil` when the letters are taken to be as wide as one another.
+    public var edges: [CGFloat]?
 
-    public init(_ text: String, frame: CGRect, window: Int = 0, source: TextSource = .accessibility) {
+    public init(_ text: String, frame: CGRect, window: Int = 0, source: TextSource = .accessibility, edges: [CGFloat]? = nil) {
+        self.edges = edges
         self.text = text
         self.frame = frame
         self.window = window
@@ -100,6 +104,41 @@ public struct TextPage: Sendable {
         }
     }
 
+    /// Whether a character ends a word: a space, a control character, a zero width space, or the placeholder that rich text
+    /// puts where an image is.
+    private static func isSeparator(_ scalar: Unicode.Scalar) -> Bool {
+        CharacterSet.whitespacesAndNewlines.contains(scalar) || scalar.properties.generalCategory == .control
+            || scalar == "\u{200B}" || scalar == "\u{FFFC}"
+    }
+
+    /// Whether a character takes no room: a byte order mark, a soft hyphen, a direction mark, a joiner.
+    private static func isInvisible(_ scalar: Unicode.Scalar) -> Bool { scalar.properties.generalCategory == .format }
+
+    /// The words in `range` of a text, in UTF-16 units as the Accessibility API counts them. A word starts and ends with a
+    /// character that shows, so its frame does not start on blank space. At most `limit` words.
+    public static func wordRanges(of string: NSString, in range: NSRange, limit: Int) -> [NSRange] {
+        func scalar(_ index: Int) -> Unicode.Scalar? { Unicode.Scalar(string.character(at: index)) }
+        var ranges: [NSRange] = []
+        var start: Int?
+        func end(at index: Int) {
+            guard var from = start, ranges.count < limit else { return }
+            start = nil
+            var to = index
+            while from < to, scalar(from).map(isInvisible) == true { from += 1 }
+            while from < to, scalar(to - 1).map(isInvisible) == true { to -= 1 }
+            if from < to { ranges.append(NSRange(location: from, length: to - from)) }
+        }
+        for index in range.location..<NSMaxRange(range) where ranges.count < limit {
+            if scalar(index).map(isSeparator) != true {
+                if start == nil { start = index }
+            } else {
+                end(at: index)
+            }
+        }
+        end(at: NSMaxRange(range))
+        return ranges
+    }
+
     /// A window with this few words from the Accessibility API has its text in pixels: the OCR reads it.
     public static func needsOCR(wordCount: Int) -> Bool { wordCount < 8 }
 
@@ -177,7 +216,21 @@ public struct TextPage: Sendable {
     /// The left or the right side of a character.
     func edge(of position: TextPosition, trailing: Bool) -> CGFloat {
         let word = words[position.word]
-        return word.frame.minX + word.frame.width * CGFloat(position.offset + (trailing ? 1 : 0)) / CGFloat(max(word.text.count, 1))
+        return word.frame.minX + word.frame.width * share(of: word, at: position.offset + (trailing ? 1 : 0))
+    }
+
+    /// The character of a word that is at `x`: the first or the last one when `x` is outside the word.
+    func offset(in word: Int, at x: CGFloat) -> Int {
+        let word = words[word]
+        guard word.frame.width > 0 else { return 0 }
+        let place = (x - word.frame.minX) / word.frame.width
+        let last = max(word.text.count - 1, 0)
+        return (0...last).last { share(of: word, at: $0) <= place } ?? 0
+    }
+
+    private func share(of word: TextWord, at boundary: Int) -> CGFloat {
+        if let edges = word.edges, edges.count == word.text.count + 1, edges.indices.contains(boundary) { return edges[boundary] }
+        return CGFloat(boundary) / CGFloat(max(word.text.count, 1))
     }
 
     /// The words of one window in lines, top to bottom, each line left to right. Two words are on one line when they share

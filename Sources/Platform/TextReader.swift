@@ -14,6 +14,8 @@ public struct ScreenText: Sendable {
 /// The text of the windows of a display, word by word, for the select mode.
 extension ElementReader {
     private static let textRoles: Set<String> = ["AXStaticText", "AXTextField", "AXTextArea"]
+    /// Controls that draw their title in the middle.
+    private static let centeredTitleRoles: Set<String> = ["AXButton", "AXRadioButton", "AXMenuBarItem", "AXTab"]
     /// The most words that one read gives: each word is a call to its app.
     private static let maxWords = 3000
     /// A window that shows less than this on the display is not read.
@@ -94,21 +96,53 @@ extension ElementReader {
         // A text area can hold a whole file: only the part that shows is read.
         if node.role == "AXTextArea", let visible = visibleRange(of: element) { range = NSIntersectionRange(range, visible) }
         guard range.length > 0 else { return }
+        let parts = TextPage.wordRanges(of: string, in: range, limit: Self.maxWords - words.count)
+        // For a title, only the element has a frame, and a control has room around its text.
+        let titleBox = measured ? nil : node.frame.map { Self.titleBox(of: text, role: node.role, in: $0) }
         var measured = measured
-        for (index, part) in Self.wordRanges(of: string, in: range, limit: Self.maxWords - words.count).enumerated() {
-            var frame = measured ? bounds(of: part, in: element) : nil
+        // Made at the first word that needs it: most apps give the frame of each word.
+        var shares: ((Int) -> CGFloat)?
+        for (index, part) in parts.enumerated() {
+            var frame = measured ? bounds(of: part, in: element).map { trimmed($0, of: part, in: string, element: element) } : nil
             if frame == nil {
                 // Only the first word decides: a later word without a frame is off the screen.
                 if measured, index > 0 { continue }
                 measured = false
-                guard let whole = node.frame else { return }
-                frame = CGRect(
-                    x: whole.minX + whole.width * CGFloat(part.location - range.location) / CGFloat(range.length), y: whole.minY,
-                    width: whole.width * CGFloat(part.length) / CGFloat(range.length), height: whole.height)
+                guard let whole = titleBox ?? node.frame else { return }
+                shares = shares ?? TextMetrics.shares(of: string.substring(with: range))
+                frame = shares.map { Self.cut(whole, from: $0(part.location - range.location), to: $0(NSMaxRange(part) - range.location)) }
             }
             guard let frame, frame.width >= 1, frame.height >= 1, clip.contains(CGPoint(x: frame.midX, y: frame.midY)) else { continue }
-            words.append(TextWord(string.substring(with: part), frame: frame, window: window))
+            let word = string.substring(with: part)
+            words.append(TextWord(word, frame: frame, window: window, edges: TextMetrics.fractions(of: word)))
         }
+    }
+
+    /// The part of the frame of an element that its title covers.
+    private static func titleBox(of title: String, role: String, in frame: CGRect) -> CGRect {
+        let size = min(TextMetrics.controlSize, TextMetrics.size(lineHeight: frame.height))
+        let width = TextMetrics.width(of: title, size: size)
+        guard width < frame.width else { return frame }
+        // Else the text starts as far from the left as from the top.
+        let padding = max(frame.height - size * 1.2, 0) / 2
+        let inset = centeredTitleRoles.contains(role) ? (frame.width - width) / 2 : min(padding, frame.width - width)
+        return CGRect(x: frame.minX + inset, y: frame.minY, width: width, height: frame.height)
+    }
+
+    /// The part of `whole` between two shares of its width.
+    private static func cut(_ whole: CGRect, from start: CGFloat, to end: CGFloat) -> CGRect {
+        CGRect(x: whole.minX + whole.width * start, y: whole.minY, width: whole.width * (end - start), height: whole.height)
+    }
+
+    /// Some apps give the frame of a word with blank space before it. A frame that is much wider than its letters is made to
+    /// start where its first letter does.
+    private func trimmed(_ frame: CGRect, of part: NSRange, in string: NSString, element: AXUIElement) -> CGRect {
+        let word = string.substring(with: part)
+        let expected = TextMetrics.width(of: word, size: TextMetrics.size(lineHeight: frame.height))
+        guard frame.width - expected > expected / CGFloat(max(word.count, 1)),
+              let first = bounds(of: string.rangeOfComposedCharacterSequence(at: part.location), in: element),
+              first.minX > frame.minX, first.minX < frame.maxX, first.height <= frame.height * 1.5 else { return frame }
+        return CGRect(x: first.minX, y: frame.minY, width: frame.maxX - first.minX, height: frame.height)
     }
 
     private func visibleRange(of element: AXUIElement) -> NSRange? {
@@ -130,22 +164,5 @@ extension ElementReader {
         var rect = CGRect.zero
         guard AXValueGetValue(value as! AXValue, .cgRect, &rect), !rect.isEmpty else { return nil }
         return rect
-    }
-
-    /// The ranges of the words of a text, in UTF-16 units as the Accessibility API counts them. At most `limit` words.
-    private static func wordRanges(of string: NSString, in range: NSRange, limit: Int) -> [NSRange] {
-        var ranges: [NSRange] = []
-        var start: Int?
-        for index in range.location..<NSMaxRange(range) where ranges.count < limit {
-            let isSpace = Unicode.Scalar(string.character(at: index)).map(CharacterSet.whitespacesAndNewlines.contains) ?? false
-            if !isSpace {
-                if start == nil { start = index }
-            } else if let from = start {
-                ranges.append(NSRange(location: from, length: index - from))
-                start = nil
-            }
-        }
-        if let from = start, ranges.count < limit { ranges.append(NSRange(location: from, length: NSMaxRange(range) - from)) }
-        return ranges
     }
 }

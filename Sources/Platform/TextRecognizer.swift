@@ -1,5 +1,6 @@
 import Core
 import CoreGraphics
+import Foundation
 import Vision
 
 /// Reads the words of a picture of the screen with the Vision framework, for the windows that give no text to the
@@ -29,13 +30,16 @@ public enum TextRecognizer {
         request.usesLanguageCorrection = false
         request.automaticallyDetectsLanguage = true
         guard (try? VNImageRequestHandler(cgImage: crop).perform([request])) != nil else { return [] }
+        let ink = InkMap(crop)
         var words: [TextWord] = []
         for observation in request.results ?? [] {
             guard let line = observation.topCandidates(1).first else { continue }
-            for word in line.string.split(whereSeparator: \.isWhitespace) {
-                guard let box = try? line.boundingBox(for: word.startIndex..<word.endIndex) else { continue }
-                let frame = TextPage.screenRect(normalized: box.boundingBox, in: window)
-                words.append(TextWord(String(word), frame: frame, window: index, source: .ocr))
+            let string = line.string as NSString
+            for part in TextPage.wordRanges(of: string, in: NSRange(location: 0, length: string.length), limit: .max) {
+                guard let range = Range(part, in: line.string), let box = try? line.boundingBox(for: range) else { continue }
+                // The box of a word can take a piece of the space next to it.
+                let frame = TextPage.screenRect(normalized: ink?.trimmed(box.boundingBox) ?? box.boundingBox, in: window)
+                words.append(TextWord(string.substring(with: part), frame: frame, window: index, source: .ocr))
             }
         }
         return words

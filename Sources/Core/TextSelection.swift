@@ -103,9 +103,7 @@ public struct TextSelection: Sendable, Equatable {
             let x = (page.edge(of: position, trailing: false) + page.edge(of: position, trailing: true)) / 2
             func distance(_ word: Int) -> CGFloat { max(page.words[word].frame.minX - x, x - page.words[word].frame.maxX, 0) }
             guard let word = page.lines[target].min(by: { distance($0) < distance($1) }) else { return position }
-            let frame = page.words[word].frame
-            let offset = frame.width > 0 ? Int((x - frame.minX) / frame.width * CGFloat(last(word) + 1)) : 0
-            return TextPosition(word: word, offset: min(max(offset, 0), last(word)))
+            return TextPosition(word: word, offset: page.offset(in: word, at: x))
         case .lineStart:
             return TextPosition(word: line.lowerBound, offset: 0)
         case .lineEnd:
