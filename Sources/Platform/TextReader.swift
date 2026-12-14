@@ -18,6 +18,9 @@ extension ElementReader {
     private static let centeredTitleRoles: Set<String> = ["AXButton", "AXRadioButton", "AXMenuBarItem", "AXTab"]
     /// The most words that one read gives: each word is a call to its app.
     private static let maxWords = 3000
+    /// Text in a fixed-width font looks too wide for its letters: after this many checks in a window that find no blank
+    /// space, no more are made, as each one is a call to the app.
+    private static let maxBlankChecks = 40
     /// A window that shows less than this on the display is not read.
     private static let minWindowSide: CGFloat = 40
 
@@ -58,6 +61,7 @@ extension ElementReader {
             walkWithWebContent(pid: window.pid) {
                 words.removeSubrange(count...)
                 budget = Self.maxNodes
+                blankChecks = Self.maxBlankChecks
                 visitText(element, clip: window.frame, depth: 0, window: index, into: &words)
             }
         }
@@ -119,7 +123,7 @@ extension ElementReader {
     }
 
     /// The part of the frame of an element that its title covers.
-    private static func titleBox(of title: String, role: String, in frame: CGRect) -> CGRect {
+    static func titleBox(of title: String, role: String, in frame: CGRect) -> CGRect {
         let size = min(TextMetrics.controlSize, TextMetrics.size(lineHeight: frame.height))
         let width = TextMetrics.width(of: title, size: size)
         guard width < frame.width else { return frame }
@@ -130,7 +134,7 @@ extension ElementReader {
     }
 
     /// The part of `whole` between two shares of its width.
-    private static func cut(_ whole: CGRect, from start: CGFloat, to end: CGFloat) -> CGRect {
+    static func cut(_ whole: CGRect, from start: CGFloat, to end: CGFloat) -> CGRect {
         CGRect(x: whole.minX + whole.width * start, y: whole.minY, width: whole.width * (end - start), height: whole.height)
     }
 
@@ -139,9 +143,12 @@ extension ElementReader {
     private func trimmed(_ frame: CGRect, of part: NSRange, in string: NSString, element: AXUIElement) -> CGRect {
         let word = string.substring(with: part)
         let expected = TextMetrics.width(of: word, size: TextMetrics.size(lineHeight: frame.height))
-        guard frame.width - expected > expected / CGFloat(max(word.count, 1)),
-              let first = bounds(of: string.rangeOfComposedCharacterSequence(at: part.location), in: element),
-              first.minX > frame.minX, first.minX < frame.maxX, first.height <= frame.height * 1.5 else { return frame }
+        guard blankChecks > 0, frame.width - expected > expected / CGFloat(max(word.count, 1)) else { return frame }
+        guard let first = bounds(of: string.rangeOfComposedCharacterSequence(at: part.location), in: element),
+              first.minX > frame.minX, first.minX < frame.maxX, first.height <= frame.height * 1.5 else {
+            blankChecks -= 1
+            return frame
+        }
         return CGRect(x: first.minX, y: frame.minY, width: frame.maxX - first.minX, height: frame.height)
     }
 

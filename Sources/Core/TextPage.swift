@@ -224,8 +224,14 @@ public struct TextPage: Sendable {
         let word = words[word]
         guard word.frame.width > 0 else { return 0 }
         let place = (x - word.frame.minX) / word.frame.width
-        let last = max(word.text.count - 1, 0)
-        return (0...last).last { share(of: word, at: $0) <= place } ?? 0
+        let count = word.text.count
+        let found: Int
+        if let edges = word.edges, edges.count == count + 1 {
+            found = edges.lastIndex { $0 <= place } ?? 0
+        } else {
+            found = Int(place * CGFloat(count))
+        }
+        return min(max(found, 0), max(count - 1, 0))
     }
 
     private func share(of word: TextWord, at boundary: Int) -> CGFloat {

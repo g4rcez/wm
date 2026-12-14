@@ -52,6 +52,8 @@ public final class ElementReader: @unchecked Sendable {
     let thread = AXThread(name: "wm-hints")
     /// The rest is used on the thread only.
     var budget = 0
+    /// How many more words of the window that is read may be checked for blank space before them and have none.
+    var blankChecks = 0
     private var nextID = 0
     private var found: [HintElement] = []
     private var areas: [CGRect] = []

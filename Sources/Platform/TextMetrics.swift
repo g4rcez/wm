@@ -6,6 +6,7 @@ import CoreText
 enum TextMetrics {
     /// The size of the text of a control.
     static let controlSize: CGFloat = 13
+    static let longestWord = 200
 
     /// The size of a font whose line is `height` high.
     static func size(lineHeight height: CGFloat) -> CGFloat { max(height / 1.2, 1) }
@@ -17,16 +18,17 @@ enum TextMetrics {
     /// Where each character starts and the last one ends, as shares of the width: see `TextWord.edges`. `nil` for a text that
     /// does not go from left to right.
     static func fractions(of text: String) -> [CGFloat]? {
-        guard let share = shares(of: text) else { return nil }
-        var fractions: [CGFloat] = []
-        var index = text.startIndex
-        while true {
-            let next = share(text.utf16.distance(from: text.startIndex, to: index))
-            guard next >= fractions.last ?? 0 else { return nil }
+        // A longer run of characters with no space goes over lines, where the widths say nothing and take long to find.
+        guard text.utf16.count <= longestWord, let share = shares(of: text) else { return nil }
+        var offset = 0
+        var fractions = [share(0)]
+        for character in text {
+            offset += character.utf16.count
+            let next = share(offset)
+            guard next >= fractions[fractions.count - 1] else { return nil }
             fractions.append(next)
-            if index == text.endIndex { return fractions }
-            text.formIndex(after: &index)
         }
+        return fractions
     }
 
     /// The share of the width of `text` that is before a UTF-16 offset. The text is laid out once, however often it is asked.

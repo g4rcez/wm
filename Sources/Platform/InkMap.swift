@@ -3,7 +3,7 @@ import CoreGraphics
 /// The grey levels of a picture, to find where the ink of a word is.
 struct InkMap {
     /// A pixel this far from the background, of 255, is ink.
-    private static let contrast = 40
+    private static let contrast = 24
 
     private let pixels: [UInt8]
     private let width: Int
