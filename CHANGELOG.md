@@ -7,6 +7,8 @@ refuses to release while `Unreleased` is empty.
 
 ### Fixed
 
+- **A menu bar item under one of wm's own bars no longer makes wm run the bar's view code off the main thread.** Such an item is
+  now listed without the check for whether the menu bar hides it.
 - **`layout balance` leaves every window on screen.** In the scrolling layout, more than ten columns ran off the screen,
   `center = "always"` slid the fitted columns away, and only the strip of the focused window was fitted. Floating windows were not
   touched at all, and an app with a minimum size stuck out past the edge of the screen. Balance now fits every column of both
