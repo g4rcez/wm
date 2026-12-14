@@ -5,6 +5,16 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+### Fixed
+
+- **`layout balance` leaves every window on screen.** In the scrolling layout, more than ten columns ran off the screen,
+  `center = "always"` slid the fitted columns away, and only the strip of the focused window was fitted. Floating windows were not
+  touched at all, and an app with a minimum size stuck out past the edge of the screen. Balance now fits every column of both
+  strips, pulls floating windows inside the screen, and moves a window that refuses its share inside it.
+- **`select` no longer starts a word on the blank space before it.** Words read by OCR (terminals) started up to half a letter
+  early, invisible characters in web pages and apps were highlighted and copied, and the word of a button or tab covered its
+  padding. The cursor also follows the width of each letter now, instead of taking them all to be as wide.
+
 ## 1.2.4 - 2026-12-08
 
 ### Fixed
