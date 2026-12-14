@@ -12,12 +12,20 @@ struct MinimumSizesTests {
         return sizes
     }
 
-    @Test func aWindowThatKeptItsWidthMovesInsideTheScreen() {
-        #expect(sizes(width: 400).fitted(1, target: rightQuarter, area: area) == CGRect(x: 600, y: 0, width: 400, height: 600))
+    @Test func aWindowThatKeptItsWidthIsAskedForItsTileWhereItFits() {
+        #expect(sizes(width: 400).fitted(1, target: rightQuarter, area: area) == CGRect(x: 600, y: 0, width: 250, height: 600))
     }
 
-    @Test func aWindowWiderThanTheScreenIsCutToIt() {
-        #expect(sizes(width: 1400).fitted(1, target: rightQuarter, area: area) == area)
+    @Test func aWindowWiderThanTheScreenStartsAtItsLeftEdge() {
+        #expect(sizes(width: 1400).fitted(1, target: rightQuarter, area: area) == CGRect(x: 0, y: 0, width: 250, height: 600))
+    }
+
+    @Test func aWindowThatIsSeenSmallerIsNotHeldToTheSize() {
+        var sizes = sizes(width: 400)
+        sizes.observe(1, actual: CGSize(width: 398, height: 600))
+        #expect(sizes.fitted(1, target: rightQuarter, area: area).minX == 600)
+        sizes.observe(1, actual: CGSize(width: 250, height: 600))
+        #expect(sizes.fitted(1, target: rightQuarter, area: area) == rightQuarter)
     }
 
     @Test func aTileThatIsOffTheScreenStaysWhereItIs() {

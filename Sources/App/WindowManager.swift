@@ -424,10 +424,12 @@ final class WindowManager {
               // A window that the user drags by its title bar is where the user puts it, until the drop.
               titleBarPress?.id != info.id, dragDrop?.dragged != info.id,
               animator.isSettled(info.id), !applier.isGliding(info.id), let sent = applier.sentFrame(info.id) else { return }
+        minimumSizes.observe(info.id, actual: info.frame.size)
         guard drift.shouldResend(info.id, actual: info.frame, sent: sent) else {
-            // The app will not take the size: it keeps it and moves inside the screen, at the relayout after this.
+            // The app will not take the size: it moves inside the screen, at the relayout after this.
             if drift.isExhausted(info.id, sent: sent), minimumSizes.record(info.id, actual: info.frame.size, sent: sent.size) {
                 Log.write(.debug, "window \(info.id) (\(info.appName)) keeps \(info.frame.size), not \(sent.size)", source: "layout", prefix: "wmd")
+                checkDriftSoon()
             }
             return
         }

@@ -1,7 +1,7 @@
 import CoreGraphics
 
 /// The smallest size that each window was seen to keep. A tile smaller than that would leave the window sticking out past the
-/// edge of the screen, so the window gets the size it takes and moves inside the screen instead, over its neighbour.
+/// edge of the screen, so the window moves inside the screen instead, over its neighbour.
 public struct MinimumSizes: Sendable {
     private var sizes: [WindowID: CGSize] = [:]
 
@@ -18,14 +18,25 @@ public struct MinimumSizes: Sendable {
         return true
     }
 
-    /// The frame for a window whose tile is `target`. A tile that is not inside `area` is off the screen on purpose (a
-    /// scrolled lane) and stays as it is.
+    /// A window that is seen smaller than what was learned takes less after all: that side is forgotten. A slow app, or a
+    /// window that the user was resizing, must not be held to a size that it does not need.
+    public mutating func observe(_ id: WindowID, actual: CGSize) {
+        guard var size = sizes[id] else { return }
+        if actual.width < size.width - FrameDrift.tolerance { size.width = 0 }
+        if actual.height < size.height - FrameDrift.tolerance { size.height = 0 }
+        sizes[id] = size == .zero ? nil : size
+    }
+
+    /// The frame to send to a window whose tile is `target`: the size of the tile, at a place where the window is inside
+    /// `area` even when it keeps its own size. The app is always asked for the tile, so it can take it. A tile that is not
+    /// inside `area` is off the screen on purpose (a scrolled lane) and stays as it is.
     public func fitted(_ id: WindowID, target: CGRect, area: CGRect) -> CGRect {
         guard let minimum = sizes[id], area.insetBy(dx: -1, dy: -1).contains(target) else { return target }
-        var frame = target
-        frame.size.width = max(frame.width, minimum.width)
-        frame.size.height = max(frame.height, minimum.height)
-        return frame == target ? target : FloatGeometry.fitted(frame, in: area)
+        var kept = target
+        kept.size.width = max(kept.width, minimum.width)
+        kept.size.height = max(kept.height, minimum.height)
+        guard kept != target else { return target }
+        return CGRect(origin: FloatGeometry.fitted(kept, in: area).origin, size: target.size)
     }
 
     public mutating func forget(_ id: WindowID) { sizes[id] = nil }
