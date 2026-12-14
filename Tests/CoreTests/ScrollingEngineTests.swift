@@ -414,11 +414,26 @@ struct ScrollingEngineTests {
         ])
     }
 
-    @Test func balanceStopsAtTheMinimumWidthWhenThereAreTooManyColumns() {
+    @Test(arguments: [CenterMode.onOverflow, .never, .always])
+    func balanceKeepsEveryColumnOnScreen(center: CenterMode) {
+        let engine = engine(Array(1...12), center: center)
+        _ = engine.frames(in: context, focused: 12)
+        #expect(engine.perform(.balance, focused: 12, in: context))
+        let frames = engine.frames(in: context, focused: 12)
+        #expect(engine.scrollOffset == 0)
+        #expect(frames.count == 12)
+        for frame in frames.values {
+            #expect(frame.minX >= -0.001 && frame.maxX <= 1000.001)
+            #expect(abs(frame.width - 1000.0 / 12) < 0.001)
+        }
+        #expect(!engine.perform(.balance, focused: 12, in: context))
+    }
+
+    @Test func shrinkingAColumnUnderTheMinimumDoesNotMakeItGrow() {
         let engine = engine(Array(1...12))
-        #expect(engine.perform(.balance, focused: 1, in: context))
-        #expect(engine.frames(in: context, focused: 1)[1] == CGRect(x: 0, y: 0, width: 100, height: 800))
-        #expect(engine.frames(in: context, focused: 1)[10] == CGRect(x: 900, y: 0, width: 100, height: 800))
+        _ = engine.perform(.balance, focused: 1, in: context)
+        _ = engine.perform(.resize(.width, -20), focused: 1, in: context)
+        #expect(abs((engine.frames(in: context, focused: 1)[1]?.width ?? 0) - 1000.0 / 12) < 0.001)
     }
 
     @Test func balanceOfOneColumnFillsTheScreen() {

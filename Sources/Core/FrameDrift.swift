@@ -28,6 +28,11 @@ public struct FrameDrift: Sendable {
         return true
     }
 
+    /// Whether the app was given this target `maxRetries` times again and still is not there.
+    public func isExhausted(_ id: WindowID, sent: CGRect) -> Bool {
+        retries[id].map { $0.target == sent && $0.count >= Self.maxRetries } ?? false
+    }
+
     public mutating func forget(_ id: WindowID) { retries[id] = nil }
 
     private static func matches(_ a: CGRect, _ b: CGRect) -> Bool {

@@ -795,7 +795,7 @@ extension WindowManager {
     /// `clearMaximized` ends maximize and fullscreen there, which would hide the result.
     private func workspaceLayoutCommand(
         _ command: LayoutCommand, target id: WindowID?, needs kind: LayoutKind? = nil, name: String = "", clearMaximized: Bool = false,
-        resend: Bool = false
+        resend: Bool = false, floatingToo: Bool = false
     ) -> ServerAnswer {
         guard let workspace = targetWorkspace(id) else { return fail("there is no workspace") }
         if let kind, workspace.kind != kind {
@@ -810,7 +810,9 @@ extension WindowManager {
         let tiledFocus = id.flatMap { id in windows[id].flatMap { $0.workspace == workspace.name && !$0.floating ? id : nil } }
         _ = workspace.engine.perform(command, focused: tiledFocus, in: layoutContext(forWorkspace: workspace.name))
         if resend { resendLaidOut(onWorkspace: workspace.name) }
+        if floatingToo { fitFloating(onWorkspace: workspace) }
         relayout()
+        if resend { checkDriftSoon() }
         return ok()
     }
 
@@ -870,7 +872,7 @@ extension WindowManager {
         case "undo", "redo":
             guard words.count <= 2 else { return fail("layout \(sub) takes one workspace", 2, usage: "layout \(sub)") }
             return walkLayoutHistory(sub == "undo" ? .undo : .redo, workspace: value.map(resolveWorkspaceName))
-        case "balance": return workspaceLayoutCommand(.balance, target: id, clearMaximized: true, resend: true)
+        case "balance": return workspaceLayoutCommand(.balance, target: id, clearMaximized: true, resend: true, floatingToo: true)
         case "master": return masterGroup(words, id)
         case "strip": return stripGroup(words, id)
         case "flip": return rotateLayout()

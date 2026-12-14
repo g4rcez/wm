@@ -473,8 +473,9 @@ struct ScrollingTwoStripTests {
 
     // MARK: Other lane commands
 
-    @Test func balanceFitsOnlyTheLanesOfTheFocusedStrip() {
+    @Test func balanceFitsBothStripsWhateverHasTheFocus() {
         let workspace = workspace(columns: [1, 2], rows: [10, 11, 12, 13])
+        _ = workspace.perform(.columnWidth(.fraction(0.9)), focused: 1, in: context)
         #expect(workspace.perform(.balance, focused: 10, in: context))
         let frames = workspace.frames(in: context, focused: 10)
         #expect(frames[10] == CGRect(x: 750, y: 0, width: 250, height: 200))

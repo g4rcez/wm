@@ -155,6 +155,9 @@ final class WindowManager {
     let applier = FrameApplier()
     var animator = Animator()
     private var drift = FrameDrift()
+    private var minimumSizes = MinimumSizes()
+    /// A check of the real frames that is waiting to run.
+    private var driftCheck: Task<Void, Never>?
     private let border = BorderOverlay()
     private let backdrop = SpecialBackdrop()
     private let dimOverlay = DimOverlay()
@@ -420,10 +423,28 @@ final class WindowManager {
               managed.workspaceVisible(self), modifierDrag?.window != info.id, !applier.isBusy(info.id),
               // A window that the user drags by its title bar is where the user puts it, until the drop.
               titleBarPress?.id != info.id, dragDrop?.dragged != info.id,
-              animator.isSettled(info.id), !applier.isGliding(info.id), let sent = applier.sentFrame(info.id),
-              drift.shouldResend(info.id, actual: info.frame, sent: sent) else { return }
+              animator.isSettled(info.id), !applier.isGliding(info.id), let sent = applier.sentFrame(info.id) else { return }
+        guard drift.shouldResend(info.id, actual: info.frame, sent: sent) else {
+            // The app will not take the size: it keeps it and moves inside the screen, at the relayout after this.
+            if drift.isExhausted(info.id, sent: sent), minimumSizes.record(info.id, actual: info.frame.size, sent: sent.size) {
+                Log.write(.debug, "window \(info.id) (\(info.appName)) keeps \(info.frame.size), not \(sent.size)", source: "layout", prefix: "wmd")
+            }
+            return
+        }
         Log.write(.debug, "window \(info.id) (\(info.appName)) is at \(info.frame), not \(sent): sending the frame again", source: "layout", prefix: "wmd")
         applier.resend(info.id, pid: info.pid)
+        checkDriftSoon()
+    }
+
+    /// wm hears of no move or resize, so a window that refused a frame would go unnoticed until something else changes.
+    /// The wait is longer than an animation and the move that an app draws itself.
+    func checkDriftSoon() {
+        guard driftCheck == nil else { return }
+        driftCheck = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            self?.driftCheck = nil
+            self?.scheduleRefresh()
+        }
     }
 
     /// A floating window of a shown workspace that sits at the parking corner although wm did not park it: the write that put it
@@ -448,6 +469,21 @@ final class WindowManager {
     /// the window is already there.
     func resendLaidOut(onWorkspace name: String) {
         for (id, managed) in windows where managed.workspace == name && !managed.floating && !managed.isOutOfLayout {
+            // The app is asked again for its share: it may take a smaller size than it did before.
+            minimumSizes.forget(id)
+            drift.forget(id)
+            applier.resend(id, pid: managed.info.pid)
+        }
+    }
+
+    /// Brings every floating window of the workspace fully onto its screen, at its own size when that fits. Each one is
+    /// written again: an app or a drag may have moved it from where wm last put it.
+    func fitFloating(onWorkspace workspace: Workspace) {
+        guard let area = monitor(showing: workspace.name)?.workArea ?? workspace.shownArea else { return }
+        for (id, managed) in windows where managed.workspace == workspace.name && managed.floating && !managed.isOutOfLayout {
+            guard let current = managed.floatFrame ?? currentFrame(of: id) else { continue }
+            let frame = FloatGeometry.unparked(current, corner: hiddenCorner(), in: area) ?? current
+            setFloatFrame(id, FloatGeometry.fitted(frame, in: area))
             applier.resend(id, pid: managed.info.pid)
         }
     }
@@ -1328,6 +1364,7 @@ final class WindowManager {
         hideSpecialIfEmpty(workspace.name)
         applier.forget(id)
         drift.forget(id)
+        minimumSizes.forget(id)
         events.emit("window_close", ["id": .number(Double(id))])
         if let returning, wasFocused { focus(returning) }
     }
@@ -1997,7 +2034,7 @@ final class WindowManager {
             for (id, frame) in workspace.engine.frames(in: context, focused: focusHere) {
                 let pseudo = workspace.kind == .tiling ? workspace.pseudo[id] : nil
                 let cell = pseudo.map { PixelFrame.centered($0, in: frame) } ?? frame
-                targets[id] = workspace.fullscreen == id ? monitor.workArea : cell
+                targets[id] = workspace.fullscreen == id ? monitor.workArea : minimumSizes.fitted(id, target: cell, area: monitor.workArea)
                 visible.insert(id)
             }
             if let full = workspace.fullscreen, windows[full] != nil { targets[full] = monitor.workArea }

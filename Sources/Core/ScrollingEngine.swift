@@ -275,14 +275,17 @@ public struct ScrollingEngine: LayoutEngine {
         }
 
         if command == .balance {
-            // The strip of the focused window; with no window in focus (or one outside the layout), every strip.
-            // The zones go back to the configured widths either way: they are what the two strips share.
+            // Both strips, whatever has the focus: a strip that stays too long would keep windows off screen.
+            // The zones go back to the configured widths: they are what the two strips share.
             let configured = Self.clampedVerticalWidth(settings.scrolling.vertical.width)
             let zoneChanged = abs(configured - verticalWidth) > 1e-9
             verticalWidth = configured
-            if let focused, let at = locate(focused) { return self[strip: at.strip].fit() || zoneChanged }
             let horizontalChanged = horizontal.fit()
             let verticalChanged = vertical.fit()
+            // The strips stay where they are now until the focus moves: `center = "always"` would slide the focused lane
+            // to the middle, and others off screen with it.
+            horizontal.hold = Hold(kind: .centered, focus: focused)
+            vertical.hold = Hold(kind: .centered, focus: focused)
             return horizontalChanged || verticalChanged || zoneChanged
         }
 

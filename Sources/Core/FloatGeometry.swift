@@ -53,6 +53,12 @@ public enum FloatGeometry {
         inside(CGRect(x: area.midX - frame.width / 2, y: area.midY - frame.height / 2, width: frame.width, height: frame.height), area)
     }
 
+    /// The frame cut to the size of the area and moved inside it, so that all of it shows. One that is inside stays.
+    public static func fitted(_ frame: CGRect, in area: CGRect) -> CGRect {
+        let size = CGSize(width: min(frame.width, area.width), height: min(frame.height, area.height))
+        return inside(CGRect(origin: frame.origin, size: size), area)
+    }
+
     /// Where a floating window goes when its frame is the parking place of a hidden workspace: the same size (cut to the
     /// area when larger), in the middle of the area. `nil` when the frame is not parked.
     public static func unparked(_ frame: CGRect, corner: CGPoint, in area: CGRect) -> CGRect? {

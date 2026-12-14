@@ -51,6 +51,22 @@ struct FloatGeometryTests {
         #expect(FloatGeometry.resized(frame, .height, by: 5000, in: area) == CGRect(x: 100, y: 0, width: 400, height: 600))
     }
 
+    @Test func fittingKeepsAWindowThatIsInsideTheArea() {
+        #expect(FloatGeometry.fitted(frame, in: area) == frame)
+    }
+
+    @Test func fittingPullsAWindowBackInsideTheArea() {
+        let out = CGRect(x: 800, y: -50, width: 400, height: 300)
+        #expect(FloatGeometry.fitted(out, in: area) == CGRect(x: 600, y: 0, width: 400, height: 300))
+        let gone = CGRect(x: -900, y: 2000, width: 400, height: 300)
+        #expect(FloatGeometry.fitted(gone, in: area) == CGRect(x: 0, y: 300, width: 400, height: 300))
+    }
+
+    @Test func fittingCutsAWindowThatIsBiggerThanTheArea() {
+        let big = CGRect(x: 100, y: 100, width: 1500, height: 900)
+        #expect(FloatGeometry.fitted(big, in: area) == area)
+    }
+
     @Test func centeringKeepsTheSize() {
         #expect(FloatGeometry.centered(frame, in: area) == CGRect(x: 300, y: 150, width: 400, height: 300))
     }

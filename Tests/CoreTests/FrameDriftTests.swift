@@ -23,6 +23,17 @@ struct FrameDriftTests {
         #expect(!r4)
     }
 
+    @Test func theRetriesRunOutForOneTargetOnly() {
+        var drift = FrameDrift()
+        let short = CGRect(x: 0, y: 0, width: 600, height: 800)
+        _ = drift.shouldResend(1, actual: short, sent: sent)
+        #expect(!drift.isExhausted(1, sent: sent))
+        _ = drift.shouldResend(1, actual: short, sent: sent)
+        #expect(drift.isExhausted(1, sent: sent))
+        #expect(!drift.isExhausted(1, sent: short))
+        #expect(!drift.isExhausted(2, sent: sent))
+    }
+
     @Test func aNewTargetStartsTheCountAgain() {
         var drift = FrameDrift()
         let short = CGRect(x: 0, y: 0, width: 600, height: 800)

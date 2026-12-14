@@ -143,7 +143,8 @@ extension ScrollingEngine {
         }
 
         mutating func setSize(of lane: Int, to fraction: Double) -> Bool {
-            let value = Self.clampedSize(fraction)
+            // `fit` can leave a lane under the minimum: a resize does not make it grow back when it is asked to shrink.
+            let value = min(max(fraction, min(Self.minSize, lanes[lane].size)), Self.maxSize)
             // A lone lane that filled the zone now shows the size that was chosen, even when it is the stored one.
             let wasFilling = fillsLone(lane)
             lanes[lane].userSized = true
@@ -181,20 +182,22 @@ extension ScrollingEngine {
             return true
         }
 
-        /// Every lane gets 1/N of the zone, so all of them fit at once. With more than 1/minSize lanes the share
-        /// stops at the minimum size. The windows of a stack get the same share of their lane.
+        /// Every lane gets 1/N of the zone, so all of them fit at once, however many there are: the minimum size is for a
+        /// resize, not for this. The windows of a stack get the same share of their lane. The strip goes back to its start.
         mutating func fit() -> Bool {
             guard !lanes.isEmpty else { return false }
             let before = lanes
+            let offset = scrollOffset
             // A maximized column takes its share like the others, and leaves its tabs.
             for index in lanes.indices {
                 guard let zoom = lanes[index].zoom else { continue }
                 lanes[index].tabbed = zoom.tabbed
                 lanes[index].zoom = nil
             }
-            _ = setEverySize(to: Self.clampedSize(1 / Double(lanes.count)))
+            _ = setEverySize(to: 1 / Double(lanes.count))
             for index in lanes.indices { _ = equalize(lane: index) }
-            return lanes != before
+            scrollOffset = 0
+            return lanes != before || offset != 0
         }
 
         mutating func matchSize(of lane: Int) -> Bool { setEverySize(to: lanes[lane].size) }
