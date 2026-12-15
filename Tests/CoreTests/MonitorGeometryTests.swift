@@ -170,4 +170,23 @@ struct FloatableFrameTests {
         #expect(!MonitorGeometry.isParked(CGRect(x: 1600, y: 100, width: 400, height: 300), corner: corner))
         #expect(MonitorGeometry.isParked(CGRect(x: 4071, y: 940, width: 400, height: 300), corner: corner))
     }
+
+    @Test func aFrameThatCoversADisplayIsFullscreenInTheMaking() {
+        let displays = [
+            CGRect(x: 0, y: 0, width: 1512, height: 982), CGRect(x: 1512, y: 0, width: 2560, height: 1440),
+        ]
+        #expect(MonitorGeometry.coversDisplay(CGRect(x: 1512, y: 0, width: 2560, height: 1440), displays: displays))
+        #expect(MonitorGeometry.coversDisplay(CGRect(x: 0.4, y: 0, width: 1511.6, height: 982), displays: displays))
+    }
+
+    @Test func aTileOrTheWorkAreaIsNotAFullDisplay() {
+        let displays = [
+            CGRect(x: 0, y: 0, width: 1512, height: 982), CGRect(x: 1512, y: 0, width: 2560, height: 1440),
+        ]
+        // The work area without the menu bar, a half tile, and a window as large as a display but somewhere else.
+        #expect(!MonitorGeometry.coversDisplay(CGRect(x: 0, y: 30, width: 1512, height: 952), displays: displays))
+        #expect(!MonitorGeometry.coversDisplay(CGRect(x: 0, y: 0, width: 756, height: 982), displays: displays))
+        #expect(!MonitorGeometry.coversDisplay(CGRect(x: 100, y: 100, width: 1512, height: 982), displays: displays))
+        #expect(!MonitorGeometry.coversDisplay(CGRect(x: 0, y: 0, width: 1512, height: 982), displays: []))
+    }
 }

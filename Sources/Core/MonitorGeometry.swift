@@ -57,6 +57,16 @@ public enum MonitorGeometry {
         frame.minX >= corner.x - 1
     }
 
+    /// The window covers a whole display, the menu bar strip included. wm never lays a window out there while the menu bar takes
+    /// room, so a window found at that frame was put there by its app: it is going into fullscreen, and the flag that says so
+    /// can come a moment after the frame.
+    public static func coversDisplay(_ frame: CGRect, displays: [CGRect]) -> Bool {
+        displays.contains { display in
+            abs(frame.minX - display.minX) <= 1 && abs(frame.minY - display.minY) <= 1
+                && abs(frame.width - display.width) <= 1 && abs(frame.height - display.height) <= 1
+        }
+    }
+
     /// `frame` moved the shortest way into `area`. A frame that is larger than the area lines up with its top-left corner.
     public static func clamped(_ frame: CGRect, in area: CGRect) -> CGRect {
         CGRect(
