@@ -157,6 +157,8 @@ final class SelectController {
         case "backspace":
             if !query.isEmpty { query.removeLast() }
             refresh()
+        case "v" where flags.contains(.maskCommand) && !control && !flags.contains(.maskAlternate):
+            paste()
         default:
             // Any other shortcut is the app's: the mode ends and the app gets it.
             if control || flags.contains(.maskAlternate) || flags.contains(.maskCommand) {
@@ -173,6 +175,15 @@ final class SelectController {
             refresh()
         }
         return true
+    }
+
+    /// Cmd-V in the search: the text of the clipboard goes to the end of the search, and the screen is searched for it.
+    private func paste() {
+        guard let text = NSPasteboard.general.string(forType: .string) else { return }
+        let next = TextPage.searchText(pasting: text, after: query)
+        guard next != query else { return }
+        query = next
+        refresh()
     }
 
     private func selectKey(_ key: String, flags: CGEventFlags) -> Bool {
@@ -292,7 +303,8 @@ final class SelectController {
             if matches.indices.contains(focused) { content.badges = [HintBadge(frame: matches[focused].frame, label: "", focused: true)] }
             let found = query.isEmpty ? "" : matches.isEmpty ? " \(query) · not found" : " \(query) · \(focused + 1)/\(matches.count)"
             var entries = page.words.isEmpty ? [LabelEntry(key: "esc", text: "no text here")]
-                : [LabelEntry(key: "abc", text: "search"), LabelEntry(key: "⏎", text: "select"), LabelEntry(key: "⇥", text: "next"),
+                : [LabelEntry(key: "abc", text: "search"), LabelEntry(key: "⌘V", text: "paste"), LabelEntry(key: "⏎", text: "select"),
+                   LabelEntry(key: "⇥", text: "next"),
                    LabelEntry(key: "esc", text: "close")]
             if cannotSee { entries.append(LabelEntry(key: "!", text: "Screen Recording is off: some windows are not read")) }
             content.note = LabelContent(badge: "select" + found, entries: entries)

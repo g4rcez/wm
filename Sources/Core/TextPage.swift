@@ -139,6 +139,20 @@ public struct TextPage: Sendable {
         return ranges
     }
 
+    /// The longest search text of `wm select`, typed or pasted.
+    public static let searchLimit = 200
+
+    /// The search text after a paste of `clipboard` at its end. The clipboard is read as words, as the page is: new lines, tabs and
+    /// runs of spaces become one space, and invisible characters go. A text that starts the search has no space before it. The
+    /// search is cut at `searchLimit` characters. `query` comes back as it was when there is nothing to paste.
+    public static func searchText(pasting clipboard: String, after query: String) -> String {
+        let string = clipboard as NSString
+        let words = wordRanges(of: string, in: NSRange(location: 0, length: string.length), limit: searchLimit).map { string.substring(with: $0) }
+        guard !words.isEmpty else { return query }
+        let pasted = words.joined(separator: " ")
+        return String((query + pasted).prefix(searchLimit))
+    }
+
     /// A window with this few words from the Accessibility API has its text in pixels: the OCR reads it.
     public static func needsOCR(wordCount: Int) -> Bool { wordCount < 8 }
 

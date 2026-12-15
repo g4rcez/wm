@@ -21,6 +21,32 @@ struct TextPageTests {
         return TextPage.wordRanges(of: string, in: NSRange(location: 0, length: string.length), limit: 100).map { string.substring(with: $0) }
     }
 
+    @Test func aPasteBecomesWordsSeparatedByOneSpace() {
+        #expect(TextPage.searchText(pasting: "  Save\n\tAs\r\n  \u{FEFF}file \u{200B}", after: "") == "Save As file")
+        #expect(TextPage.searchText(pasting: "one two", after: "x ") == "x one two")
+        #expect(TextPage.searchText(pasting: "one", after: "x") == "xone")
+    }
+
+    @Test func aPasteWithNothingToSearchChangesNothing() {
+        #expect(TextPage.searchText(pasting: "", after: "abc") == "abc")
+        #expect(TextPage.searchText(pasting: " \n\t\u{200E} ", after: "abc") == "abc")
+    }
+
+    @Test func aPasteStaysWithinTheLimit() {
+        let long = String(repeating: "a", count: 500)
+        #expect(TextPage.searchText(pasting: long, after: "").count == TextPage.searchLimit)
+        #expect(TextPage.searchText(pasting: long, after: String(repeating: "b", count: 150)).count == TextPage.searchLimit)
+        // Many words: only the first ones are read, and the search is still within the limit.
+        let many = Array(repeating: "ab", count: 400).joined(separator: " ")
+        #expect(TextPage.searchText(pasting: many, after: "").count <= TextPage.searchLimit)
+    }
+
+    @Test func aPastedLineIsFoundAcrossTheWordsOfThePage() {
+        let pasted = TextPage.searchText(pasting: "open\nfile", after: "")
+        #expect(page.matches(pasted).count == 1)
+        #expect(page.matches(TextPage.searchText(pasting: "SAVE   as", after: "")).count == 1)
+    }
+
     @Test func aWordStartsWithACharacterThatShows() {
         #expect(words(of: "\u{FEFF}Open \u{200B}the\u{200E} \u{FFFC}file\u{FFFC}now\u{200B}here") == ["Open", "the", "file", "now", "here"])
         #expect(words(of: "  a\tb\r\nc\u{00A0}d  ") == ["a", "b", "c", "d"])
