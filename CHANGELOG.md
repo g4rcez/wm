@@ -5,6 +5,8 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+## 1.2.6 - 2026-12-15
+
 ### Added
 
 - **`wm select` takes `Cmd+V` in the search.** The text of the clipboard goes to the end of the search and the screen is searched for
