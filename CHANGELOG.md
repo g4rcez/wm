@@ -5,6 +5,25 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+### Added
+
+- **`wm select` takes `Cmd+V` in the search.** The text of the clipboard goes to the end of the search and the screen is searched for
+  it, at once. New lines, tabs and runs of spaces in the pasted text become one space, so a text that was copied from a few lines
+  is found across them, and the search is cut at 200 characters. Before, `Cmd+V` ended the mode.
+
+### Fixed
+
+- **`brew upgrade` no longer freezes the keyboard and the mouse clicks.** wm listens with event taps, and macOS holds every key and
+  click for them. `brew upgrade` replaced the files of wm while the old wm still ran, and on a Mac where wm ran from Homebrew, keys
+  and clicks stopped (the pointer still moved) until wm was killed. Now the upgrade stops a running wm of an older version before it
+  touches any file, so nothing has to be done before the upgrade. Homebrew cannot start an app, so run `wm daemon start` once
+  after that upgrade. From then on wm looks at its own program once a second: when an upgrade or a reinstall replaces it or
+  removes it, wm lets go of the keys at once and starts the new version by itself.
+- **A stuck wm can no longer hold the keyboard and the mouse of the Mac for long.** A thread of its own now checks the main thread
+  of wm twice a second. When the main thread does not answer for two seconds, or the Accessibility permission is gone, it switches
+  the event taps off, so the keys and clicks reach the apps again, and it switches them on when wm answers. The log says
+  `the event taps went off` when it happens.
+
 ## 1.2.5 - 2026-12-14
 
 ### Fixed
