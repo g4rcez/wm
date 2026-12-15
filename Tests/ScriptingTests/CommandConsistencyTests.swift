@@ -47,6 +47,20 @@ struct CommandConsistencyTests {
         #expect(stop.lowerBound < server.lowerBound)
     }
 
+    /// Textual on purpose: `App` has no test target. `brew upgrade` replaces the files of the running daemon while its event taps are
+    /// on, so the taps must go before the new build is started, and nothing may install them again during the hand over.
+    @Test func anUpgradeRemovesTheEventTapsBeforeTheNewBuildStarts() throws {
+        let main = try repositoryFile("Sources/App/main.swift")
+        let body = try #require(main.components(separatedBy: "private func installChanged").dropFirst().first)
+        let stop = try #require(body.range(of: "controller.stopListening()"))
+        let handOver = try #require(body.range(of: "handOver(before:"))
+        #expect(stop.lowerBound < handOver.lowerBound)
+        let checked = try #require(main.components(separatedBy: "private func accessibilityChecked").dropFirst().first)
+        let guardRange = try #require(checked.range(of: "guard !handingOver"))
+        let action = try #require(checked.range(of: "KeyTapAccess.action"))
+        #expect(guardRange.lowerBound < action.lowerBound)
+    }
+
     @Test func snapPlacesAreCompletedFromTheSnapPlaces() {
         #expect(completed(["window", "snap", ""]) == Set(SnapPlace.allCases.map(\.rawValue)))
     }

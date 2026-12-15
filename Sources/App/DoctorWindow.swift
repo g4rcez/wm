@@ -22,10 +22,10 @@ final class DoctorWindow: NSObject {
     /// `brew upgrade` deletes the folder that this wm runs from: the stable path then holds the new `wm`, which finds this
     /// daemon out of date and restarts it.
     private var cli: URL? {
-        guard Bundle.main.bundleURL.pathExtension == "app" else {
-            return Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("wm")
-        }
-        return URL(fileURLWithPath: stableBundlePath(Bundle.main.bundlePath)).appendingPathComponent("Contents/MacOS/wm")
+        successorCLI(
+            bundlePath: Bundle.main.bundlePath, isAppBundle: Bundle.main.bundleURL.pathExtension == "app",
+            executableDirectory: Bundle.main.executableURL?.deletingLastPathComponent().path
+        ).map { URL(fileURLWithPath: $0) }
     }
 
     func show() {

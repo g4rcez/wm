@@ -14,6 +14,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let secureInput = SecureInputWatcher()
     private var watcher: ConfigWatcher?
     private var accessibility: AccessibilityWatcher?
+    private var installWatcher: InstallWatcher?
+    /// The files of this daemon were replaced or deleted (`brew upgrade`): the taps stay off while it hands over to the new build.
+    private var handingOver = false
     private var windowControlStarted = false
     /// macOS refused the taps although the permission is there: wm tries again, and says so once.
     private var keyTapRefused = false
@@ -87,6 +90,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task.detached { _ = controller!.reload() }
         }
         Task.detached { [controller] in _ = controller!.reload(notify: false) }
+        // `brew upgrade` replaces the files that this daemon runs from, with its taps on: it must let go of the keys and start the new build.
+        let installWatcher = InstallWatcher { [weak self] change in self?.installChanged(change) }
+        self.installWatcher = installWatcher
+        installWatcher.start()
         // wm moves no window until the user has pressed Start in the setup window, once.
         if Onboarding.isDone() {
             awaitAccessibility()
@@ -190,6 +197,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func accessibilityChecked(trusted: Bool) {
+        // A hand over keeps the taps off: the files of this daemon are gone, and a tap of a process that is about to quit blocks the Mac.
+        guard !handingOver else { return }
         switch KeyTapAccess.action(trusted: trusted, listening: controller.keyTapRunning) {
         case .start: startListening()
         case .stop:
@@ -198,6 +207,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Log.write(.warn, "Accessibility permission was removed: wm stopped listening for keys", source: "input", prefix: "wmd")
         // A tap that macOS disabled while the permission was away for a moment listens again.
         case .keep: if trusted { controller.input.tap.reenable() }
+        }
+    }
+
+    /// The program of this daemon was replaced (an upgrade or a reinstall) or deleted. The taps go first, before anything that waits:
+    /// they are active and run on this thread, and the Mac holds every key and click for them. Then the new build takes over.
+    private func installChanged(_ change: InstallChange) {
+        handingOver = true
+        controller.stopListening()
+        menu.setError("wm was updated: starting the new version")
+        Log.write(.info, "the files of this daemon were \(change == .removed ? "removed" : "replaced"): handing over to the new build", source: "daemon", prefix: "wmd")
+        handOver(before: Date().addingTimeInterval(60))
+    }
+
+    /// Runs `wm daemon stop` and `wm daemon start` of the new build, from a shell that outlives this process. A missing `wm` may be
+    /// the moment between the two steps of an upgrade: it waits for it, and quits when it does not come.
+    private func handOver(before deadline: Date) {
+        let cli = successorCLI(
+            bundlePath: Bundle.main.bundlePath, isAppBundle: Bundle.main.bundleURL.pathExtension == "app",
+            executableDirectory: Bundle.main.executableURL?.deletingLastPathComponent().path)
+        guard let cli, FileManager.default.isExecutableFile(atPath: cli) else {
+            guard Date() < deadline else {
+                Log.write(.warn, "no new wm to hand over to: quitting", source: "daemon", prefix: "wmd")
+                NSApp.terminate(nil)
+                return
+            }
+            Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.handOver(before: deadline) }
+            }
+            return
+        }
+        // `stop` makes this process quit; the shell goes on and `start` opens the new app.
+        let shell = Process()
+        shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+        shell.arguments = ["-c", "\"$0\" daemon stop; \"$0\" daemon start", cli]
+        shell.standardInput = FileHandle.nullDevice
+        shell.standardOutput = FileHandle.nullDevice
+        shell.standardError = FileHandle.nullDevice
+        do {
+            try shell.run()
+        } catch {
+            Log.write(.error, "cannot start the new wm (\(cli)): \(error)", source: "daemon", prefix: "wmd")
+            menu.setError("wm was updated: run `wm daemon stop`, then `wm daemon start`")
         }
     }
 

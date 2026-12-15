@@ -46,3 +46,46 @@ public func needsRestart(
 private func resolved(_ path: String) -> String {
     URL(fileURLWithPath: path).resolvingSymlinksInPath().path
 }
+
+/// Which file a path was when the daemon started: the device and the inode, so a file that replaces another at the same path is
+/// told apart from it.
+public struct FileIdentity: Equatable, Sendable {
+    public var device: UInt64
+    public var inode: UInt64
+
+    public init(device: UInt64, inode: UInt64) {
+        self.device = device
+        self.inode = inode
+    }
+
+    /// The file at `path`, following symlinks (the `opt` path of Homebrew is one); `nil` when there is none.
+    public static func of(path: String) -> FileIdentity? {
+        var info = stat()
+        guard stat(path, &info) == 0 else { return nil }
+        return FileIdentity(device: UInt64(info.st_dev), inode: UInt64(info.st_ino))
+    }
+}
+
+/// What happened to the program that a running daemon was started from.
+public enum InstallChange: Equatable, Sendable {
+    case unchanged
+    /// Another file is at the path now: `brew upgrade` or `brew reinstall` put a new build there.
+    case replaced
+    /// Nothing is at the path any more: the old version was deleted, or wm was uninstalled.
+    case removed
+
+    /// `launched` is the program when the daemon started, `now` is what the path is today. A daemon that knew no program (it did not
+    /// start from a file) has nothing to compare.
+    public static func between(launched: FileIdentity?, now: FileIdentity?) -> InstallChange {
+        guard let launched else { return .unchanged }
+        guard let now else { return .removed }
+        return now == launched ? .unchanged : .replaced
+    }
+}
+
+/// The `wm` that a daemon of this bundle should hand over to when its own files go away: the one at the stable path. `brew upgrade`
+/// deletes the folder that the daemon runs from, and the stable path then holds the new build.
+public func successorCLI(bundlePath: String, isAppBundle: Bool, executableDirectory: String?) -> String? {
+    guard isAppBundle else { return executableDirectory.map { $0 + "/wm" } }
+    return stableBundlePath(bundlePath) + "/Contents/MacOS/wm"
+}
