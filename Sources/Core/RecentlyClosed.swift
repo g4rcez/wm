@@ -4,7 +4,7 @@ import Foundation
 /// Where the windows of an app were when the app quit, for a while. An app that comes back (an update, a crash, a quit and an
 /// open) restores its windows as new windows, with new ids: without this they would open on the workspace that shows then,
 /// which looks like wm moved them. A window of the same app that opens again takes the place of the closed one with its title,
-/// else the first closed one.
+/// else the first closed one; it keeps the workspace of that one, and its floating state only when the title is the same.
 ///
 /// Only a window from a new process of the app counts: a window that the same process opens (Cmd-N after closing a document)
 /// is a new window, and opens where the user is.
@@ -61,13 +61,26 @@ public struct RecentlyClosed: Sendable {
 
     /// The place of a closed window that a new window of `bundleID` from process `pid` takes, and that place is used up.
     public mutating func take(bundleID: String, pid: pid_t, title: String, now: TimeInterval) -> Place? {
+        takeMatch(bundleID: bundleID, pid: pid, title: title, now: now)?.place
+    }
+
+    /// A place that a new window takes, and whether the closed window had the same title. Without the title the pair is only
+    /// "a window of the same app": the workspace is a good guess, but its floating state and its frame belong to that closed
+    /// window (a popup, say), not to this one.
+    public struct Match: Sendable, Equatable {
+        public var place: Place
+        public var sameTitle: Bool
+    }
+
+    public mutating func takeMatch(bundleID: String, pid: pid_t, title: String, now: TimeInterval) -> Match? {
         prune(now)
         let candidates = places.enumerated().compactMap { index, entry -> RestoreCandidate? in
             guard entry.place.bundleID == bundleID, entry.place.pid != pid, now - entry.closed <= Self.keep else { return nil }
             return RestoreCandidate(key: index, bundleID: bundleID, title: entry.place.title, order: entry.order)
         }
         guard let best = bestRestoreMatch(bundleID: bundleID, title: title, among: candidates) else { return nil }
-        return places.remove(at: best.key).place
+        let sameTitle = !title.isEmpty && best.title == title
+        return Match(place: places.remove(at: best.key).place, sameTitle: sameTitle)
     }
 
     private mutating func prune(_ now: TimeInterval) {

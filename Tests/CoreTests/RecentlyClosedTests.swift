@@ -77,4 +77,26 @@ struct RecentlyClosedTests {
         closed.add(place("doc", "3"), now: 1000)
         #expect(closed.take(bundleID: "com.rex", pid: 11, title: "doc", now: 1000 + RecentlyClosed.keep - 1)?.workspace == "3")
     }
+
+    @Test func aPlaceTakenByTheSameTitleSaysSo() {
+        var closed = RecentlyClosed()
+        closed.add(place("notes", "5", floating: true), now: 0)
+        let match = closed.takeMatch(bundleID: "com.rex", pid: 11, title: "notes", now: 10)
+        #expect(match?.sameTitle == true)
+        #expect(match?.place.floating == true)
+    }
+
+    @Test func aPlaceTakenWithoutATitleMatchIsOnlyAWindowOfTheSameApp() {
+        var closed = RecentlyClosed()
+        closed.add(place("popup", "2", floating: true), now: 0)
+        let match = closed.takeMatch(bundleID: "com.rex", pid: 11, title: "main", now: 10)
+        #expect(match?.sameTitle == false)
+        #expect(match?.place.workspace == "2")
+    }
+
+    @Test func aWindowWithoutATitleNeverMatchesByTitle() {
+        var closed = RecentlyClosed()
+        closed.add(place("", "2", floating: true), now: 0)
+        #expect(closed.takeMatch(bundleID: "com.rex", pid: 11, title: "", now: 10)?.sameTitle == false)
+    }
 }
