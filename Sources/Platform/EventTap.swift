@@ -55,6 +55,9 @@ public final class EventTap: @unchecked Sendable {
     private var pointerPort: CFMachPort?
     private var pointerWanted = false
     private var sources: [CFRunLoopSource] = []
+    /// The taps that are installed, for `suspendFromAnyThread()`: the only part of this class that another thread reads.
+    private let liveLock = NSLock()
+    private var live: [CFMachPort] = []
 
     /// Types a key: a press and a release. The events carry `ownEventTag`, so this tap does not treat them as hotkeys.
     public static func post(keyCode: Int, flags: CGEventFlags) {
@@ -123,10 +126,13 @@ public final class EventTap: @unchecked Sendable {
     /// Removes the taps. An active tap of a process that lost the Accessibility permission blocks all input of the Mac, so the
     /// app calls this as soon as the permission goes away. `start()` installs the taps again.
     @MainActor public func stop() {
-        for old in [port, pointerPort] {
-            guard let old else { continue }
-            CGEvent.tapEnable(tap: old, enable: false)
-            CFMachPortInvalidate(old)
+        liveLock.withLock {
+            for old in [port, pointerPort] {
+                guard let old else { continue }
+                CGEvent.tapEnable(tap: old, enable: false)
+                CFMachPortInvalidate(old)
+            }
+            live = []
         }
         for source in sources { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         sources = []
@@ -179,8 +185,24 @@ public final class EventTap: @unchecked Sendable {
         port = created
         CGEvent.tapEnable(tap: created, enable: true)
         pointerPort = create(1 << CGEventType.mouseMoved.rawValue, at: location)
+        liveLock.withLock { live = [created, pointerPort].compactMap { $0 } }
         setPointerTracking(pointerWanted)
         return true
+    }
+
+    /// Switches the taps off from any thread, at once. An active tap holds every key and click of the Mac until this process
+    /// answers: when the main thread is stuck, or macOS does not trust this process any more, only another thread can let go.
+    /// `resume()` switches them on again, on the main thread.
+    public func suspendFromAnyThread() {
+        liveLock.withLock {
+            for port in live { CGEvent.tapEnable(tap: port, enable: false) }
+        }
+    }
+
+    /// Takes the taps back after `suspendFromAnyThread()`. Key ups that came in the meantime are lost, as when macOS switches a tap off.
+    @MainActor public func resume() {
+        reenable()
+        onReenabled?()
     }
 
     /// Turns the taps on again, in case macOS switched them off without a word.

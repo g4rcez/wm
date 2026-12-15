@@ -17,6 +17,8 @@ final class AppController: HostBridge, @unchecked Sendable {
     private let broadcaster = Broadcaster()
     private(set) var input: InputRouter!
     @MainActor var keyTapRunning = false
+    /// Lets go of the taps when the main thread is stuck or the permission is gone: see `TapWatchdogRunner`.
+    @MainActor private lazy var tapWatchdog = TapWatchdogRunner(tap: input.tap)
     private(set) var switcher: SwitcherController!
     @MainActor private var idleWatcher: IdleWatcher!
     @MainActor private var wallpaper: WallpaperSwitcher!
@@ -866,6 +868,7 @@ final class AppController: HostBridge, @unchecked Sendable {
     @MainActor func startListening() -> Bool {
         keyTapRunning = input.start()
         guard keyTapRunning else { return false }
+        tapWatchdog.start()
         input.tap.setPointerTracking(manager.settings.focusFollowsMouse.enabled)
         applySystemShortcuts()
         return true
@@ -873,6 +876,7 @@ final class AppController: HostBridge, @unchecked Sendable {
 
     /// Removes the key taps and gives macOS its shortcuts back.
     @MainActor func stopListening() {
+        tapWatchdog.stop()
         input.stop()
         keyTapRunning = false
         restoreSystemShortcuts()
