@@ -158,6 +158,12 @@ final class WindowManager {
     private var minimumSizes = MinimumSizes()
     /// A check of the real frames that is waiting to run.
     private var driftCheck: Task<Void, Never>?
+    /// How many times a tiled window found over a whole display was looked at again, to see whether it is going fullscreen.
+    private var coverChecks: [WindowID: Int] = [:]
+    /// A window that opened a moment ago, and whether it floated: for a short time a change of its title matches the rules again.
+    private var openingRuleCheck: [WindowID: (until: TimeInterval, opened: Bool)] = [:]
+    /// A fullscreen animation takes about a second, and the flag that says so can come after the frame.
+    private static let coverRechecks = 4
     private let border = BorderOverlay()
     private let backdrop = SpecialBackdrop()
     private let dimOverlay = DimOverlay()
@@ -424,6 +430,20 @@ final class WindowManager {
               // A window that the user drags by its title bar is where the user puts it, until the drop.
               titleBarPress?.id != info.id, dragDrop?.dragged != info.id,
               animator.isSettled(info.id), !applier.isGliding(info.id), let sent = applier.sentFrame(info.id) else { return }
+        // A window over a whole display, menu bar included, was put there by its app: it is going into fullscreen, and the flag
+        // that says so comes a moment later. Writing the tile now would pull it out of the animation. The window is looked at
+        // again a few times; one that stays there without the flag (a borderless fullscreen) is left as the app has it.
+        let displays = monitors.map(\.frame)
+        if MonitorGeometry.coversDisplay(info.frame, displays: displays), !MonitorGeometry.coversDisplay(sent, displays: displays) {
+            let checks = coverChecks[info.id, default: 0]
+            if checks < Self.coverRechecks {
+                coverChecks[info.id] = checks + 1
+                Log.write(.debug, "window \(info.id) (\(info.appName)) covers a whole display: waiting to see whether it goes fullscreen", source: "layout", prefix: "wmd")
+                checkDriftSoon()
+            }
+            return
+        }
+        coverChecks[info.id] = nil
         minimumSizes.observe(info.id, actual: info.frame.size)
         guard drift.shouldResend(info.id, actual: info.frame, sent: sent) else {
             // The app will not take the size: it moves inside the screen, at the relayout after this.
@@ -519,7 +539,10 @@ final class WindowManager {
                 }
                 if parked, managed.floating { bringBackFromCorner(info, managed) }
                 resendIfDrifted(info, managed)
-                if titleChanged { reevaluateDynamicRules(info.id) }
+                if titleChanged {
+                    reevaluateDynamicRules(info.id)
+                    recheckOpeningRule(info.id)
+                }
                 continue
             }
             detect(info)
@@ -600,10 +623,13 @@ final class WindowManager {
         // window that the app had before, not the workspace that shows now.
         // A window that the app left out of its list and lists again has the same id: it goes back where it was.
         let uptime = ProcessInfo.processInfo.systemUptime
-        let reopened = didFirstScan
-            ? recentlyClosed.takeSame(id: info.id, pid: info.pid, now: uptime)
-                ?? recentlyClosed.take(bundleID: info.bundleID, pid: info.pid, title: info.title, now: uptime)
-            : nil
+        let sameWindow = didFirstScan ? recentlyClosed.takeSame(id: info.id, pid: info.pid, now: uptime) : nil
+        let byApp = didFirstScan && sameWindow == nil
+            ? recentlyClosed.takeMatch(bundleID: info.bundleID, pid: info.pid, title: info.title, now: uptime) : nil
+        let reopened = sameWindow ?? byApp?.place
+        // The workspace of a closed window of the app is a fair guess for a new one. Its floating state and frame are its own:
+        // they pass on only to the window itself, or to one with the same title.
+        let reopenedIsThis = sameWindow != nil || byApp?.sameTitle == true
         let remembered = didFirstScan ? memory.match(app: info.bundleID, title: info.title) : nil
         let host = didFirstScan && remembered == nil && rule?.workspace == nil && rule?.monitor == nil ? swallowHost(for: info) : nil
         let last = didFirstScan && remembered == nil && settings.floating.rememberPosition && rule?.float == true && rule?.size == nil
@@ -620,9 +646,9 @@ final class WindowManager {
         let opening = workspace(workspaceName)
         let layout = rule?.layout.flatMap { opening.engine.windows.isEmpty ? $0 : nil } ?? opening.kind
         let floatsByDefault = layout == .floating
-        var floating = reopened?.floating ?? remembered?.floating ?? host.flatMap { windows[$0]?.floating } ?? (info.kind == .floating || (rule?.float ?? floatsByDefault))
+        var floating = (reopenedIsThis ? reopened?.floating : nil) ?? remembered?.floating ?? host.flatMap { windows[$0]?.floating } ?? (info.kind == .floating || (rule?.float ?? floatsByDefault))
         var floatFrame: CGRect?
-        if let reopened, floating, let frame = reopened.floatFrame {
+        if reopenedIsThis, let reopened, floating, let frame = reopened.floatFrame {
             floatFrame = frame
         } else if let remembered {
             if floating, let frame = remembered.frame, let area = monitor?.workArea { floatFrame = WindowMemory.absolute(frame, in: area) }
@@ -662,6 +688,15 @@ final class WindowManager {
         windows[info.id]?.borderColors = rule?.border
         windows[info.id]?.dim = rule?.dim
         pendingOnEmpty.remove(workspaceName)
+        if didFirstScan, remembered == nil, !reopenedIsThis, host == nil, !info.isFullscreen, hasTitleRule(for: info) {
+            openingRuleCheck[info.id] = (until: uptime + OpeningRuleCheck.window, opened: floating)
+            // Nothing tells wm that a title changed, so it looks again while the title may still settle.
+            for delay in [0.5, 1.5] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    MainActor.assumeIsolated { self?.scheduleRefresh() }
+                }
+            }
+        }
         if didFirstScan {
             let app = info.bundleID.isEmpty ? "(no bundle id)" : info.bundleID
             Log.write(
@@ -1271,6 +1306,50 @@ final class WindowManager {
         }
     }
 
+    /// A rule of the app looks at the title, which the app may still be changing.
+    private func hasTitleRule(for info: WindowInfo) -> Bool {
+        rules.contains { rule in
+            guard rule.title != nil else { return false }
+            var ignoringTitle = rule
+            ignoringTitle.title = nil
+            return ignoringTitle.matches(
+                bundleID: info.bundleID, appName: info.appName, title: info.title,
+                role: info.role, subrole: info.subrole, identifier: info.identifier)
+        }
+    }
+
+    /// Whether the rules float a window of this shape, as `detect` decides it for a new window.
+    private func rulesFloat(_ info: WindowInfo, layout: LayoutKind) -> Bool {
+        let rule = matchingRule(info)
+        if rule?.size != nil || rule?.center == true { return rule?.float != false }
+        return info.kind == .floating || (rule?.float ?? (layout == .floating))
+    }
+
+    /// The title of a window that opened a moment ago changed: the rules that look at the title are matched again, so that the
+    /// first title, drawn before the app finished, does not float a normal window or tile a popup for good.
+    private func recheckOpeningRule(_ id: WindowID) {
+        guard let check = openingRuleCheck[id], let managed = windows[id], !managed.isOutOfLayout else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let elapsed = OpeningRuleCheck.window - (check.until - now)
+        guard elapsed <= OpeningRuleCheck.window else {
+            openingRuleCheck[id] = nil
+            return
+        }
+        let layout = workspace(managed.workspace).kind
+        guard let floating = OpeningRuleCheck.revisedFloat(
+            opened: check.opened, now: rulesFloat(managed.info, layout: layout), current: managed.floating, elapsed: elapsed)
+        else { return }
+        openingRuleCheck[id] = nil
+        Log.write(.debug, "rule re-checked on the title of window \(id) (\(managed.info.appName)): floating=\(floating)", source: "window")
+        setFloating(id, floating)
+        let rule = matchingRule(managed.info)
+        if floating, rule?.size != nil || rule?.center == true,
+           let area = (monitor(showing: managed.workspace) ?? focusedMonitor)?.workArea {
+            let frame = currentFrame(of: id) ?? managed.info.frame
+            setFloatFrame(id, Self.ruleFloatFrame(size: rule?.size, center: rule?.center == true, from: frame, in: area))
+        }
+    }
+
     private func applyDynamic(_ rule: WindowRule, to id: WindowID) {
         guard let managed = windows[id] else { return }
         if dynamicSaved[id] == nil { dynamicSaved[id] = (floating: managed.floating, floatFrame: managed.floatFrame, border: managed.borderColors, dim: managed.dim) }
@@ -1343,6 +1422,8 @@ final class WindowManager {
         let returning = giveBackTerminal(of: id, managed)
         swallowedAt[id] = nil
         goneSince[id] = nil
+        coverChecks[id] = nil
+        openingRuleCheck[id] = nil
         placedSpace[id] = nil
         movingUntil[id] = nil
         lastVisible.remove(id)
@@ -1473,6 +1554,9 @@ final class WindowManager {
             ) { name in hasShownApp(name) }
             if !hiding.isEmpty { setSpecials(specials.filter { !hiding.contains($0.key) }) }
         } else if !isNative, let monitor = focusedMonitor {
+            Log.write(
+                .debug, "focus of window \(id) (\(managed.info.appName)) shows workspace \(managed.workspace) on the focused monitor, which showed \(monitor.workspace)",
+                source: "focus")
             showWorkspace(managed.workspace, on: monitor.id, focusWindow: false)
         }
         publishStatus()
