@@ -198,7 +198,7 @@ With Homebrew, the formula in [g4rcez/homebrew-tap](https://github.com/g4rcez/ho
 ```sh
 brew install g4rcez/tap/wm
 wm daemon start
-# later: brew upgrade g4rcez/tap/wm && wm daemon reload   (the permissions stay; reload restarts wm from the new build)
+# later: brew upgrade g4rcez/tap/wm   (the permissions stay; the running wm restarts itself; from 1.2.5 or older: wm daemon start)
 ```
 
 Or build it yourself:

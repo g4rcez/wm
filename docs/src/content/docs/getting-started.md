@@ -45,8 +45,8 @@ wm daemon start
 You grant the permissions once, at the first start. To upgrade, and keep them:
 
 ```sh
-brew upgrade g4rcez/tap/wm
-wm daemon reload    # the running wm is the old build: this restarts it from the new one, and loads the new features and mappings
+brew upgrade g4rcez/tap/wm    # the running wm sees that its files were replaced, lets go of the keys and restarts from the new build by itself
+wm daemon start               # only once, after the upgrade from wm 1.2.5 or older: the upgrade stops that wm (it cannot restart itself)
 ```
 
 If you installed wm with Homebrew at 0.5.1 or older, or built it yourself, macOS holds a grant for the old signature. Clear it once: stop wm with `wm daemon stop`, run `tccutil reset Accessibility local.wm` (and `tccutil reset ScreenCapture local.wm` for Screen Recording), then `wm daemon start` and grant again. Stop wm first: a wm older than this fix that loses the permission while it runs can block the keyboard and the mouse.
@@ -108,7 +108,7 @@ wm lsp --write                # once: completion for init.lua in your editor
 ```sh
 wm daemon start    # starts wm.app in the background and returns when the daemon answers
 wm daemon status   # whether it runs, the workspace, the mode, the window count
-wm daemon reload   # loads the config again; after `brew upgrade wm` it restarts wm from the new build (the permissions stay)
+wm daemon reload   # loads the config again; it also restarts wm from the new build when it is another one (the permissions stay)
 wm daemon stop     # quits wm; hidden windows come back on screen
 wmd --background   # from a terminal: a detached daemon that survives closing the terminal
 ```

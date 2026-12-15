@@ -51,7 +51,7 @@ Releases are made on the Mac that holds the Developer ID certificate, not in CI.
 3. checks what was published, with fresh downloads: the tag is on `main`, the asset and its checksum are on the GitHub release,
    the formula in the tap names exactly that asset and checksum, and the app in the asset prints `wm X.Y.Z (commit <hash>)` for
    the commit of the tag;
-4. upgrades this Mac with `brew upgrade g4rcez/tap/wm`, loads the new daemon with `wm daemon reload` and checks that the
+4. upgrades this Mac with `brew upgrade g4rcez/tap/wm`, makes sure that the new daemon runs (`wm daemon start`, `wm daemon reload`) and checks that the
    installed `wm` and the running daemon are that version and commit. It warns when another copy of `wm` comes first in `PATH`.
 
 `make publish DRY_RUN=1` stops after the dry run of `release.sh` and publishes nothing. `make publish INSTALL=0` skips step 4.
@@ -117,7 +117,7 @@ run step 3 again. Keep that `.p12` and its password somewhere safe, and never co
 
 macOS keeps the Accessibility and Screen Recording grants of an app by its designated requirement. For a Developer ID signature it
 names the bundle id and the Team ID. It is the same for every release, also after the certificate is renewed: users grant the
-permissions once, and `brew upgrade wm` plus `wm daemon reload` is all an update needs. `scripts/signing-team-id` picks the
+permissions once, and `brew upgrade wm` is all an update needs. `scripts/signing-team-id` picks the
 certificate, `scripts/designated-requirement` pins the requirement, and the release stops when the app has another one. A new
 team or bundle id makes every user grant the permissions again: change the pin only when you mean that.
 

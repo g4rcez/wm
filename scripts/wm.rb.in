@@ -19,6 +19,9 @@ class Wm < Formula
   # macOS keeps the permissions of wm by its signature: Homebrew must leave the signed app as it is.
   skip_clean "wm.app"
 
+  # The first release whose daemon hands over to a new build by itself when its files are replaced (InstallWatcher).
+  SELF_UPGRADING_SINCE = Version.new("1.2.6").freeze
+
   def install
     if build.head?
       # Homebrew already sandboxes the build, and SwiftPM cannot nest its own sandbox in it.
@@ -31,8 +34,12 @@ class Wm < Formula
       ) do
         system "./build-app.sh", "release"
       end
+      # Stop an old daemon only after the long build, so that wm is off for the shortest time. Its files are still
+      # there. macOS holds every key and click for a daemon whose app is replaced under it.
+      stop_old_daemons
       prefix.install ".build/wm.app"
     else
+      stop_old_daemons
       prefix.install "wm.app"
     end
 
@@ -46,8 +53,8 @@ class Wm < Formula
     <<~EOS
       Start wm with:
         wm daemon start
-      After an upgrade, restart it with:
-        wm daemon reload
+      An upgrade from 1.2.5 or older stops the running wm before it replaces it (Homebrew cannot start an app, so run
+      `wm daemon start` once). From then on wm restarts itself after an upgrade.
 
       macOS asks for Accessibility at the first start. Releases are signed with one Developer ID and notarized, so
       upgrades keep the permissions. If you come from 0.5.1 or older (or a --HEAD build), clear its stale grants once:
@@ -59,6 +66,48 @@ class Wm < Formula
       start_at_login uses this path, which stays the same through upgrades:
         #{opt_prefix}/wm.app
     EOS
+  end
+
+  private
+
+  # Quits the wm daemons of this Homebrew prefix that cannot hand over to a new build by themselves. A copy that
+  # runs from elsewhere (/Applications, a build folder) is not Homebrew's to stop. The signal lets the daemon remove
+  # its event taps first of all; one that does not quit in time is killed, which frees the keys and clicks as well.
+  def stop_old_daemons
+    prefixes = [HOMEBREW_PREFIX/"Cellar/wm", HOMEBREW_PREFIX/"opt/wm"].map { |path| "#{path}/" }
+    pids = Utils.safe_popen_read("/bin/ps", "-axo", "pid=,comm=").lines.filter_map do |line|
+      pid, command = line.strip.split(/\s+/, 2)
+      next if command.nil? || !command.end_with?("/wmd")
+      next if prefixes.none? { |prefix| command.start_with?(prefix) }
+
+      # A path without a version (the opt link, a HEAD build) is treated as old.
+      version = command[%r{/Cellar/wm/(\d[^/]*)/}, 1]
+      next if version && Version.new(version) >= SELF_UPGRADING_SINCE
+
+      pid.to_i
+    end
+    return if pids.empty?
+
+    pids.each { |pid| signal_daemon("TERM", pid) }
+    50.times do
+      break unless pids.any? { |pid| daemon_alive?(pid) }
+
+      sleep 0.2
+    end
+    pids.each { |pid| signal_daemon("KILL", pid) if daemon_alive?(pid) }
+  end
+
+  def signal_daemon(name, pid)
+    Process.kill(name, pid)
+  rescue Errno::ESRCH
+    nil
+  end
+
+  def daemon_alive?(pid)
+    Process.kill(0, pid)
+    true
+  rescue Errno::ESRCH
+    false
   end
 
   test do

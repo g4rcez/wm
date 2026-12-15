@@ -12,8 +12,8 @@
 #   3. checks what was published, with fresh downloads and not with what the release left on this Mac: the tag is on main, the asset
 #      and its checksum are on the release, the tap formula names exactly that asset and checksum, and the app in the asset prints
 #      the version and the commit of the tag;
-#   4. upgrades this Mac through Homebrew, loads the new daemon (`wm daemon reload`) and checks that the installed `wm` and the
-#      running daemon are exactly the new version and commit.
+#   4. upgrades this Mac through Homebrew, makes sure that the new daemon runs (`wm daemon start`, `wm daemon reload`) and checks
+#      that the installed `wm` and the running daemon are exactly the new version and commit.
 #
 # --dry-run stops after the checks of step 1 and the dry run of scripts/release.sh; it pushes and publishes nothing.
 # --no-install skips step 4 (a release made from a Mac that is not the one that runs wm).
@@ -170,10 +170,18 @@ if [ "$install" = 1 ]; then
     # `brew update` fails when any tap on this Mac is broken (a deleted repository, say), even though g4rcez/tap was updated. The release
     # is already published here, so a failed update is a warning: the upgrade below and check_local still prove the new version is in.
     brew update --quiet || echo "warning: brew update failed (see above); upgrading with the taps as they are"
-    if brew list --versions wm >/dev/null 2>&1; then brew upgrade g4rcez/tap/wm; else brew install g4rcez/tap/wm; fi
     brew_wm="$(brew --prefix)/bin/wm"
-    # A daemon that runs is switched to the new build; one that does not run stays off.
-    if "$brew_wm" daemon status >/dev/null 2>&1; then "$brew_wm" daemon reload; sleep 2; fi
+    # Whether wm runs now: the upgrade stops a daemon of 1.2.5 or older, and one of a later version restarts itself.
+    daemon_ran=""
+    if [ -x "$brew_wm" ] && "$brew_wm" daemon status >/dev/null 2>&1; then daemon_ran=1; fi
+    if brew list --versions wm >/dev/null 2>&1; then brew upgrade g4rcez/tap/wm; else brew install g4rcez/tap/wm; fi
+    # A daemon that ran is running the new build; one that did not run stays off.
+    if [ -n "$daemon_ran" ]; then
+        sleep 3
+        "$brew_wm" daemon start
+        "$brew_wm" daemon reload
+        sleep 2
+    fi
     check_local "$version"
 fi
 

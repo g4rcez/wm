@@ -445,8 +445,8 @@ public let commandSections: [CommandSection] = [
             details: "The exit code tells a script whether wm runs: 0 when it does, 1 when it does not.",
             example: "wm daemon status || wm daemon start"),
         CommandSpec(
-            "daemon reload", "", "", "Load the config; after an upgrade, run the new build.",
-            details: "Reads init.lua again. A value that `wm set` changed goes back to what the config says. When the running wm is an older build than this `wm` (after `brew upgrade wm`), it restarts wm from the new one instead: the Accessibility and Screen Recording permissions stay. When this `wm` is older than the running wm (an old copy earlier in PATH),\nit refuses: that would go back to the old version.",
+            "daemon reload", "", "", "Load the config; when another build is installed, run it.",
+            details: "Reads init.lua again. A value that `wm set` changed goes back to what the config says. When the running wm is an older build than this `wm`, it restarts wm from the new one instead: the Accessibility and Screen Recording permissions stay. A wm of a version after 1.2.5 that Homebrew upgraded does that by itself (it sees that its files were replaced); this command is for the others. The upgrade from wm 1.2.5 or older stops the old wm, and `wm daemon start` starts the new one. When this `wm` is older than the running wm (an old copy earlier in PATH),\nit refuses: that would go back to the old version.",
             example: "wm daemon reload"),
         CommandSpec(
             "doctor", "", "[--json]", "Check the config, the daemon and the permissions.",
