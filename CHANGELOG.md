@@ -5,6 +5,8 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+## 1.2.7 - 2026-12-15
+
 ### Fixed
 
 - **Fullscreen in a browser (a video, `requestFullscreen`) no longer gets pulled back under the menu bar.** An app that goes
