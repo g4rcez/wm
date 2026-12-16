@@ -5,8 +5,9 @@
 #   scripts/publish.sh --check X.Y.Z
 #
 # It does, in this order, and stops at the first thing that is wrong:
-#   1. checks that you are on main, with a clean tree and an entry under `## Unreleased` in CHANGELOG.md, and that main is not behind
-#      origin; commits that origin does not have yet are pushed (scripts/release.sh needs main in sync);
+#   1. checks that you are on main, with a clean tree, and that main is not behind origin; commits that origin does not have yet
+#      are pushed (scripts/release.sh needs main in sync). When `## Unreleased` in CHANGELOG.md has no entry, it is drafted from
+#      the commits since the latest tag (scripts/changelog.sh draft) and committed, so that a release does not stop for that;
 #   2. builds (warnings are errors) and runs scripts/release.sh as a dry run, then for real: tests, release commit, universal signed
 #      app, notarization, tag, GitHub release, Homebrew tap (see "Releases and signing" in the development docs);
 #   3. checks what was published, with fresh downloads and not with what the release left on this Mac: the tag is on main, the asset
@@ -15,7 +16,8 @@
 #   4. upgrades this Mac through Homebrew, makes sure that the new daemon runs (`wm daemon start`, `wm daemon reload`) and checks
 #      that the installed `wm` and the running daemon are exactly the new version and commit.
 #
-# --dry-run stops after the checks of step 1 and the dry run of scripts/release.sh; it pushes and publishes nothing.
+# --dry-run stops after the checks of step 1 and the dry run of scripts/release.sh; it pushes and publishes nothing, and it only
+# shows the changelog entries that a real run would draft (the dry run of scripts/release.sh is skipped then: it needs them).
 # --no-install skips step 4 (a release made from a Mac that is not the one that runs wm).
 # --check X.Y.Z only runs steps 3 and 4's checks for a version that is published already: it changes nothing.
 # It needs what scripts/release.sh needs: the release certificate, the `wm-notary` credentials, `gh` logged in, git access to the tap.
@@ -131,7 +133,23 @@ fi
 step "before the release"
 [ "$(git branch --show-current)" = "main" ] || die "publish from main"
 [ -z "$(git status --porcelain)" ] || die "the working tree is not clean: commit or stash your changes first"
-scripts/changelog.sh check CHANGELOG.md || die "write the changes of the new version under ## Unreleased in CHANGELOG.md first"
+# Users read the changelog as the release notes. Written entries are used as they are; without any, they are drafted from the
+# commits, which is a start that the notes of the GitHub release can still be edited from.
+preview=0
+if ! scripts/changelog.sh check CHANGELOG.md 2>/dev/null; then
+    if [ "$dry" = 1 ]; then
+        echo "CHANGELOG.md has no entry under ## Unreleased. A real run would draft these from the commits since the latest tag:"
+        echo
+        scripts/changelog.sh draft CHANGELOG.md --print || die "no commit says what changed for users: write it under ## Unreleased in CHANGELOG.md first"
+        preview=1
+    else
+        echo "CHANGELOG.md has no entry under ## Unreleased: drafting it from the commits since the latest tag"
+        scripts/changelog.sh draft CHANGELOG.md || die "write the changes of the new version under ## Unreleased in CHANGELOG.md first"
+        git diff --stat -- CHANGELOG.md
+        git commit -q -m "docs(changelog): draft the unreleased changes from the commits" -- CHANGELOG.md
+        echo "committed: edit CHANGELOG.md and run again to word it yourself (the release notes are the entries as they stand)"
+    fi
+fi
 command -v gh >/dev/null || die "gh is not installed"
 [ "$install" = 0 ] || command -v brew >/dev/null || die "brew is not installed (use --no-install to skip the upgrade of this Mac)"
 
@@ -153,7 +171,11 @@ step "building (warnings are errors)"
 swift build
 
 step "release dry run"
-scripts/release.sh "$bump" --dry-run
+if [ "$preview" = 1 ]; then
+    echo "skipped: CHANGELOG.md has no entry yet, and a real run drafts it first"
+else
+    scripts/release.sh "$bump" --dry-run
+fi
 [ "$dry" = 0 ] || { echo "dry run: nothing was published"; exit 0; }
 
 step "releasing"
