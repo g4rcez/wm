@@ -5,6 +5,24 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+### Fixed
+
+- **Fullscreen in a browser (a video, `requestFullscreen`) no longer gets pulled back under the menu bar.** An app that goes
+  fullscreen sets its window to the whole display a moment before it says that it is fullscreen. wm took that window for a tile
+  that had moved and wrote its tile frame back, in the middle of the animation. wm now leaves a window alone while it covers a
+  whole display and wm did not put it there, looks again a few times, and keeps managing the window as before once it is not
+  fullscreen. A window that stays over the whole display without going fullscreen is left as its app has it.
+- **A new window no longer floats for good because of the first title it had.** An app often draws a window before it sets the
+  final title, and a rule that looks at the title (the default rules for browser popups, for one) was matched once, on that first
+  title. A rule that looks at the title is now matched again when the title changes in the first 2 seconds: a window that floated
+  on a first title tiles when the title settles, and a popup that opened with no title floats. A window that you floated or tiled
+  yourself in between is left alone.
+- **A window that comes back after its app restarts no longer floats because another window did.** It took the workspace and the
+  floating state of any closed window of the app, a popup included. It now takes the workspace of that window, and its floating
+  state and frame only when the title is the same.
+- **`make publish` no longer stops when `CHANGELOG.md` has no entry for the release.** It drafts the entries from the commits
+  since the latest tag, commits them and goes on. `make publish DRY_RUN=1` shows the draft and writes nothing.
+
 ## 1.2.6 - 2026-12-15
 
 ### Added
