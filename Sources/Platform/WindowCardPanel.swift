@@ -62,12 +62,14 @@ public final class WindowCardPanel: NSObject {
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = theme.size(10)
-        stack.edgeInsets = NSEdgeInsets(top: 16, left: 18, bottom: 14, right: 18)
-        stack.frame = CGRect(origin: .zero, size: stack.fittingSize)
+        // The padding is made here, not with `edgeInsets`: a stack that has a row wider than the rest does not keep the side insets.
+        let padding = CGSize(width: 36, height: 30)
+        let inner = stack.fittingSize
+        stack.frame = CGRect(x: padding.width / 2, y: padding.height / 2, width: inner.width, height: inner.height)
         effect.addSubview(stack)
         effect.maskImage = Theme.roundedMask(radius: theme.size(16))
 
-        let size = stack.fittingSize
+        let size = CGSize(width: inner.width + padding.width, height: inner.height + padding.height)
         var rect = CGRect(x: window.midX - size.width / 2, y: window.midY - size.height / 2, width: size.width, height: size.height)
         rect.origin.x = min(max(rect.minX, area.minX + 8), max(area.minX + 8, area.maxX - size.width - 8))
         rect.origin.y = min(max(rect.minY, area.minY + 8), max(area.minY + 8, area.maxY - size.height - 8))
