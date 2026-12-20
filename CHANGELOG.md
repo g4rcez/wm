@@ -5,6 +5,8 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+## 1.3.1 - 2026-12-20
+
 ### Fixed
 
 - **The window card keeps its side padding.** The row of workspace buttons touched the left and right edges of the card.
