@@ -5,6 +5,8 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+## 1.3.0 - 2026-12-20
+
 ### Added
 
 - **`settings.toml`: settings, window rules and workspaces saved as data.** wm loads the file from the config folder with no
