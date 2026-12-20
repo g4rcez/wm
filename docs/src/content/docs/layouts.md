@@ -39,6 +39,7 @@ Columns sit on a strip. A column can hold a stack of windows or tabs.
 | `layout stack height <fraction\|cycle>` | Gives the window a share of the column. |
 | `window maximize` | Grows the column to the whole zone. Again to restore. |
 | `window send workspace <name> --column` | Sends the whole column (also `window send monitor <monitor> --column`). |
+| `window send-tab workspace <name>` | Sends only the active tab of an app with native tabs (it presses "Move Tab to New Window"). `app send <app> workspace <name>` sends every window of an app. Neither changes the view, unless you add `--follow`. |
 | `layout strip orientation <horizontal\|vertical\|auto\|toggle>` | Turns the strip of this workspace. |
 | `layout strip side <left\|right\|toggle>`, `focus strip <horizontal\|vertical\|other>` | Move or focus the [second strip](#two-strips). |
 

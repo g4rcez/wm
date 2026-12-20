@@ -5,6 +5,35 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+### Added
+
+- **`settings.toml`: settings, window rules and workspaces saved as data.** wm loads the file from the config folder with no
+  line in `init.lua`, and again when you save it. It holds the keys of `wm.config`, `[[rule]]` (a `wm.rule`) and
+  `[[workspace]]` (a `wm.workspace`). `init.lua` wins over the file: its `wm.config` keys replace the ones of the file, its
+  rules come first and its workspaces are not changed. An error names the file and the line.
+- **Settings window** (**Settings…** in the wm menu, ⌘, or `wm settings [page]`, `wm://settings/<page>`). It changes the
+  settings of `wm.config` with switches, sliders and pickers (General, Layout, Appearance, Animations, Mouse & Trackpad), the
+  rules on cards (drag an app onto a workspace or onto Floating), and the monitor, layout and `launch` apps of each workspace.
+  Each change is saved at once in `settings.toml`. A setting that `init.lua` sets has a lock.
+- **`wm config show|get|set|reset|path`** read and write that file, and check the value like `init.lua` does. They keep the
+  comments, and say when `init.lua` sets the same key. `wm set` still lasts until the next reload only.
+- **`wm rules list|add|remove`** and **`wm workspaces list|assign|launch|clear`** edit the rules and workspaces of the file.
+- **`wm window card`** dims the window under the pointer and shows a card with the keys that act on it: a digit sends it to a
+  workspace, `+` to an empty one, `f` floats it, `s` makes it sticky, `m` maximizes it, `p` shows it as a picture and an arrow
+  swaps it. `card = { hold = "alt-shift" }` opens it when you hold those modifiers alone.
+- **Workspace HUD (`hud`).** A card on the monitor that changes workspace, with the name of the workspace and the icons of its
+  apps, or a small picture of the layout (`style = "layout"`). Off by default. A right click on an icon floats or tiles the app,
+  or makes it always open on that workspace, as a rule in `settings.toml`.
+- **`wm window send-tab workspace <name>`** moves the active tab of a window (Safari, Finder, Terminal, Ghostty, Chrome and
+  other apps with native tabs) to a workspace, as a window of its own. **`wm app send <app> workspace <name>`** moves every
+  window of an app. Both keep the view where it is; `--follow` shows the workspace.
+- **`wm pause` and `wm resume`** stop and start tiling. The windows stay where they are, the windows that wm hid come back on
+  screen, and `wm resume` puts everything back. The menu bar icon shows `paused`, and its menu has Pause Tiling and Resume
+  Tiling. **`pause_on_builtin_display`** pauses wm by itself while only the laptop screen is connected. New events:
+  `tiling_paused` and `tiling_resumed`.
+- **`launch` for a workspace** (`wm.workspace("3", { launch = { "Slack" } })`): the apps that do not run start when wm starts, and
+  their first window opens on that workspace without taking the focus.
+
 ## 1.2.7 - 2026-12-15
 
 ### Fixed

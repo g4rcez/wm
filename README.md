@@ -98,6 +98,23 @@ that macOS does not use itself.
   saves them in `shortcuts.toml`.
   `init.lua` loads the file with `wm.shortcuts()`, so you can use the window, Lua, or both. `wm doctor` reports errors in
   the file and binds that `init.lua` replaces. See [Configuration](https://wm.garcez.dev/docs/config).
+- **Settings window:** **Settings…** in the wm menu (or `wm settings`) changes the settings, the rules and the workspaces with
+  controls and saves each change in `settings.toml`. Drag an app onto a workspace card to make a rule. A setting that
+  `init.lua` sets is locked, because `init.lua` wins. See [Configuration](https://wm.garcez.dev/docs/config).
+- **Window card:** `wm window card` (or holding `card.hold`, like `alt-shift`) dims the window under the pointer and shows its
+  keys: a digit sends it to that workspace, `f` floats it, `s` makes it sticky, an arrow swaps it. See
+  [Features](https://wm.garcez.dev/docs/features#window-card).
+- **Workspace HUD:** a card with the workspace and its apps (their icons, or a small picture of the layout) each time you
+  switch; right-click an icon to float it or make it always open on that workspace. See
+  [Features](https://wm.garcez.dev/docs/features#workspace-hud).
+- **Send a tab or an app:** `wm window send-tab workspace 2` moves the active tab of Safari, Finder, Terminal, Ghostty or
+  Chrome to a workspace as a window of its own, and `wm app send Slack workspace 3` moves every window of an app.
+  See [Layouts](https://wm.garcez.dev/docs/layouts).
+- **Pause:** `wm pause` and `wm resume` stop and start tiling and bring the hidden windows back; `pause_on_builtin_display`
+  pauses by itself while only the laptop screen is connected. See [Features](https://wm.garcez.dev/docs/features#pause).
+- **Saved settings:** `wm config set`, `wm rules add` and `wm workspaces assign|launch` save settings, window rules and
+  workspaces in `settings.toml`, which wm loads with no line in `init.lua`. `init.lua` wins over the file, and the commands
+  keep its comments. A workspace can start apps with `launch`. See [Configuration](https://wm.garcez.dev/docs/config).
 - **Hyper key and remaps:** CapsLock becomes `hyper` (Esc when tapped alone), `wm.remap` types other keys, and `wm.press`
   sends keys and media keys. wm can also [replace a Karabiner-Elements setup](https://wm.garcez.dev/docs/config) built
   around a hyper key.

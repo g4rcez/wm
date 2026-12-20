@@ -4,7 +4,7 @@ description: "The config files, key binds, window rules, gestures, appearance an
 group: Configure
 order: 1
 ---
-wm reads `init.lua` and `shortcuts.toml` from `~/.config/wm/`. The Lua functions are in the [Lua API](/docs/lua-api). For a whole file, see the [author's configuration](https://github.com/g4rcez/dotfiles/blob/master/config/wm/init.lua).
+wm reads `init.lua`, `shortcuts.toml` and `settings.toml` from `~/.config/wm/`. The Lua functions are in the [Lua API](/docs/lua-api). For a whole file, see the [author's configuration](https://github.com/g4rcez/dotfiles/blob/master/config/wm/init.lua).
 
 To start from an example and change it in the browser, use the [Playground](/playground).
 
@@ -12,7 +12,7 @@ To start from an example and change it in the browser, use the [Playground](/pla
 
 - `wm init <name>` writes a starter config (`--lua` writes the keys to `init.lua` as Lua; `--mod=alt` sets the main modifier; `--force` runs it again). See [Getting started](/docs/getting-started).
 - `wm daemon reload` loads the config again, and so does saving a file. A mistake shows in the menu bar, in the command output and in `wm logs`.
-- `wm config check` checks the config without applying it. `wm set gaps.inner 4` changes a value until the next reload.
+- `wm config check` checks the config without applying it. `wm set gaps.inner 4` changes a value until the next reload; `wm config set gaps.inner 4` saves it in [`settings.toml`](#settingstoml).
 - All `wm.config` keys are optional. Two `wm.config` calls merge. An unknown key is an error.
 
 ### wm.config keys
@@ -24,11 +24,14 @@ To start from an example and change it in the browser, use the [Playground](/pla
 | `animations` | `{ enabled = true, fps = 120, rate = 22 }` | Every animation of wm, with a master switch. `fps`: 30 to 240, capped by the display. `rate`: spring stiffness. Sub-tables `windows`, `workspaces`, `special`, `overlays` (see Animations below). |
 | `border` | `{ enabled = false, width = 2, radius = 10, active = "#89b4fa", inactive = "#00000000" }` | `active` can be `{ "#89b4fa", "#cba6f7" }` for a gradient (`angle = 45`). |
 | `dim` | `{ enabled = false, amount = 0.25, color = "#000000" }` | Darkens the windows without the focus. See [Features](/docs/features#dim). |
+| `card` | `{ hold = "", delay = 300 }` | The card of `window card`. `hold` is the modifiers (`"alt-shift"`) that open it when you hold them alone for `delay` milliseconds (100 to 2000). See [Features](/docs/features#window-card). |
+| `hud` | `{ enabled = false, style = "icons", position = "bottom", duration = 1.2 }` | A card with the workspace and its apps when you switch workspace. See [Features](/docs/features#workspace-hud). |
 | `pip` | `{ corner = "bottom-right", size = 0.25, fps = 30, hide_when_visible = true }` | The live pictures of `window pip`. See [Features](/docs/features#picture-in-picture). |
 | `focus_follows_mouse` | `false` | Or `{ enabled = true, only_fully_visible = true }`. |
 | `workspaces` | none | The mode, the limit, or both. `"emulated"` (the mode, default) hides the windows of other workspaces at a screen corner; `"native"` makes each workspace a macOS desktop (see [Native workspaces](#native-workspaces)). A number is the most workspaces there can be: `workspace 7` (and `workspace 0`) with `workspaces = 6` is an error, and `wm workspaces balance` spreads the windows over that many. A table has both: `{ mode = "native", max = 6 }`. Names that are not numbers are free. |
 | `mouse_follows_focus` | `false` | Moves the cursor to the center of a window that a command focuses. Switching workspaces never moves it. |
 | `start_at_login` | `false` | Only when running as wm.app. |
+| `pause_on_builtin_display` | `false` | Stops tiling (like `wm pause`) while only the built-in display of a laptop is connected, and starts again when an external display comes. `wm pause` stays paused until `wm resume`, whatever the displays do; `wm resume` while only the laptop screen is connected ends the pause until an external display has come and gone. |
 | `mouse` | `{ move_modifier = "alt", resize_modifier = "alt", move_preview = true, drag_picture = true }` | The modifiers are off by default; `move_preview` and `drag_picture` are on. See [Features](/docs/features#mouse). |
 | `wrap_focus` | `false` | `focus`, `move` and `swap` wrap at the edge, as with `--wrap`. |
 | `workspace_back_and_forth` | `false` | `workspace N` while N is shown goes back to the previous one. |
@@ -117,6 +120,63 @@ wm.config { animations = { windows = { pictures = true } } }
 `style` is `"none"` (the default: windows jump), `"slide"` (new windows come in from the right, or the left for an earlier workspace) or `"slidevert"` (from the bottom). wm moves real windows, so it cannot fade them.
 
 `wm animations` lists the kinds and whether each one runs. `wm animations off` and `wm animations on` switch all of them; `wm animations off overlays` switches one kind (`windows`, `workspaces`, `special` or `overlays`). The change lasts until the next reload, as with `wm set`.
+
+### settings.toml
+
+`settings.toml` holds settings, window rules and workspaces as data, for the commands that save them: `wm config set`, `wm rules add` and `wm workspaces assign`. wm loads it with no line in `init.lua`, and loads it again when you save it. Without the file, nothing changes.
+
+```toml
+layout = "scrolling"
+
+[gaps]
+inner = 12
+
+[[rule]]                       # the keys of wm.rule
+app = "Slack"
+workspace = "3"
+
+[[workspace]]                  # the keys of wm.workspace, and the name
+name = "3"
+monitor = "secondary"
+launch = ["Slack"]             # apps that start with wm, and open here
+```
+
+- A table is a table of `wm.config` (`[gaps]`, `[scrolling.vertical]`), and a key at the top is a key of `wm.config`. `[[rule]]` is one `wm.rule` and `[[workspace]]` is one `wm.workspace` with its `name`; `[workspace.gaps]` is the table of the workspace above it. The file takes strings, booleans, numbers and lists on one line (`presets = [0.5, 1.0]`). Inline tables, and `on_empty` and `layout_options` with a table, stay in `init.lua`.
+- **`init.lua` wins.** The file is read first, so a `wm.config` call in `init.lua` replaces the same key (key by key: `gaps = { inner = 5 }` leaves `gaps.smart` of the file alone). The rules of `init.lua` come first, then the rules of the file, then the default floating rules. A workspace that `init.lua` defines with `wm.workspace` is not changed by the file. `wm config show` lists each setting with the file that sets it.
+- An error stops the config load and names the file and the line (`settings.toml line 3: ...`), and so does a wrong value (`settings.toml: 'gaps.inner' must be a number`). The commands never write a file that has an error, and keep its comments and its order.
+- `launch` starts each app that does not run when wm starts (not at a reload), and sends its first window to the workspace without taking the focus. Use `wm.workspace` with `launch` in `init.lua` for the same.
+
+```sh
+wm config set gaps.inner 12        # saved; init.lua still wins when it sets gaps.inner too
+wm config get gaps.inner
+wm config show --json
+wm config reset gaps               # back to init.lua or the default
+wm rules add --app Slack --workspace 3
+wm rules add --app Notes --title '^Inbox' --float
+wm rules list
+wm rules remove 2
+wm workspaces assign 3 secondary
+wm workspaces launch 3 Slack com.apple.Notes
+```
+
+### The Settings window
+
+**Settings…** in the wm menu (⌘,), `wm settings [page]` and `wm://settings/<page>` open a window that changes the settings of `wm.config`, the window rules and the workspaces. Every change is saved at once in [`settings.toml`](#settingstoml), and wm loads it at once: there is no Save button.
+
+| Page | What it changes |
+|---|---|
+| General | Start at login, the focus (follows the mouse, wraps), pause on the laptop screen, the workspace card, the window card. |
+| Layout | The default layout, the gaps, and the options of tiling and scrolling. |
+| Appearance | The style of the panels, the focus border and the dimming. |
+| Animations | The master switch, the frame rate, windows, workspaces and the fades of the panels. |
+| Mouse & Trackpad | The swipes, and the keys that move and resize a window with the mouse. |
+| Rules | Cards for the workspaces and for Floating: **drag an app onto a card** and its windows open there (or float). A right click on an app of a card removes the rule. Rules with a title or other matches are listed below the cards. |
+| Workspaces | The monitor, the layout, `persistent` and the apps that start with wm (`launch`) of each workspace. |
+| Shortcuts | A button that opens the Shortcuts window. |
+
+- **`init.lua` wins.** A setting that `init.lua` sets shows a lock and cannot be changed in the window; a workspace that `init.lua` defines with `wm.workspace` is locked too. A setting that the file sets has an arrow that takes it back to the default.
+- If `settings.toml` has an error, the window shows it, and nothing is written until you fix the file.
+- The window shows a good part of the settings, not all of them: the rest are in [`wm.config keys`](#wmconfig-keys), in `init.lua`.
 
 ### shortcuts.toml
 
@@ -359,6 +419,7 @@ Rules apply only to the windows that wm manages. Standard windows are tiled, and
 | `on_empty` | A command that runs when the workspace is shown with no window: `"ghostty"`, or `{ cmd = "open -a Notes", app = "Notes", float = true }`. |
 | `space` | With `workspaces = "native"`: the number of the desktop that this workspace is (1 is the first desktop of the leftmost display). Ignored with emulated workspaces. |
 | `persistent` | The workspace exists with no window: the menu bar lists it, and `workspace next` and `workspace prev` stop there. |
+| `launch` | Apps (names or bundle ids) that start when wm starts, if they do not run: `launch = { "Slack", "com.apple.Notes" }`. The first window of each opens here, without taking the focus. It runs once for each start of wm. |
 | `wallpaper` | A picture (an absolute path, or `~/...`) that the monitor shows while it shows this workspace. |
 | `layout_options` | Layout options for this workspace only, for example `{ split_ratio = 0.6 }`. Master options start with `master_`: `master_ratio`, `master_count`, `master_orientation`, `master_new_window`. |
 

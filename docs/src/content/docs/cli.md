@@ -20,6 +20,8 @@ WINDOWS          window close | float [on|off] | center | fullscreen | native-fu
                  window mark <name> | unmark [name] | remember [--title] | forget [--title]
                  window pip [on|off|toggle] [--corner=<corner>] [--all]
                  window send workspace <name> | monitor <monitor> | strip <horizontal|vertical>
+                 window card [open|close|toggle]
+                 window send-tab workspace <name> [--follow] | app send <app> workspace <name> [--follow]
                  group new <name> | add <name> | remove | rename <old> <new> | delete <name> | focus <name|next|prev>
 WORKSPACES       workspace <name|back|next|prev|empty> | workspace special [name]
                  workspace move monitor <monitor> | workspace float-all [off|pattern]
@@ -30,7 +32,8 @@ LAYOUT           layout set <scrolling|tiling|master|monocle|grid|floating> | ba
                  layout split <toggle|swap|root|ratio> | column <width|match|expand|center|center-visible>
                  layout stack <join|leave|tabs|equalize|height> | column move <first|last|n>
                  layout master <promote|count|ratio|orientation> | layout strip <orientation|side>
-INTERFACE        sidebar [open|close|toggle] | switcher | overview | palette | cheatsheet [tui|gui|cli] | menu [apple|wm] | mode <name|back> | pointer <window|monitor> | zen [on|off]
+PAUSE            pause [toggle] | resume
+INTERFACE        settings [general|layout|appearance|animations|mouse|rules|workspaces|shortcuts] | sidebar [open|close|toggle] | switcher | overview | palette | cheatsheet [tui|gui|cli] | menu [apple|wm] | mode <name|back> | pointer <window|monitor> | zen [on|off]
                  hints [all|window] [open|close|toggle] [--wait] | scroll [open|close|toggle] | select [open|close|toggle] | jump [open|close|toggle] [--swap] [--close]
                  exec [options] <command> | batch <commands> | set <key> <value> | animations [on|off] [kind] [--json] | menubar set <text> | menubar reset | volume <0-100|mute|unmute|toggle> | theme [list | set <name|none> | pick] | calendar [--at <x> <y> <w> <h>] | bar set <id> <key=value> ... | bar press <id> ... [--at x] [url] | bar trigger <event> [key=value ...] | notify <text> | key send <chord> | key press <chord>
 INSPECT          doctor [--json] | doctor show | doctor fix [--dry-run] [--json] [--show] | pick [--json] | list [windows|workspaces|monitors|keyboards|memory|binds] | query [what] | subscribe [--snapshot] [event ...] | logs [-n count] [-f] [-o otel|json]
@@ -39,7 +42,9 @@ SESSIONS         session save <name> | open <name> [--no-launch] | list [--json]
 DAEMON           daemon start | stop | status | reload | version
 EDITOR           lsp [--write] [--force]
 CONFIG           init [template] [--mod=<alt|cmd|ctrl|hyper>] [--lua] [--force]
-                 config check [path]
+                 config check [path] | config show [--json] | config get <key> [--json] | config set <key> <value> | config reset <key> | config path
+                 rules list [--json] | rules add --app <app> [--title <re>] [--workspace <w>] [--float] [--tile] ... | rules remove <number> | rules remove --app <app>
+                 workspaces list [--json] | workspaces assign <name> <monitor> | workspaces launch <name> <app>... [--clear] | workspaces clear <name>
 SHELL            completion <zsh|bash>
 AGENTS           skills
 ```
@@ -57,10 +62,14 @@ Options for every command:
 - `wm doctor show` opens the Doctor window, the same as **Doctor…** in the wm menu.
 - `wm doctor fix` repairs what it can by itself, then prints what is left for you. `wm doctor fix --dry-run` says what it would do and changes nothing (`--json` for scripts). See [Troubleshooting](/docs/troubleshooting#wm-doctor-fix).
 - `wm config check [path]` loads a config file in a new Lua state without applying it. It runs no program and changes no file (`os.execute`, `io.popen`, writes and native modules are off), so a config from someone else is safe to check. It prints the first error with its line, and a `warn:` line for each bind that `init.lua` and `shortcuts.toml` both make. Inside it, `wm.exec` and `wm.dispatch` do nothing and `wm.query` finds nothing.
+- `wm window send-tab workspace <name>` presses "Move Tab to New Window" in the menus of the app (Safari, Finder, Terminal, Ghostty, Chrome and other apps with native tabs), and the window that opens goes to the workspace; the view stays where it is, unless `--follow` shows the workspace and focuses the window. A window with one tab, or an app with no such menu item, goes whole, as `window send workspace` does. `wm app send <app> workspace <name>` sends every window of an app (its name or its bundle id) and keeps the view too; `layout undo` takes it back.
+- `wm config show`, `get`, `set`, `reset` and `path` read and write [`settings.toml`](/docs/config#settingstoml). `set` checks the value like `init.lua` does and keeps the comments of the file; when `init.lua` sets the same key it says so, as `init.lua` wins. `show` lists every setting that a file sets, with the file; a setting that no file sets is at its default and is not listed. `get` exits with 1 for such a setting. A key is a path (`gaps.inner`); a value is `true`, a number, a list (`0.3,0.5` or `["a", "b"]`) or text.
+- `wm rules add` saves a window rule in `settings.toml`: a match (`--app`, `--title`, `--role`, `--subrole`, `--identifier`) and an action (`--workspace`, `--float`, `--tile`, `--layout`, `--monitor`, `--center`, `--maximize`, `--focus`, `--no-focus`, `--width`, `--size`). A rule with the same match changes in place. `rules list` numbers the rules of the file, and `rules remove` takes that number, or `--app`. The rules of `init.lua` are not listed.
+- `wm workspaces assign <name> <monitor>` saves the monitor of a workspace, `launch` the apps that start with it, and `clear` removes the workspace from `settings.toml`. `wm workspaces balance` is another command: it moves windows.
 - `wm skills` prints a `SKILL.md` that teaches an AI agent to use wm, built from the same table as `wm help`: `mkdir -p ~/.claude/skills/wm && wm skills > ~/.claude/skills/wm/SKILL.md`.
 - `wm daemon reload` loads the config again. When the running wm is another build than this `wm`, it stops it and starts the new one instead, then prints `wm restarted: <old> -> <new>`. Versions after 1.2.5 do this by themselves after `brew upgrade wm`: the daemon sees that its files were replaced and restarts from the new build, so the command is only for loading the config. The upgrade from 1.2.5 or older stops the old wm instead (it cannot restart itself): `wm daemon start` once. The release is signed with the same certificate, so the permissions stay. `wm daemon start` on a stale wm says so and points to `reload`.
 - `wm daemon stop` returns when wm has quit, after it has put the windows back, so `wm daemon stop && wm daemon start` restarts it. It fails when wm does not quit within 10 seconds. `wm daemon start` tries again for a few seconds when macOS cannot open wm yet.
-- `doctor`, `config check`, `lsp`, `init`, `skills` and `completion` need no daemon.
+- `doctor`, `config`, `rules`, `workspaces list|assign|launch|clear`, `lsp`, `init`, `skills` and `completion` need no daemon.
 
 ## Output
 
@@ -128,6 +137,6 @@ open "wm://focus/app/Safari"
 
 Any app or web page can open a `wm://` URL, so a URL may only run commands that act on wm itself.
 
-- A URL runs only the commands that move the view, the focus and the layout: `focus`, `workspace`, `workspaces`, `layout`, `move`, `swap`, `resize`, `window`, `zen`, `overview`, `switcher`, `palette`, `menu`, `hints`, `scroll`, `jump`, `mode`, `cheatsheet`, `pointer`, `list`, `query`, `version` and `noop`. `window close` and `focus app ... --launch` are blocked too, because they close or start another app.
-- Everything else is blocked, also inside a `batch`: `exec`, `key`, `daemon`, `session`, `set`, `memory`, `notify`, `select` and any command that a later version adds. To allow one on purpose: `url = { allow = { "exec", "window close" } }`.
+- A URL runs only the commands that move the view, the focus and the layout: `focus`, `workspace`, `workspaces`, `layout`, `move`, `swap`, `resize`, `window`, `zen`, `overview`, `switcher`, `palette`, `menu`, `hints`, `scroll`, `jump`, `mode`, `cheatsheet`, `pointer`, `list`, `query`, `version`, `noop` and `settings` (it only opens the Settings window: `wm://settings/rules`). `window close`, `window send-tab` and `focus app ... --launch` are blocked too, because they close, start or press a menu of another app.
+- Everything else is blocked, also inside a `batch`: `exec`, `key`, `daemon`, `session`, `set`, `config`, `rules`, `pause`, `resume`, `app`, `memory`, `notify`, `select` and any command that a later version adds. To allow one on purpose: `url = { allow = { "exec", "window close" } }`.
 - `?window=` takes an id, `focused`, `app:`, `mark:` or `pid:`. It does not take `title:`: that selector is a regular expression that runs on the main thread. Use `wm --window title:<regex>` on the command line.

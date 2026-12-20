@@ -366,6 +366,55 @@ wm.config {
 
 Limits: wm picks the terminal window that had the focus when the program's window opened. It cannot work for `open -a Foo`, `code .` and other apps that hand the work to a running copy.
 
+## Window card
+
+`wm window card` dims the window under the pointer and shows a card over it with the keys that act on that window. Bind it, or let a held modifier open it:
+
+```lua
+wm.bind("alt-shift-space", "window card")
+wm.config { card = { hold = "alt-shift", delay = 300 } }   -- hold alt and shift alone for 300 ms
+```
+
+| Key | Action |
+|---|---|
+| `1` to `9`, `0` | Send the window to that workspace (the view stays where it is). |
+| `+` | Send it to the first empty workspace. |
+| `f` | Float the window, or tile it again. |
+| `s` | Make it sticky. |
+| `m` | Maximize it. |
+| `p` | Show it as a [picture in picture](#picture-in-picture). |
+| Arrows | Swap it with its neighbor. |
+| Any other key, a click outside, or letting go of the held modifiers | Close the card. |
+
+- The card follows the pointer, not the focus, so you can act on a window without focusing it. Its buttons do the same as the keys.
+- While the card is open it takes every key, so nothing reaches the app. A key with Command or Control closes the card and goes on as a shortcut.
+- With `card.hold`, a key that goes down before the delay is a chord (`alt-shift-x` still works), and holding on after a chord does not open the card until the modifiers have gone and come back.
+
+## Workspace HUD
+
+`wm.config { hud = { enabled = true } }` shows a card on the monitor each time it changes workspace: the name of the workspace and the apps that are on it, then it fades. It is off by default.
+
+```lua
+wm.config {
+  hud = {
+    enabled = true,
+    style = "layout",     -- "icons" (default): the icons of the apps; "layout": a small picture of the monitor, with an icon in each window
+    position = "top",     -- "bottom" (default, above the Dock) or "top" (under the menu bar)
+    duration = 1.2,       -- seconds; the card stays while the pointer is over it
+  },
+}
+```
+
+- The card never takes the focus. It follows `appearance` (theme, material, font) and `animations.overlays`: with the overlay animations off, it appears and goes at once.
+- **Right-click an icon** to make a rule for that app: **Float** or **Tile** it, or **Always open on workspace N**. The rule is saved in [`settings.toml`](/docs/config#settingstoml) (the same as `wm rules add --app <bundle id> --workspace N`), and wm loads it at once. A rule of the same app changes in place.
+- It shows nothing while wm is [paused](#pause), for a special workspace, or for a workspace that you left before the card could show.
+
+## Pause
+
+`wm pause` stops tiling: the windows stay where they are, the windows that wm hid (the other workspaces) come back on screen, and the commands that change windows, layouts and workspaces answer `wm is paused`. The layouts stay in memory, so `wm resume` puts every window back where it was. The menu bar icon shows `paused`, and the menu has **Pause Tiling** and **Resume Tiling**. `wm pause toggle` does both with one key: `wm.bind("alt-p", "pause toggle")`.
+
+`wm.config { pause_on_builtin_display = true }` pauses wm by itself while only the laptop screen is connected, and resumes it when an external display comes. A pause with `wm pause` is never ended by a display; `wm resume` while only the laptop screen is connected ends the pause until an external display has come and gone, so saving the config does not pause wm again. `wm.on("tiling_paused", ...)` and `wm.on("tiling_resumed", ...)` run a function when it changes.
+
 ## Menu bar
 
 While the daemon runs, the menu bar icon shows the workspaces that have windows, lowest first. The workspace in focus is written as `<mode>:<name>`.
@@ -406,7 +455,7 @@ wm subscribe workspace_changed window_focus window_open window_close | while rea
 `wm subscribe --snapshot` adds a first `snapshot` line with the state. For a bar that polls, read once: `wm list workspaces --json`.
 
 Events to follow: `workspace_changed` (`workspace`, `previous`, `monitor`), `window_open`, `window_close`, `window_moved`, `window_focus` (`id`, `app`, `title`), `window_title`, `mode_changed` (`mode`), `menubar_changed` (`text`), `special_changed`, `layout_changed` (`workspace`, `layout`), `displays_changed` (`count`, `monitors`), `window_urgent` (`id`, `app`, `badge`), `window_swallow`, `window_unswallow`, `session_open` (`name`, `matched`, `waiting`),
-`session_done` (`name`, `missing`), `group_changed` (`workspace`), `app_launched`, `app_terminated` and `front_app_changed` (`app`, `name`, `pid`), `system_woke`, `volume_changed` (`volume`, `muted`) and `config_reloaded`.
+`session_done` (`name`, `missing`), `group_changed` (`workspace`), `app_launched`, `app_terminated` and `front_app_changed` (`app`, `name`, `pid`), `system_woke`, `volume_changed` (`volume`, `muted`), `tiling_paused`, `tiling_resumed` and `config_reloaded`.
 
 `displays_changed` also fires once when wm starts. The same events reach `wm.on` in your config. A Lua handler that takes more than 2 seconds is stopped. See [CLI](/docs/cli) for the socket protocol.
 
