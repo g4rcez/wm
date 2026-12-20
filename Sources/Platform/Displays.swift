@@ -10,6 +10,8 @@ public struct DisplayInfo: Sendable, Equatable {
     public var isMain: Bool
     /// The part of the screen behind the camera, in the same coordinates; `nil` on a screen without a notch.
     public var notch: CGRect?
+    /// The screen of the laptop itself.
+    public var isBuiltin = false
 }
 
 public enum Displays {
@@ -29,7 +31,8 @@ public enum Displays {
                 frame: flip(screen.frame),
                 workArea: flip(screen.visibleFrame),
                 isMain: index == 0,
-                notch: notch(of: screen).map(flip)
+                notch: notch(of: screen).map(flip),
+                isBuiltin: CGDisplayIsBuiltin(number.uint32Value) != 0
             )
         }
     }

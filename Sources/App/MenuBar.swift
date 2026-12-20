@@ -15,8 +15,13 @@ final class MenuBar: NSObject, NSMenuDelegate {
     private let reload: () -> Void
     private let setup: () -> Void
     private let shortcuts: () -> Void
+    private let settings: () -> Void
     private let doctor: () -> Void
     private let tile: (String) -> Void
+    private let togglePause: () -> Void
+    private let pauseItem = NSMenuItem()
+    /// `wm pause`: the icon shows a pause sign.
+    private var pausedShown = false
     /// The tile templates to list, as the config gives them for the layout in focus.
     private let templates: () -> [SplitTemplate]
     private let configFolder: URL
@@ -31,14 +36,16 @@ final class MenuBar: NSObject, NSMenuDelegate {
 
     /// What the icon shows, as text, by the priority of `refreshIcon`.
     private var segments: [StatusSegment] {
-        let main = pendingShown ? [StatusSegment("...")] : modeShown.map { [StatusSegment($0, isCurrent: true)] } ?? shown ?? []
+        let main = pausedShown ? [StatusSegment("paused")] : pendingShown ? [StatusSegment("...")] : modeShown.map { [StatusSegment($0, isCurrent: true)] } ?? shown ?? []
         return secureHolder == nil ? main : main + [StatusSegment("🔒")]
     }
 
-    init(configFolder: URL, reload: @escaping () -> Void, setup: @escaping () -> Void, shortcuts: @escaping () -> Void, doctor: @escaping () -> Void, templates: @escaping () -> [SplitTemplate], tile: @escaping (String) -> Void) {
+    init(configFolder: URL, reload: @escaping () -> Void, setup: @escaping () -> Void, shortcuts: @escaping () -> Void, settings: @escaping () -> Void, doctor: @escaping () -> Void, templates: @escaping () -> [SplitTemplate], tile: @escaping (String) -> Void, togglePause: @escaping () -> Void) {
+        self.togglePause = togglePause
         self.reload = reload
         self.setup = setup
         self.shortcuts = shortcuts
+        self.settings = settings
         self.doctor = doctor
         self.templates = templates
         self.tile = tile
@@ -60,9 +67,16 @@ final class MenuBar: NSObject, NSMenuDelegate {
         tileItem.submenu = tileMenu
         menu.addItem(tileItem)
         menu.addItem(.separator())
+        pauseItem.title = "Pause Tiling"
+        pauseItem.target = self
+        pauseItem.action = #selector(pauseOrResume)
+        menu.addItem(pauseItem)
         let reloadItem = NSMenuItem(title: "Reload Config", action: #selector(reloadConfig), keyEquivalent: "r")
         reloadItem.target = self
         menu.addItem(reloadItem)
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
         let setupItem = NSMenuItem(title: "Setup…", action: #selector(openSetup), keyEquivalent: "")
         setupItem.target = self
         menu.addItem(setupItem)
@@ -111,7 +125,11 @@ final class MenuBar: NSObject, NSMenuDelegate {
         onChange(segments)
         guard let button = item.button else { return }
         defer { addLockIfSecure(to: button) }
-        if pendingShown {
+        if pausedShown {
+            button.title = ""
+            button.image = WorkspaceIcon.image(for: "paused")
+            button.setAccessibilityLabel("wm: paused")
+        } else if pendingShown {
             button.title = ""
             button.image = WorkspaceIcon.image(for: "...")
         } else if let modeShown {
@@ -158,6 +176,14 @@ final class MenuBar: NSObject, NSMenuDelegate {
         refreshIcon()
     }
 
+    /// `wm pause` and `wm resume`: the icon says "paused", and the menu item offers the other.
+    func setPaused(_ paused: Bool) {
+        guard paused != pausedShown else { return }
+        pausedShown = paused
+        pauseItem.title = paused ? "Resume Tiling" : "Pause Tiling"
+        refreshIcon()
+    }
+
     /// Shows "..." in the icon while a key sequence waits for its next key.
     func setPending(_ waiting: Bool) {
         guard waiting != pendingShown else { return }
@@ -195,9 +221,11 @@ final class MenuBar: NSObject, NSMenuDelegate {
         if let name = sender.representedObject as? String { tile(name) }
     }
 
+    @objc private func pauseOrResume() { togglePause() }
     @objc private func reloadConfig() { reload() }
     @objc private func openSetup() { setup() }
     @objc private func openShortcuts() { shortcuts() }
+    @objc private func openSettings() { settings() }
     @objc private func openDoctor() { doctor() }
     @objc private func openFolder() { NSWorkspace.shared.open(configFolder) }
 }

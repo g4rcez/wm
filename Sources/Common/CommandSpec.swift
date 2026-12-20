@@ -207,6 +207,34 @@ public let commandSections: [CommandSection] = [
             "workspaces balance", "[count]", "", "Spread the windows evenly over the workspaces.",
             details: "With as many workspaces as windows, or more, each workspace gets one window. With more windows, no workspace gets more than one window\nabove another. A window moves only when it has to. The workspaces are 1 to `count` (at most 999), or to the `workspaces` limit of the config when\nthere is no count (an error when neither is set). With workspaces = \"native\" they are the first desktops. Sticky, minimized and\nspecial-workspace windows stay.",
             example: "wm workspaces balance 4"),
+        CommandSpec(
+            "window card", "[open|close|toggle]", "", "Show a card with keys for the window under the pointer.",
+            details: "The window under the pointer dims, and a card with its app shows over it. A digit sends the window to that workspace (0 is the tenth), + to the first empty workspace, f floats it or tiles it, s makes it sticky, m maximizes it, p shows it as a picture, an arrow swaps it with its neighbor, and any other key closes the card. The view stays where it is. The buttons of the card do the same with a click. `card.hold` in the config opens the card when you hold some modifiers alone, for example \"alt-shift\".",
+            example: "wm window card"),
+        CommandSpec(
+            "window send-tab", "workspace <name>", "[--follow]", "Send the active tab of the window to a workspace.",
+            details: "Presses \"Move Tab to New Window\" in the menus of the app (Safari, Finder, Terminal, Ghostty, Chrome and others with native tabs), and the window that this opens goes to the workspace. The view stays where it is, unless --follow shows the workspace and focuses the window. A window with one tab, or an app with no such item, goes whole, as with `window send workspace`.",
+            example: "wm window send-tab workspace 2"),
+        CommandSpec(
+            "app send", "<app> workspace <name>", "[--follow]", "Send every window of an app to a workspace.",
+            details: "The app is its name or its bundle id. The windows only join the layout of the workspace. The view stays where it is, unless --follow shows the workspace and focuses the app. Sticky windows stay. `layout undo` takes the move back.",
+            example: "wm app send Slack workspace 3"),
+        CommandSpec(
+            "workspaces list", "", "[--json]", "List the workspaces that settings.toml defines.",
+            details: "It reads the file, so it works without the daemon. `wm list workspaces` shows the workspaces that exist now.",
+            example: "wm workspaces list"),
+        CommandSpec(
+            "workspaces assign", "<name> <monitor>", "", "Open a workspace on a monitor.",
+            details: "Saves `monitor` of the [[workspace]] in settings.toml, and adds the workspace when it is not there. The monitor is main, secondary, tertiary, a number, or a part of the name of a display. A workspace that init.lua defines with wm.workspace is not changed by the file.",
+            example: "wm workspaces assign 3 secondary"),
+        CommandSpec(
+            "workspaces launch", "<name> <app>...", "[--clear]", "Start apps on a workspace when wm starts.",
+            details: "Saves `launch` of the [[workspace]] in settings.toml: when wm starts, each app that does not run starts, and its first window opens on this workspace. An app is a name or a bundle id. --clear removes the list.",
+            example: "wm workspaces launch 2 Slack com.apple.Notes"),
+        CommandSpec(
+            "workspaces clear", "<name>", "", "Remove a workspace from settings.toml.",
+            details: "The workspace stays, with the layout and the monitor that init.lua or the defaults give it.",
+            example: "wm workspaces clear 3"),
     ]),
     CommandSection(title: "Layout", specs: [
         CommandSpec(
@@ -434,6 +462,51 @@ public let commandSections: [CommandSection] = [
             "session list", "", "[--json]", "List the saved sessions.",
             details: "`wm session` alone does the same.", example: "wm session list --json"),
         CommandSpec("session delete", "<name>", "", "Delete a saved session.", example: "wm session delete dev"),
+    ]),
+    CommandSection(title: "Pause", specs: [
+        CommandSpec(
+            "pause", "[toggle]", "", "Stop tiling and bring the hidden windows back.",
+            details: "wm leaves the windows where they are, puts the windows of the other workspaces back on screen, and ignores the commands that change windows, layouts and workspaces until `wm resume`. The layouts stay in memory: `wm resume` puts every window back where it was. The menu bar icon says \"paused\", and the menu has Pause Tiling and Resume Tiling. `toggle` pauses, or resumes when wm is paused. With `pause_on_builtin_display` wm pauses by itself while only the laptop screen is connected; a pause with this command lasts until `wm resume`, whatever the displays do.",
+            example: "wm pause toggle"),
+        CommandSpec(
+            "resume", "", "", "Start tiling again after `wm pause`.",
+            details: "It also ends the pause of `pause_on_builtin_display`, until an external display has come and gone.",
+            example: "wm resume"),
+    ]),
+    CommandSection(title: "Settings", specs: [
+        CommandSpec(
+            "settings", "[page]", "", "Open the Settings window.",
+            details: "The window changes the settings of wm.config, the window rules and the workspaces, and saves each change in settings.toml at once; the Settings… item of the wm menu opens it too. A setting that init.lua sets has a lock: init.lua wins. The page is general, layout, appearance, animations, mouse, rules, workspaces or shortcuts. It needs the daemon.",
+            example: "wm settings rules"),
+        CommandSpec(
+            "config show", "", "[--json]", "Show the settings that init.lua and settings.toml set.",
+            details: "One line for each setting, with the file that sets it. init.lua wins over settings.toml, so a setting that both set shows init.lua. A setting that none of them sets is at its default and is not listed. It works without the daemon.",
+            example: "wm config show"),
+        CommandSpec(
+            "config get", "<key>", "[--json]", "Show one setting and the file that sets it.",
+            details: "The key is a path like gaps.inner. A key that is a table (gaps) shows every setting under it. It exits with 1 when nothing sets the key: wm uses the default then.",
+            example: "wm config get gaps.inner"),
+        CommandSpec(
+            "config set", "<key> <value>", "", "Save a setting in settings.toml.",
+            details: "The value is checked like in init.lua, and the file is not changed when it is wrong. A value is true or false, a number, a list of numbers (0.3,0.5) or of strings ([\"a\", \"b\"]), or text. The comments of the file stay. wm loads the file again at once. When init.lua sets the same key, it wins: the command says so. It works without the daemon. `wm set` changes a value until the next reload only.",
+            example: "wm config set gaps.inner 12"),
+        CommandSpec(
+            "config reset", "<key>", "", "Remove a setting from settings.toml.",
+            details: "The key goes back to what init.lua or the default says. A key that is a table (gaps) removes every setting under it.",
+            example: "wm config reset gaps"),
+        CommandSpec("config path", "", "", "Print the path of settings.toml.", example: "wm config path"),
+        CommandSpec(
+            "rules list", "", "[--json]", "List the rules of settings.toml.",
+            details: "The number in front of a rule is the one that `wm rules remove` takes. The rules of init.lua are not listed: wm.rule there is yours to edit.",
+            example: "wm rules list"),
+        CommandSpec(
+            "rules add", "", "[--app <app>] [--title <re>] [--workspace <w>] [--float] [--tile]", "Save a window rule in settings.toml.",
+            details: "A rule needs a match (--app, --title, --role, --subrole or --identifier) and an action (--workspace, --float, --tile, --layout, --monitor, --center, --maximize, --focus, --no-focus, --width or --size). It is the same as a wm.rule. A rule with the same match changes in place. The rules of init.lua are checked first, then these, then the default floating rules.",
+            example: "wm rules add --app Slack --workspace 3"),
+        CommandSpec(
+            "rules remove", "[number]", "[--app <app>]", "Remove rules from settings.toml.",
+            details: "Give the number that `wm rules list` shows, or --app to remove every rule of the file for that app.",
+            example: "wm rules remove 2"),
     ]),
     CommandSection(title: "Daemon", specs: [
         CommandSpec("daemon start", "", "", "Start wm in the background.", details: "When an older build already runs, it says so and points to `wm daemon reload`."),

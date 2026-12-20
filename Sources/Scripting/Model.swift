@@ -103,11 +103,14 @@ public struct WorkspaceRule: Sendable, Equatable {
     public var persistent = false
     public var wallpaper: String?
     public var space: Int?
+    /// Apps (a name or a bundle id) that start when wm starts, if they do not run, and open their first window here.
+    public var launch: [String] = []
 
     public init(
         layout: LayoutKind? = nil, monitor: String? = nil, isDefault: Bool = false, overrides: LuaValue? = nil,
-        onEmpty: ExecRequest? = nil, persistent: Bool = false, wallpaper: String? = nil, space: Int? = nil
+        onEmpty: ExecRequest? = nil, persistent: Bool = false, wallpaper: String? = nil, space: Int? = nil, launch: [String] = []
     ) {
+        self.launch = launch
         self.space = space
         self.wallpaper = wallpaper
         self.layout = layout
@@ -211,7 +214,28 @@ public extension WindowRule {
     }
 }
 
+/// Where each setting comes from, for `wm config show` and the Settings window.
+public struct ConfigProvenance: Sendable, Equatable {
+    /// What `wm.config` in `init.lua` set, merged into one table. It wins over `settings.toml`.
+    public var lua: [String: LuaValue] = [:]
+    /// What `settings.toml` set.
+    public var file: [String: LuaValue] = [:]
+    /// The dotted paths (`gaps.inner`) of `lua`.
+    public var luaKeys: Set<String> { Set(flattenConfigKeys(.table(lua))) }
+    /// The dotted paths of `file`.
+    public var fileKeys: Set<String> { Set(flattenConfigKeys(.table(file))) }
+    /// How many of `LoadedConfig.rules` come from `settings.toml`. They are after the rules of `init.lua`.
+    public var fileRuleCount = 0
+    /// The workspaces that `wm.workspace` in `init.lua` defines.
+    public var luaWorkspaces: Set<String> = []
+    /// The workspaces that `settings.toml` defines and `init.lua` does not.
+    public var fileWorkspaces: Set<String> = []
+
+    public init() {}
+}
+
 public struct LoadedConfig: Sendable {
+    public var provenance = ConfigProvenance()
     public var settings: Settings
     public var binds: [String: [Chord: BindAction]]
     public var sequences: [String: [[Chord]: BindAction]]

@@ -4,7 +4,7 @@ import Core
 /// `layout undo` and `layout redo`: what is recorded, and how a step goes back on the screen.
 extension WindowManager {
     /// The commands that can rearrange a layout. The others are not worth a look.
-    static let layoutCommandNames: Set<String> = ["layout", "move", "swap", "resize", "window", "workspace", "workspaces"]
+    static let layoutCommandNames: Set<String> = ["layout", "move", "swap", "resize", "window", "workspace", "workspaces", "app"]
 
     private func layoutStep(of space: Workspace) -> LayoutStep {
         let floating = windows.filter { $0.value.workspace == space.name && $0.value.floating && !$0.value.isOutOfLayout }

@@ -45,6 +45,43 @@ public struct MenuNode: Sendable, Equatable {
     }
 }
 
+/// The titles of the menu item that detaches the active tab of a window into a window of its own, in the languages of macOS that
+/// the apps with native tabs (Safari, Finder, Terminal, Ghostty, Chrome) are likely to run in. Compared with `menuTitle(_:matches:)`.
+public let moveTabMenuTitles = [
+    "Move Tab to New Window", "Mover aba para nova janela", "Mover pestaña a nueva ventana", "Mover pestaña a una nueva ventana",
+    "Déplacer l'onglet vers une nouvelle fenêtre", "Tab in neues Fenster bewegen", "Sposta scheda in nuova finestra",
+]
+
+/// Whether the title of a menu item is one of `titles`: the case, the kind of apostrophe and a trailing … do not matter.
+public func menuTitle(_ title: String, matches titles: [String]) -> Bool {
+    func normal(_ text: String) -> String {
+        text.replacingOccurrences(of: "\u{2019}", with: "'").replacingOccurrences(of: "…", with: "")
+            .trimmingCharacters(in: .whitespaces).lowercased()
+    }
+    let wanted = normal(title)
+    return titles.contains { normal($0) == wanted }
+}
+
+public extension MenuNode {
+    /// The first item, in the order of the menus, that can be pressed and whose title is one of `titles`. A disabled item is not
+    /// returned: the app has no tab to move then.
+    func firstItem(titled titles: [String]) -> MenuNode? {
+        for child in children {
+            if child.children.isEmpty {
+                if child.enabled, child.token != nil, menuTitle(child.title, matches: titles) { return child }
+            } else if let found = child.firstItem(titled: titles) {
+                return found
+            }
+        }
+        return nil
+    }
+}
+
+/// Whether `query` names an app: its bundle id or its name, in any case. `wm app send` and `wm focus app` use the same words.
+public func appMatches(_ query: String, bundleID: String, appName: String) -> Bool {
+    query.caseInsensitiveCompare(bundleID) == .orderedSame || query.caseInsensitiveCompare(appName) == .orderedSame
+}
+
 /// Whether a menu item is the form of the item before it that a held modifier shows, as "Restart" is of "Restart…": the
 /// same key, with more modifiers. A menu that is not open lists both.
 public func isMenuAlternate(key: String, modifiers: Int, after previous: (key: String, modifiers: Int)) -> Bool {

@@ -9,7 +9,7 @@ public final class AppTracker {
     private let onChange: @MainActor () -> Void
 
     /// Why wm must not read or move windows now. While the Mac sleeps or is locked, displays and apps are not stable.
-    private enum Pause: Hashable { case sleep, screens, session, lock }
+    private enum Pause: Hashable { case sleep, screens, session, lock, user }
     private var pauses: Set<Pause> = []
     private var settle: Timer?
 
@@ -58,6 +58,22 @@ public final class AppTracker {
         })
         syncWatchers()
     }
+
+    /// `wm pause`: stop reading and moving windows until `wm resume`. It ends at once, with no wait for the screens to settle.
+    public func setUserPause(_ on: Bool) {
+        settle?.invalidate()
+        settle = nil
+        if on {
+            pauses.insert(.user)
+            return
+        }
+        pauses.remove(.user)
+        guard pauses.isEmpty else { return }
+        syncWatchers()
+        onChange()
+    }
+
+    public var isUserPaused: Bool { pauses.contains(.user) }
 
     private func set(_ reason: Pause, _ on: Bool) {
         settle?.invalidate()

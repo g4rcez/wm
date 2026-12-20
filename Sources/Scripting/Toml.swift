@@ -78,37 +78,42 @@ public func tomlString(_ text: String) -> String {
     return result + "\""
 }
 
-private func isBareKey(_ text: String) -> Bool {
+func isBareKey(_ text: String) -> Bool {
     !text.isEmpty && text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
 }
 
 /// `line` without a trailing `# comment`. Only used on lines that have no string.
-private func stripComment(_ line: String) -> String {
+func stripComment(_ line: String) -> String {
     (line.firstIndex(of: "#").map { String(line[..<$0]) } ?? line).trimmingCharacters(in: .whitespaces)
 }
 
-private func parseValue(_ chars: [Character], line: Int) throws -> TomlValue {
+func parseValue(_ chars: [Character], line: Int) throws -> TomlValue {
     var index = 0
     while index < chars.count, chars[index] == " " || chars[index] == "\t" { index += 1 }
     guard index < chars.count, chars[index] != "#" else { throw TomlError(line: line, message: "the key has no value") }
 
     let value: TomlValue
-    switch chars[index] {
-    case "\"":
-        (value, index) = try parseBasicString(chars, from: index + 1, line: line)
-    case "'":
-        guard let end = chars[(index + 1)...].firstIndex(of: "'") else { throw TomlError(line: line, message: "the string is not closed") }
-        value = .string(String(chars[(index + 1)..<end]))
-        index = end + 1
-    default:
-        let start = index
-        while index < chars.count, !chars[index].isWhitespace, chars[index] != "#" { index += 1 }
-        value = try parseBare(String(chars[start..<index]), line: line)
-    }
+    (value, index) = try parseScalar(chars, from: index, line: line)
 
     let rest = String(chars[index...]).trimmingCharacters(in: .whitespaces)
     guard rest.isEmpty || rest.hasPrefix("#") else { throw TomlError(line: line, message: "unexpected text after the value: '\(rest)'") }
     return value
+}
+
+/// One string, boolean or number that starts at `start`, and the index after it. A bare token also ends at a character of `stopAt`
+/// (the `,` and `]` of a list).
+func parseScalar(_ chars: [Character], from start: Int, line: Int, stopAt: Set<Character> = []) throws -> (TomlValue, Int) {
+    var index = start
+    switch chars[index] {
+    case "\"":
+        return try parseBasicString(chars, from: index + 1, line: line)
+    case "'":
+        guard let end = chars[(index + 1)...].firstIndex(of: "'") else { throw TomlError(line: line, message: "the string is not closed") }
+        return (.string(String(chars[(index + 1)..<end])), end + 1)
+    default:
+        while index < chars.count, !chars[index].isWhitespace, chars[index] != "#", !stopAt.contains(chars[index]) { index += 1 }
+        return (try parseBare(String(chars[start..<index]), line: line), index)
+    }
 }
 
 private func parseBare(_ token: String, line: Int) throws -> TomlValue {

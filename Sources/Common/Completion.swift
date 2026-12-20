@@ -66,6 +66,8 @@ private let extraValues: [String: [String]] = [
     "list": ["windows", "workspaces", "monitors", "keyboards", "memory", "binds"],
     "query": ["windows", "workspaces", "monitors", "keyboards", "memory"],
     "zen": ["on", "off"],
+    "pause": ["toggle"],
+    "settings": ["general", "layout", "appearance", "animations", "mouse", "rules", "workspaces", "shortcuts"],
     "layout set": ["scrolling", "tiling", "master", "monocle", "grid", "floating"],
     "init": ["omarchy", "osx", "windows", "i3", "hyprland", "niri"],
     "resize": ["width", "height", "smart", "left", "right", "up", "down"],
@@ -78,6 +80,8 @@ private let extraValues: [String: [String]] = [
     "animations": ["on", "off", "windows", "workspaces", "special", "overlays"],
     "workspace all": ["scrolling", "tiling", "master", "monocle", "grid", "floating"],
     "window send workspace": ["next", "prev", "empty"],
+    "window send-tab": ["workspace"],
+    "window card": ["open", "close", "toggle"],
     "focus monitor": monitorWords,
     "focus strip": ["horizontal", "vertical", "other"],
     "layout strip orientation": ["horizontal", "vertical", "auto", "toggle"],
@@ -88,6 +92,7 @@ private let extraValues: [String: [String]] = [
 ]
 
 private let extraFlags: [String: [String]] = [
+    "rules add": ["--app", "--title", "--role", "--subrole", "--identifier", "--name", "--workspace", "--float", "--tile", "--layout", "--monitor", "--center", "--maximize", "--focus", "--no-focus", "--width", "--size", "--dynamic"],
     "exec": ["--float", "--tile", "--center", "--maximize", "--focus", "--no-focus", "--workspace", "--monitor", "--width", "--size", "--layout", "--timeout", "--app"],
 ]
 
@@ -95,14 +100,16 @@ private let extraFlags: [String: [String]] = [
 private let groupSummaries: [String: String] = [
     "window": "Act on a window: close, float, move, send, snap, place.",
     "group": "Sort the windows of a workspace into named groups.",
-    "workspaces": "Act on all workspaces at once (balance).",
+    "workspaces": "Act on all workspaces at once, or save their monitor and apps.",
+    "app": "Act on every window of an app: send it to a workspace.",
     "layout": "Change the layout of the workspace and its columns, stacks and splits.",
     "menubar": "Set or reset the text of the menu bar icon.",
     "key": "Send a key to an app, or type one.",
     "memory": "Manage what `window remember` keeps.",
     "session": "Save the windows and layouts under a name, and open them again.",
     "daemon": "Start, stop, check or reload the wm daemon.",
-    "config": "Check the config without applying it.",
+    "config": "Check the config, and read or save the settings of settings.toml.",
+    "rules": "List, add or remove the window rules of settings.toml.",
 ]
 
 private let directionNames = ["left", "right", "up", "down"]

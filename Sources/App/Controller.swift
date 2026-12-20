@@ -21,6 +21,13 @@ final class AppController: HostBridge, @unchecked Sendable {
     @MainActor private lazy var tapWatchdog = TapWatchdogRunner(tap: input.tap)
     private(set) var switcher: SwitcherController!
     @MainActor private var idleWatcher: IdleWatcher!
+    @MainActor private let hudPanel = WorkspaceHUDPanel()
+    /// Where each setting of the config that runs comes from, for the Settings window.
+    @MainActor private(set) var provenance = ConfigProvenance()
+    @MainActor var onShowSettings: ((String?) -> Void)?
+    @MainActor var onConfigLoaded: (() -> Void)?
+    /// The apps of the `launch` lists of the workspaces start once for each start of wm, with the first config.
+    @MainActor private var launchedWorkspaceApps = false
     @MainActor private var wallpaper: WallpaperSwitcher!
     @MainActor private(set) var palette: PaletteController!
     @MainActor let cheatsheet = CheatsheetController()
@@ -41,6 +48,7 @@ final class AppController: HostBridge, @unchecked Sendable {
     @MainActor private lazy var jump = JumpController(
         colors: { [unowned self] in manager.settings.hints }, windows: { [unowned self] in manager.jumpWindows() },
         choose: { [unowned self] id, action in manager.jumpChoose(id, action) })
+    @MainActor private lazy var card = CardController(manager: manager, run: { [unowned self] command, id in _ = run(command, target: id) })
     @MainActor private lazy var selector = SelectController(
         colors: { [unowned self] in manager.settings.hints }, keys: { [unowned self] in manager.settings.select },
         look: { [unowned self] in labelLook }, display: { [unowned self] in manager.focusedMonitor.map { ($0.id, $0.frame) } },
@@ -122,6 +130,7 @@ final class AppController: HostBridge, @unchecked Sendable {
         input.scroller = scroller
         input.jump = jump
         input.selector = selector
+        input.card = card
         switcher.chordFlags = { [unowned input = input!] in input.currentFlags }
         idleWatcher = IdleWatcher(emit: { [manager] name, payload in manager.events.emit(name, payload) }, isPaused: { [manager] in manager.isPaused })
         wallpaper = WallpaperSwitcher()
@@ -138,9 +147,54 @@ final class AppController: HostBridge, @unchecked Sendable {
             sidebar.redraw()
         }
         manager.runRuleCommand = { [unowned self] command, window in _ = run(command, target: window) }
+        hudPanel.onAction = { [unowned self] icon, action in saveHUDRule(icon, action) }
+        manager.events.add { [unowned self] name, payload in
+            hudEvent(name, payload)
+        }
         manager.events.add { [unowned self] name, payload in
             host.fire(event: name, payload: payload)
             broadcaster.send(event: name, json: LuaValue.table(payload.merging(["event": .string(name)]) { $1 }).json)
+        }
+    }
+
+    /// The card of the `hud` setting shows when a monitor changes workspace, and goes when the setting is turned off.
+    @MainActor private func hudEvent(_ name: String, _ payload: [String: LuaValue]) {
+        switch name {
+        case "workspace_changed":
+            guard manager.settings.hud.enabled, !manager.isUserPaused, case .string(let workspace)? = payload["workspace"],
+                  case .number(let monitor)? = payload["monitor"],
+                  let shown = manager.hudContent(workspace: workspace, monitor: UInt32(monitor)) else { return }
+            hudPanel.show(shown.content, settings: manager.settings.hud, style: manager.settings.overlayStyle(), on: shown.area)
+        case "config_reloaded", "tiling_paused":
+            if !manager.settings.hud.enabled || manager.isUserPaused { hudPanel.hide() }
+        default: break
+        }
+    }
+
+    /// A choice in the menu of an icon of the card: a rule for the app, saved in settings.toml (`wm rules add`).
+    @MainActor private func saveHUDRule(_ icon: HUDIcon, _ action: HUDAction) {
+        let words: [String]
+        switch action {
+        case .float: words = ["--app", icon.bundleID, "--float"]
+        case .tile: words = ["--app", icon.bundleID, "--tile"]
+        case .alwaysOpen(let workspace): words = ["--app", icon.bundleID, "--workspace", workspace]
+        }
+        let url = settingsURL(for: configURL)
+        do {
+            let text = (try? String(contentsOf: url, encoding: .utf8)) ?? settingsFileHeader
+            let result = try SettingsCommands.addRule(text, entries: SettingsCommands.ruleEntries(words))
+            try writeSettings(result.text, to: url)
+            let what: String
+            switch action {
+            case .float: what = "floats"
+            case .tile: what = "tiles"
+            case .alwaysOpen(let workspace): what = "opens on workspace \(workspace)"
+            }
+            onNotify("\(icon.name) \(what) from now on (rule \(result.number) of settings.toml)", 3)
+        } catch let error as ConfigError {
+            onNotify("cannot save the rule: \(error.message)", 4)
+        } catch {
+            onNotify("cannot save the rule: \(error.localizedDescription)", 4)
         }
     }
 
@@ -235,8 +289,35 @@ final class AppController: HostBridge, @unchecked Sendable {
         return parts.joined(separator: " · ") + "\n"
     }
 
+    /// What changes windows, layouts and workspaces: while wm is paused, it answers that it is paused instead of changing a state that
+    /// nothing shows.
+    private static let stopsWhilePaused: Set<String> = [
+        "focus", "move", "swap", "resize", "window", "group", "workspace", "workspaces", "layout", "switcher", "overview", "palette",
+        "hints", "scroll", "select", "jump", "zen", "pointer", "app",
+    ]
+
     func run(_ args: [String], target: WindowID? = nil) -> ServerAnswer {
+        if let first = args.first, Self.stopsWhilePaused.contains(first), onMain({ manager.isUserPaused }) {
+            // `workspaces list|assign|launch|clear` and `window` queries do not touch the windows; the CLI handles the first itself.
+            return fail("wm is paused", 1, hint: "`wm resume` starts tiling again")
+        }
         switch args.first {
+        case "settings":
+            let pages = SettingsPage.allCases.map(\.rawValue)
+            guard args.count <= 2, args.dropFirst().first.map({ SettingsPage(name: $0) != nil }) ?? true else {
+                return fail("settings takes one of the pages", 2, usage: "settings", hint: "pages: " + pages.joined(separator: ", "))
+            }
+            return onMain { onShowSettings?(args.dropFirst().first); return ok() }
+        case "pause", "resume": return onMain { pauseCommand(args) }
+        case "window" where args.dropFirst().first == "send-tab": return sendTab(Array(args.dropFirst(2)), target: target)
+        case "window" where args.dropFirst().first == "card":
+            let parsed = parseToggleArguments(Array(args.dropFirst(2)))
+            guard parsed.isValid, parsed.flags.isEmpty else { return fail("window card takes open, close or toggle", 2, usage: "window card") }
+            let mode = parsed.mode?.rawValue ?? "toggle"
+            return onMain {
+                if mode != "close" { hints.close(); scroller.close(); jump.close(); selector.close() }
+                return card.command(mode).map { fail($0) } ?? ok()
+            }
         case "version": return ok(versionLine(commit: Self.commit) + " (Lua 5.4)\n")
         case "noop": return ok()
         case "bar": return barCommand(Array(args.dropFirst()))
@@ -559,6 +640,78 @@ final class AppController: HostBridge, @unchecked Sendable {
             }
         }
         return ok(output)
+    }
+
+    /// What a task on the main actor gives to the thread that waits for it.
+    private final class Handoff<Value: Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: Value?
+        func set(_ value: Value) { lock.withLock { stored = value } }
+        var value: Value? { lock.withLock { stored } }
+    }
+
+    /// `window send-tab workspace <name> [--follow]`: presses "Move Tab to New Window" in the menus of the app of the window, and
+    /// sends the window that this opens to the workspace. A window with no tab to move goes whole, as `window send workspace` does.
+    private func sendTab(_ words: [String], target: WindowID?) -> ServerAnswer {
+        let usage = "window send-tab"
+        let flags = Set(words.filter { $0.hasPrefix("--") })
+        let rest = words.filter { !$0.hasPrefix("--") }
+        if let bad = flags.subtracting(["--follow"]).sorted().first { return fail("unknown option \(bad)", 2, usage: usage) }
+        guard rest.count == 2, rest[0] == "workspace" else { return fail("window send-tab needs `workspace <name>`", 2, usage: usage) }
+        let follow = flags.contains("--follow")
+        let resolved: (id: WindowID, pid: pid_t, name: String, problem: String?)? = onMain {
+            guard let id = target ?? manager.focused, let managed = manager.windows[id] else { return nil }
+            let name = manager.resolveWorkspaceName(rest[1])
+            return (id, managed.info.pid, name, manager.workspaceProblem(for: name))
+        }
+        guard let resolved else { return fail("there is no focused window") }
+        if let problem = resolved.problem { return fail(problem) }
+
+        // The menus are read off the main thread, and the command waits for them: its answer says what was done.
+        let handoff = Handoff<MenuNode?>()
+        let done = DispatchSemaphore(value: 0)
+        let reader = menuReader
+        Task { @MainActor in
+            handoff.set(await reader.read(pid: resolved.pid))
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + 3)
+        guard let item = handoff.value.flatMap({ $0 })?.firstItem(titled: moveTabMenuTitles), let token = item.token else {
+            let whole = run(["window", "send", "workspace", resolved.name] + (follow ? [] : ["--stay"]), target: resolved.id)
+            guard whole.exitCode == 0 else { return whole }
+            return ok("no tab to move: sent the whole window to workspace \(resolved.name)\n")
+        }
+        // One new window opens in this app: it goes to the workspace, and takes the focus only with --follow.
+        onMain {
+            manager.expectWindow(
+                from: resolved.pid, options: ExecOptions(rule: WindowRule(workspace: resolved.name, focus: follow, stop: true), timeout: 5))
+            NSRunningApplication(processIdentifier: resolved.pid)?.activate()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { reader.press(token: token) }
+        }
+        return ok("sent the tab to workspace \(resolved.name)\n")
+    }
+
+    /// `pause [toggle]` and `resume`: stop tiling and bring the hidden windows back, or start again.
+    @MainActor private func pauseCommand(_ args: [String]) -> ServerAnswer {
+        let usage = args.first == "resume" ? "resume" : "pause"
+        let words = Array(args.dropFirst())
+        if args.first == "resume" {
+            guard words.isEmpty else { return fail("resume takes no argument", 2, usage: usage) }
+            return ok(manager.resumeTiling() ? "resumed\n" : "wm was not paused\n")
+        }
+        switch words.first {
+        case nil:
+            return ok(manager.pauseTiling() ? "paused\n" : "wm was paused already\n")
+        case "toggle" where words.count == 1:
+            if manager.isUserPaused {
+                manager.resumeTiling()
+                return ok("resumed\n")
+            }
+            manager.pauseTiling()
+            return ok("paused\n")
+        default:
+            return fail("pause takes toggle, or nothing", 2, usage: usage)
+        }
     }
 
     @MainActor private func setSetting(_ words: [String]) -> ServerAnswer {
@@ -936,7 +1089,15 @@ final class AppController: HostBridge, @unchecked Sendable {
         updateStartAtLogin(loaded.settings.startAtLogin)
         idleWatcher.configure(thresholds: loaded.idleThresholds)
         wallpaper.configure(Dictionary(uniqueKeysWithValues: loaded.workspaceRules.compactMap { name, rule in rule.wallpaper.map { (name, $0) } }))
+        provenance = loaded.provenance
+        manager.updateDisplayPause()
+        card.configure()
+        if !launchedWorkspaceApps {
+            launchedWorkspaceApps = true
+            manager.launchWorkspaceApps()
+        }
         manager.events.emit("config_reloaded")
+        onConfigLoaded?()
     }
 
     @MainActor private func updateStartAtLogin(_ wanted: Bool) {

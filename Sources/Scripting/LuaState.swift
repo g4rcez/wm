@@ -332,6 +332,8 @@ final class LuaState {
     fileprivate var rules: [WindowRule] = []
     fileprivate var workspaceLayouts: [String: LayoutKind] = [:]
     fileprivate var workspaceRules: [String: WorkspaceRule] = [:]
+    /// What `wm.config` set while `init.lua` ran, merged.
+    fileprivate var luaConfig: [String: LuaValue] = [:]
     private var handlers: [Handler] = []
     /// The `seconds` of the handlers of the `idle` event.
     fileprivate var idleThresholds: [Double] = []
@@ -390,8 +392,26 @@ final class LuaState {
         lua_pushstring(L, directory)
         if let message = protectedCall(arguments: 1) { throw ConfigError(message: message) }
 
+        // `settings.toml` is the file that the Settings window and `wm config` write. Its settings go first, so that a
+        // `wm.config` call in `init.lua` wins; its rules and workspaces go after the ones of `init.lua`.
+        let file = try readSettings(at: settingsURL(for: configURL))
+        if !file.config.isEmpty {
+            var settings = settings
+            try applyConfig(.table(file.config), to: &settings)
+            self.settings = settings
+        }
+
         guard luaL_loadfilex(L, configURL.path, nil) == LUA_OK else { throw ConfigError(message: popError()) }
         if let message = protectedCall(arguments: 0) { throw ConfigError(message: message) }
+        let luaWorkspaces = Set(workspaceRules.keys)
+        for rule in file.rules { rules.append(try parseRule(rule.spec)) }
+        var fileWorkspaces: Set<String> = []
+        for workspace in file.workspaces where !luaWorkspaces.contains(workspace.name) {
+            let rule = try parseWorkspaceRule(name: workspace.name, workspace.spec)
+            workspaceRules[workspace.name] = rule
+            workspaceLayouts[workspace.name] = rule.layout
+            fileWorkspaces.insert(workspace.name)
+        }
         // The default floating rules go after the rules of the config, so that a rule of the user wins.
         guard luaL_loadstring(L, "wm.floating._install()") == LUA_OK else { throw ConfigError(message: popError()) }
         if let message = protectedCall(arguments: 0) { throw ConfigError(message: message) }
@@ -399,12 +419,20 @@ final class LuaState {
         try readCommands()
 
         loading = false
-        return LoadedConfig(
+        var provenance = ConfigProvenance()
+        provenance.lua = luaConfig
+        provenance.file = file.config
+        provenance.fileRuleCount = file.rules.count
+        provenance.luaWorkspaces = luaWorkspaces
+        provenance.fileWorkspaces = fileWorkspaces
+        var loaded = LoadedConfig(
             settings: settings, binds: binds, rules: rules, workspaceLayouts: workspaceLayouts, workspaceRules: workspaceRules,
             sequences: sequences,
             releaseBinds: releaseBinds, longPressBinds: longPressBinds, holdBinds: holdBinds, noRepeat: noRepeat, bindRecords: bindRecords,
             gestures: gestures, modeOptions: modeOptions, longPressTimeouts: longPressTimeouts,
             overrides: overrides, shortcutsImported: shortcutsImported, idleThresholds: idleThresholds.sorted())
+        loaded.provenance = provenance
+        return loaded
     }
 
     /// `wm.commands = { ... }` is the same as `wm.config { commands = { ... } }`; it is read after the config file has run.
@@ -611,8 +639,10 @@ private func reply(_ L: OpaquePointer?, loadingOnly name: String? = nil, _ body:
 private func nativeConfig(_ L: OpaquePointer?) -> Int32 {
     reply(L, loadingOnly: "wm.config") { state in
         var settings = state.settings
-        try applyConfig(readValue(L, 1), to: &settings)
+        let value = try readValue(L, 1)
+        try applyConfig(value, to: &settings)
         state.settings = settings
+        if case .table(let table) = value { state.luaConfig = mergeConfigValues(state.luaConfig, table) }
     }
 }
 

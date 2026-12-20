@@ -1032,6 +1032,27 @@ final class WindowManager {
         }
     }
 
+    /// The `launch` list of each workspace: starts the apps that do not run, and sends the first window of each to its workspace
+    /// without taking the focus. It runs once for each start of wm, not at every reload of the config.
+    func launchWorkspaceApps() {
+        for (name, rule) in workspaceRules.sorted(by: { $0.key < $1.key }) {
+            for app in rule.launch where !isAppRunning(app) {
+                guard AppLauncher.launch(app) else {
+                    Log.write(.warn, "workspace \(name): cannot find the app \(app)", source: "launch")
+                    continue
+                }
+                // No process to wait for (-1): the window is found by the app, and the claim runs out after 30 seconds.
+                expectWindow(from: -1, options: ExecOptions(rule: WindowRule(workspace: name, focus: false, stop: true), timeout: 30, app: app))
+            }
+        }
+    }
+
+    private func isAppRunning(_ app: String) -> Bool {
+        NSWorkspace.shared.runningApplications.contains {
+            $0.bundleIdentifier?.caseInsensitiveCompare(app) == .orderedSame || $0.localizedName?.caseInsensitiveCompare(app) == .orderedSame
+        }
+    }
+
     func expectWindow(from pid: Int32, options: ExecOptions) {
         let id = spawnClaims.add(
             pid: pid, app: options.app, value: options.rule, timeout: options.timeout, now: ProcessInfo.processInfo.systemUptime)
@@ -2098,6 +2119,8 @@ final class WindowManager {
     }
 
     func relayout(snapAll: Bool = false) {
+        // `wm pause`: the windows stay where they are, and the state waits for `wm resume`.
+        guard !isUserPaused else { return }
         let started = CACurrentMediaTime()
         // Counted only while an animation runs: that is when its time competes with the frames.
         defer { if clock != nil { applier.stats.relayout(seconds: CACurrentMediaTime() - started) } }
@@ -2357,6 +2380,85 @@ final class WindowManager {
             style.gradient = colors.count >= 2 ? colors : []
         }
         border.show(around: frame, style)
+    }
+
+    // MARK: Workspace HUD
+
+    /// The card for the workspace `name` that the monitor `monitorID` now shows, and the work area of that monitor. The tiled
+    /// windows have the frames that the layout gives them (they may be parked still), the floating ones their own.
+    func hudContent(workspace name: String, monitor monitorID: UInt32) -> (content: HUDContent, area: CGRect)? {
+        guard !SpecialWorkspace.isSpecial(name), let monitor = monitors.first(where: { $0.id == monitorID }) else { return nil }
+        var items: [(id: WindowID, frame: CGRect)] = []
+        if let shown = workspaces[name] {
+            let context = layoutContext(forWorkspace: name)
+            let focusHere = focused.flatMap { windows[$0]?.workspace == name ? $0 : nil }
+            items = shown.engine.frames(in: context, focused: focusHere).map { ($0.key, $0.value) }
+                .sorted { ($0.1.minX, $0.1.minY, $0.0) < ($1.1.minX, $1.1.minY, $1.0) }
+        }
+        let tiled = Set(items.map(\.id))
+        let floating = windows.filter { $0.value.workspace == name && !tiled.contains($0.key) && !$0.value.isOutOfLayout }
+            .sorted { $0.key < $1.key }.map { (id: $0.key, frame: $0.value.floatFrame ?? $0.value.info.frame) }
+        let list = (items + floating).compactMap { item -> HUDWindow? in
+            guard let managed = windows[item.id], !managed.isOutOfLayout else { return nil }
+            return HUDWindow(bundleID: managed.info.bundleID, appName: managed.info.appName, frame: item.frame, floating: managed.floating)
+        }
+        return (HUDModel.content(workspace: name, windows: list, area: monitor.workArea), monitor.workArea)
+    }
+
+    // MARK: Pause
+
+    /// `wm pause` and `pause_on_builtin_display`: wm leaves the windows alone until the pause ends. The layouts stay in memory, so
+    /// `wm resume` puts every window back where it was.
+    private(set) var pauseState = TilingPause()
+    var isUserPaused: Bool { pauseState.isPaused }
+    /// Called on the main thread when the pause starts (`true`) or ends (`false`).
+    var onPauseChange: ((Bool) -> Void)?
+
+    /// `false` when wm was paused already.
+    @discardableResult
+    func pauseTiling() -> Bool {
+        var next = pauseState
+        next.pause()
+        return setPauseState(next)
+    }
+
+    /// `false` when wm was not paused. It also ends a pause that the built-in display made.
+    @discardableResult
+    func resumeTiling() -> Bool {
+        var next = pauseState
+        next.resume()
+        return setPauseState(next)
+    }
+
+    /// Reads the displays and the setting `pause_on_builtin_display`: call it when either changes.
+    func updateDisplayPause() {
+        let displays = Displays.all()
+        var next = pauseState
+        next.displays(onlyBuiltin: !displays.isEmpty && displays.allSatisfy(\.isBuiltin), enabled: settings.pauseOnBuiltinDisplay)
+        setPauseState(next)
+    }
+
+    @discardableResult
+    private func setPauseState(_ next: TilingPause) -> Bool {
+        let was = pauseState.isPaused
+        pauseState = next
+        guard next.isPaused != was else { return false }
+        if next.isPaused {
+            tracker?.setUserPause(true)
+            pictureSlides.cancel()
+            // The windows that wm hides (the other workspaces) come back on screen, as when wm quits.
+            restoreAll()
+            border.hide()
+            tabIndicator.hide()
+            dimOverlay.show([], reorder: false)
+            events.emit("tiling_paused")
+        } else {
+            // The tracker reads the windows again, and the layout puts every window back.
+            tracker?.setUserPause(false)
+            events.emit("tiling_resumed")
+        }
+        onPauseChange?(next.isPaused)
+        return true
     }
 
     func restoreAll() {

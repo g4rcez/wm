@@ -193,8 +193,8 @@ let trackpadConfigKeys = ["enabled", "fingers", "scroll_fingers", "speed", "titl
 let mouseConfigKeys = ["move_modifier", "resize_modifier", "move_preview", "drag_picture"]
 
 let topLevelConfigKeys = [
-    "layout", "workspaces", "gaps", "animations", "border", "dim", "pip", "focus_follows_mouse", "mouse_follows_focus",
-    "start_at_login", "wrap_focus", "mouse", "trackpad", "workspace_back_and_forth", "tiling", "scrolling", "switcher", "prefix", "url",
+    "layout", "workspaces", "gaps", "animations", "border", "dim", "pip", "hud", "card", "focus_follows_mouse", "mouse_follows_focus",
+    "start_at_login", "pause_on_builtin_display", "wrap_focus", "mouse", "trackpad", "workspace_back_and_forth", "tiling", "scrolling", "switcher", "prefix", "url",
     "tab_indicator", "binds", "zen", "special", "overview", "hints", "select", "keyboards", "floating", "master",
     "commands", "menubar", "swallow", "urgent", "appearance", "sidebar", "bar",
 ]
@@ -275,6 +275,7 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
     }
     if let flag = try top.bool("mouse_follows_focus") { settings.mouseFollowsFocus = flag }
     if let flag = try top.bool("start_at_login") { settings.startAtLogin = flag }
+    if let flag = try top.bool("pause_on_builtin_display") { settings.pauseOnBuiltinDisplay = flag }
     if let flag = try top.bool("wrap_focus") { settings.wrapFocus = flag }
     if let trackpad = try top.table("trackpad", allowed: trackpadConfigKeys) {
         if let flag = try trackpad.bool("enabled") {
@@ -361,6 +362,25 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
         let fps = PipSettings.fpsRange
         if let value = try pip.integer("fps", min: fps.lowerBound, max: fps.upperBound) { settings.pip.fps = value }
         if let flag = try pip.bool("hide_when_visible") { settings.pip.hideWhenVisible = flag }
+    }
+    if let card = try top.table("card", allowed: ["hold", "delay"]) {
+        if let text = try card.string("hold") {
+            let words = text.split(whereSeparator: { "-+ ".contains($0) }).map(String.init)
+            let found = words.compactMap(CardModifier.init(word:))
+            guard found.count == words.count else {
+                throw ConfigError(message: "wm.config: 'card.hold' must be modifiers like \"alt-shift\" (alt, shift, ctrl, cmd), or \"\" for none")
+            }
+            settings.card.hold = Set(found)
+        }
+        let range = CardSettings.delayRange
+        if let ms = try card.integer("delay", min: range.lowerBound, max: range.upperBound) { settings.card.delay = ms }
+    }
+    if let hud = try top.table("hud", allowed: ["enabled", "style", "position", "duration"]) {
+        if let flag = try hud.bool("enabled") { settings.hud.enabled = flag }
+        if let value = try hud.choice("style", HUDSettings.Style.self) { settings.hud.style = value }
+        if let value = try hud.choice("position", HUDSettings.Position.self) { settings.hud.position = value }
+        let range = HUDSettings.durationRange
+        if let seconds = try hud.number("duration", min: range.lowerBound, max: range.upperBound) { settings.hud.duration = seconds }
     }
     if let border = try top.table("border", allowed: ["enabled", "width", "radius", "active", "inactive", "angle"]) {
         if let flag = try border.bool("enabled") { settings.border.enabled = flag }
@@ -654,7 +674,7 @@ private func parseOnEmpty(_ fields: Fields, workspace: String) throws -> ExecReq
 
 func parseWorkspaceRule(name: String, _ value: LuaValue) throws -> WorkspaceRule {
     let fields = try Fields(
-        value, owner: "wm.workspace", allowed: ["layout", "monitor", "default", "gaps", "border", "dim", "layout_options", "on_empty", "persistent", "wallpaper", "space"])
+        value, owner: "wm.workspace", allowed: ["layout", "monitor", "default", "gaps", "border", "dim", "layout_options", "on_empty", "persistent", "wallpaper", "space", "launch"])
     guard !fields.values.isEmpty else { throw ConfigError(message: "wm.workspace: '\(name)' needs at least one option") }
     var rule = WorkspaceRule()
     if let layout = try fields.choice("layout", LayoutKind.self) { rule.layout = layout }
@@ -662,6 +682,10 @@ func parseWorkspaceRule(name: String, _ value: LuaValue) throws -> WorkspaceRule
     rule.isDefault = try fields.bool("default") ?? false
     rule.persistent = try fields.bool("persistent") ?? false
     rule.space = try fields.integer("space", min: 1)
+    rule.launch = try fields.strings("launch") ?? []
+    if rule.launch.contains(where: { $0.trimmingCharacters(in: .whitespaces).isEmpty }) {
+        throw ConfigError(message: "wm.workspace: 'launch' must be a list of app names or bundle ids")
+    }
     if let path = try fields.string("wallpaper") {
         let expanded = (path as NSString).expandingTildeInPath
         guard expanded.hasPrefix("/") else {

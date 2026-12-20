@@ -30,9 +30,10 @@ struct SubscriptionTests {
     }
 
     @Test func theEventsThatTheWindowManagerSendsAreAllKnown() {
-        #expect(subscribableEvents.count == 28)
-        #expect(Set(subscribableEvents).count == 28)
+        #expect(subscribableEvents.count == 30)
+        #expect(Set(subscribableEvents).count == 30)
         #expect(subscribableEvents.contains("displays_changed"))
+        #expect(subscribableEvents.contains("tiling_paused") && subscribableEvents.contains("tiling_resumed"))
     }
 
     @Test func aSubscriberGetsTheWordsAfterSubscribe() throws {

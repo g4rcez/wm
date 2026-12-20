@@ -456,12 +456,16 @@ public struct Settings: Sendable, Equatable {
     public var border = BorderSettings()
     public var dim = DimSettings()
     public var pip = PipSettings()
+    public var hud = HUDSettings()
+    public var card = CardSettings()
     public var swallow = SwallowSettings()
     public var urgent = UrgentSettings()
     public var tabIndicator = TabIndicatorSettings()
     public var focusFollowsMouse = FocusFollowsMouse()
     public var mouseFollowsFocus = false
     public var startAtLogin = false
+    /// Stop tiling while only the built-in display of a laptop is connected, and start again with an external display.
+    public var pauseOnBuiltinDisplay = false
     public var wrapFocus = false
     public var mouse = MouseSettings()
     public var trackpad = TrackpadSettings()

@@ -43,6 +43,7 @@ extension WindowManager {
             }
         case "workspace": return workspaceCommand(words, flags, target: target)
         case "workspaces": return workspacesCommand(words, flags)
+        case "app": return appCommand(words, flags)
         case "window": return windowCommand(words, flags, id)
         case "group": return groupCommand(words, flags, id)
         case "layout": return layoutGroup(words, flags, id)
@@ -616,6 +617,38 @@ extension WindowManager {
         default:
             return fail("unknown destination '\(kind)'", 2, usage: "window send")
         }
+    }
+
+    /// `app send <app> workspace <name> [--follow]`: every window of the app goes to the workspace, and the view stays where it is.
+    private func appCommand(_ words: [String], _ flags: Set<String>) -> ServerAnswer {
+        let usage = "app send"
+        guard words.first == "send", words.count == 4, words[2] == "workspace" else {
+            return fail("app needs `send <app> workspace <name>`", 2, usage: usage)
+        }
+        if let bad = unknownOption(flags, allowed: ["--follow"], usage: usage) { return bad }
+        let name = resolveWorkspaceName(words[3])
+        if SpecialWorkspace.isSpecial(name), SpecialWorkspace.name(name) == nil { return fail("bad special workspace name", 2, usage: usage) }
+        if let problem = workspaceProblem(for: name) { return fail(problem) }
+        let ids = windows.filter { appMatches(words[1], bundleID: $0.value.info.bundleID, appName: $0.value.info.appName) && !$0.value.sticky }.keys.sorted()
+        guard !ids.isEmpty else { return fail("no window of \(words[1])", 1, hint: "see `wm list windows`; use the name of the app or its bundle id") }
+        let focusedMoved = focused.map(ids.contains) ?? false
+        let source = focused.flatMap { windows[$0]?.workspace }
+        var moved = 0
+        for id in ids where windows[id]?.workspace != name {
+            moveWindow(id, to: name)
+            // Only join the layout: an app with many windows does not maximize each one as it arrives.
+            arrive(id, tile: true)
+            moved += 1
+        }
+        if flags.contains("--follow"), let last = ids.last {
+            if !SpecialWorkspace.isSpecial(name) { showWorkspace(name, on: focusedMonitorID, focusWindow: false) }
+            focus(last)
+        } else if moved > 0, focusedMoved, let source, let next = workspace(source).history.first(where: { windows[$0] != nil }) {
+            focus(next)
+        } else {
+            relayout()
+        }
+        return ok("moved \(moved) \(moved == 1 ? "window" : "windows") of \(words[1]) to workspace \(name)\n")
     }
 
     private func floatAll(_ on: Bool, into template: SplitTemplate? = nil) -> ServerAnswer {

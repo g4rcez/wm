@@ -63,6 +63,7 @@ final class InputRouter {
     var scroller: ScrollController?
     var jump: JumpController?
     var selector: SelectController?
+    var card: CardController?
     /// While set (the Shortcuts window records a shortcut), every key press goes to this closure and nothing else: no bind, remap
     /// or sequence runs, and the app under the window does not see the key. The hyper key counts, as in any chord.
     var capture: ((Chord) -> Void)?
@@ -90,6 +91,7 @@ final class InputRouter {
     /// Returns `false` while Accessibility permission is missing.
     func start() -> Bool {
         tap.onKey = { [unowned self] code, flags, isRepeat in
+            if !isRepeat { card?.keyDown() }
             let used = handleKey(code, flags, isRepeat: isRepeat)
             // Only the keys that a bind or a remap used, never the other keys: this is not a key logger. It shows whether wm sees the keys.
             if used, !isRepeat, Self.logsUsedKeys {
@@ -110,6 +112,7 @@ final class InputRouter {
         tap.onFlags = { [unowned self] flags in
             switcher?.flagsChanged(flags)
             palette?.flagsChanged(flags)
+            card?.flagsChanged(flags)
         }
         // The key ups of the hyper key are lost while the tap is off, and a hyper key that stays down would eat every key.
         tap.onReenabled = { [unowned self] in resetHeldKeys() }
@@ -131,6 +134,7 @@ final class InputRouter {
                 scroller?.pointerPressed()
                 jump?.pointerPressed()
                 selector?.pointerPressed()
+                card?.pointerPressed(at: event.location)
             }
             return manager.handleMouse(event)
         }
@@ -221,7 +225,7 @@ final class InputRouter {
     }
 
     private var overlayIsOpen: Bool {
-        hints?.isOpen == true || scroller?.isOpen == true || jump?.isOpen == true || selector?.isOpen == true
+        hints?.isOpen == true || scroller?.isOpen == true || jump?.isOpen == true || selector?.isOpen == true || card?.isOpen == true
             || palette?.isOpen == true || switcher?.isOpen == true || picker?.isOpen == true || cheatsheet?.isOpen == true
     }
 
@@ -231,6 +235,7 @@ final class InputRouter {
         if let scroller, scroller.isOpen { return scroller.handleKey(key, flags: flags) }
         if let jump, jump.isOpen { return jump.handleKey(key, flags: flags) }
         if let selector, selector.isOpen { return selector.handleKey(key, flags: flags) }
+        if let card, card.isOpen { return card.handleKey(key, flags: flags) }
         if let palette, palette.isOpen { return palette.handleKey(key, flags: flags) }
         if let switcher, switcher.isOpen { return switcher.handleKey(key, flags: flags) }
         if let picker, picker.isOpen { return picker.handleKey(key) }

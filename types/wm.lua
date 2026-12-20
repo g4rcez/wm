@@ -269,6 +269,16 @@
 ---@field fps? integer Frames per second, 5 to 60. Default 30.
 ---@field hide_when_visible? boolean Hide a picture while its window is on screen. Default true.
 
+---@class (exact) wm.HudConfig
+---@field enabled? boolean Show a card with the workspace and its apps when you switch workspace. Default false.
+---@field style? "icons"|"layout" `icons`: the icons of the apps. `layout`: a small picture of the windows, each with its icon. Default "icons".
+---@field position? "top"|"bottom" Where the card shows on the monitor: under the menu bar, or above the Dock. Default "bottom".
+---@field duration? number Seconds that the card stays, 0.2 to 10 (it stays while the pointer is over it). Default 1.2.
+
+---@class (exact) wm.CardConfig
+---@field hold? string Modifiers that open the action card of the window under the pointer when you hold them alone, for example `"alt-shift"` (alt, shift, ctrl, cmd). `""` or no `hold`: only `wm window card` opens it. Default none.
+---@field delay? integer Milliseconds that the modifiers are held before the card opens, 100 to 2000. Default 300.
+
 ---@class (exact) wm.ZenConfig
 ---@field width? number Width of the window in the zen mode (`wm zen`), as a fraction of the work area: 0.3 to 1. Default 0.7.
 
@@ -443,6 +453,7 @@
 ---@field focus_follows_mouse? boolean|wm.FocusFollowsMouse Default false. A table can limit it to windows that are fully on screen.
 ---@field mouse_follows_focus? boolean Moves the cursor to the center of a window that a command focuses. Switching workspaces never moves it. Default false.
 ---@field start_at_login? boolean Only when running as wm.app. Default false.
+---@field pause_on_builtin_display? boolean Stop tiling while only the built-in display of a laptop is connected, and start again when an external display comes. A pause with `wm pause` is never ended by it. Default false.
 ---@field trackpad? wm.TrackpadConfig Swipes with 3 or 4 fingers.
 ---@field mouse? wm.MouseConfig Move and resize windows with a modifier and the mouse.
 ---@field wrap_focus? boolean `focus`, `focus next|prev`, `move` and `swap` go around at the edge of the workspace, as if `--wrap` were given. Default false.
@@ -455,6 +466,8 @@
 ---@field menubar? wm.MenuBarConfig What the menu bar icon shows: the workspaces with windows, as `T:1 2 5` (the one in focus on a background).
 ---@field binds? wm.BindsConfig
 ---@field pip? wm.PipConfig The live pictures of `window pip`.
+---@field card? wm.CardConfig The action card of `window card`: send the window under the pointer to a workspace, float it and more with one key.
+---@field hud? wm.HudConfig A card that shows the workspace and its apps when you switch. Right-click an icon to make a rule for that app.
 ---@field zen? wm.ZenConfig The zen mode: the focused window alone, centered.
 ---@field sidebar? wm.SidebarConfig The sidebar with the workspaces and the window groups (`wm sidebar`).
 ---@field bar? wm.BarConfig The bars of `wm.bar`: whether they show.
@@ -524,6 +537,7 @@
 ---@field wallpaper? string An image (an absolute path, or `~/...`) that the monitor shows while it shows this workspace. The other workspaces keep the picture that the monitor had. See the limits in the docs: it changes the desktop of the current Space only.
 ---@field space? integer With `workspaces = "native"`: the number of the desktop that this workspace is (1 is the first desktop of the leftmost display). Ignored with emulated workspaces.
 ---@field persistent? boolean The workspace exists without windows: it shows in the menu bar and `workspace next|prev` stops there. Default false.
+---@field launch? string[] Apps (names or bundle ids) that start when wm starts, if they do not run. The first window of each opens on this workspace, without taking the focus. It runs once for each start of wm, not at a reload.
 
 --- `on_empty` as a table: the command, and the options of `wm.exec` for its window (not `workspace`: it is this workspace).
 ---@class wm.OnEmpty : wm.ExecOptions
@@ -585,6 +599,8 @@
 ---| "front_app_changed"
 ---| "system_woke"
 ---| "volume_changed"
+---| "tiling_paused"
+---| "tiling_resumed"
 
 --- Match fields for `wm.on`. The handler runs only when every field equals the same field of the event.
 ---@class (exact) wm.EventFilter
@@ -671,6 +687,9 @@
 ---@field pid integer
 
 ---@class wm.SystemWokeEvent
+
+--- `tiling_paused` and `tiling_resumed`: `wm pause` or `pause_on_builtin_display` stopped wm from tiling, or it started again. No fields.
+---@class wm.TilingPauseEvent
 
 ---@class wm.VolumeEvent
 ---@field volume integer 0 to 100.
@@ -943,6 +962,8 @@ function wm.workspace(name, spec) end
 ---@overload fun(event: "system_woke", filter: wm.EventFilter, handler: fun(e: wm.SystemWokeEvent))
 ---@overload fun(event: "volume_changed", handler: fun(e: wm.VolumeEvent))
 ---@overload fun(event: "volume_changed", filter: wm.EventFilter, handler: fun(e: wm.VolumeEvent))
+---@overload fun(event: "tiling_paused", handler: fun(e: wm.TilingPauseEvent))
+---@overload fun(event: "tiling_resumed", handler: fun(e: wm.TilingPauseEvent))
 ---@param event wm.EventName
 ---@param filter wm.EventFilter|fun(e: table)
 ---@param handler? fun(e: table)

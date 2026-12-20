@@ -22,10 +22,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var keyTapRefused = false
     private var setup: OnboardingWindow?
     private var shortcutsWindow: ShortcutsWindow?
+    private var settingsWindow: SettingsWindow?
     private var doctorWindow: DoctorWindow?
     private let prefixLabel = PrefixLabel()
     /// The steps of a sequence that waits for its next key; the label lists the keys that can follow while it waits.
     private var pendingSteps: [Chord]?
+    private var screenObserver: NSObjectProtocol?
     /// Runs while the label waits for `prefix.label.delay`. More keys do not start it again.
     private var labelTimer: Timer?
     /// A message from `wm notify`, which takes the label's place until its time is up.
@@ -40,9 +42,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             reload: { [controller] in Task.detached { _ = controller!.reload() } },
             setup: { [weak self] in self?.showSetup() },
             shortcuts: { [weak self] in self?.showShortcuts() },
+            settings: { [weak self] in self?.showSettings() },
             doctor: { [weak self] in self?.showDoctor() },
             templates: { [manager] in manager.templates(of: manager.focused) },
-            tile: { [controller] name in Task.detached { _ = controller!.run(["layout", "tile", name]) } }
+            tile: { [controller] name in Task.detached { _ = controller!.run(["layout", "tile", name]) } },
+            togglePause: { [controller] in Task.detached { _ = controller!.run(["pause", "toggle"]) } }
         )
         menu.onChange = { [manager] segments in manager.menuSegments = segments }
         // While a key sequence waits for its next key: the menu bar icon and a small floating label show it.
@@ -58,9 +62,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.setMode(mode == "main" ? nil : mode)
             refreshLabel()
         }
+        manager.onPauseChange = { [menu] paused in menu?.setPaused(paused) }
+        // The displays decide `pause_on_builtin_display`; wm reads them here and not in the refresh, which a pause stops.
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [manager] _ in MainActor.assumeIsolated { manager.updateDisplayPause() } }
         controller.onConfigError = { [menu] message in menu?.setError(message) }
         controller.nativeMenu.setLength = { [menu] points in menu?.setLength(points) }
         controller.onShowDoctor = { [weak self] in self?.showDoctor() }
+        controller.onShowSettings = { [weak self] name in self?.showSettings(page: name.flatMap(SettingsPage.init(name:))) }
+        controller.onConfigLoaded = { [weak self] in self?.settingsWindow?.configReloaded() }
         controller.showOwnMenu = { [menu] in menu?.popUp() }
         controller.onNotify = { [weak self] text, seconds in
             guard let self else { return }
@@ -106,6 +117,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func showDoctor() {
         if doctorWindow == nil { doctorWindow = DoctorWindow() }
         doctorWindow?.show()
+    }
+
+    private func showSettings(page: SettingsPage? = nil) {
+        if settingsWindow == nil {
+            settingsWindow = SettingsWindow(
+                configURL: defaultConfigURL(), provenance: { [controller] in controller?.provenance ?? ConfigProvenance() },
+                openShortcuts: { [weak self] in self?.showShortcuts() })
+        }
+        settingsWindow?.show(page: page)
     }
 
     private func showShortcuts() {

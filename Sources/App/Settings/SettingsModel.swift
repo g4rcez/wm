@@ -1,0 +1,262 @@
+import AppKit
+import Core
+import Foundation
+import Scripting
+
+/// The pages of the Settings window: the settings of `wm.config` by topic, then the rules, the workspaces and the shortcuts.
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case general, layout, appearance, animations, mouse, rules, workspaces, shortcuts
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .layout: "Layout"
+        case .appearance: "Appearance"
+        case .animations: "Animations"
+        case .mouse: "Mouse & Trackpad"
+        case .rules: "Rules"
+        case .workspaces: "Workspaces"
+        case .shortcuts: "Shortcuts"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: "gearshape"
+        case .layout: "rectangle.split.2x2"
+        case .appearance: "paintpalette"
+        case .animations: "wand.and.stars"
+        case .mouse: "computermouse"
+        case .rules: "list.bullet.rectangle"
+        case .workspaces: "square.grid.3x3"
+        case .shortcuts: "keyboard"
+        }
+    }
+
+    /// The page of `wm settings <name>`, or `nil`.
+    init?(name: String) { self.init(rawValue: name.lowercased()) }
+
+    var schemaPane: SettingsPane? { SettingsPane(rawValue: rawValue) }
+}
+
+/// An app that runs, for the cards of the rules and the lists of apps.
+struct RunningApp: Identifiable, Equatable {
+    var id: String { bundleID }
+    let bundleID: String
+    let name: String
+    let icon: NSImage
+
+    static func current() -> [RunningApp] {
+        var seen: Set<String> = []
+        return NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .compactMap { app -> RunningApp? in
+                guard let id = app.bundleIdentifier, seen.insert(id).inserted else { return nil }
+                return RunningApp(bundleID: id, name: app.localizedName ?? id, icon: app.icon ?? NSImage())
+            }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// The icon and the name of an app that may not run: from its bundle id, or the id itself.
+    static func lookup(_ bundleID: String) -> RunningApp {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            return RunningApp(bundleID: bundleID, name: url.deletingPathExtension().lastPathComponent, icon: NSWorkspace.shared.icon(forFile: url.path))
+        }
+        return RunningApp(bundleID: bundleID, name: bundleID, icon: NSWorkspace.shared.icon(for: .applicationBundle))
+    }
+}
+
+/// What the Settings window knows and does: it reads `settings.toml`, knows which settings `init.lua` sets (they are locked: `init.lua`
+/// wins), and writes every change to the file at once, with the same editor as `wm config`. The daemon loads the file again when
+/// it changes, so a change shows on screen as soon as it is saved.
+@MainActor
+final class SettingsModel: ObservableObject {
+    enum Source { case defaultValue, file, lua }
+
+    let fileURL: URL
+    private let provenance: () -> ConfigProvenance
+    private let openShortcuts: () -> Void
+
+    @Published var page: SettingsPage = .general
+    @Published private(set) var document = SettingsDocument()
+    /// The error of the file: while it is there, nothing is written over the file.
+    @Published private(set) var problem: String?
+    /// The last change that could not be saved.
+    @Published var failure: String?
+    @Published private(set) var apps: [RunningApp] = []
+    @Published private var luaConfig: [String: LuaValue] = [:]
+    @Published private var luaWorkspaces: Set<String> = []
+
+    init(configURL: URL, provenance: @escaping () -> ConfigProvenance, openShortcuts: @escaping () -> Void) {
+        fileURL = settingsURL(for: configURL)
+        self.provenance = provenance
+        self.openShortcuts = openShortcuts
+        reload()
+    }
+
+    var canEdit: Bool { problem == nil }
+
+    /// Reads the file and what `init.lua` set, again.
+    func reload() {
+        apps = RunningApp.current()
+        let loaded = provenance()
+        luaConfig = loaded.lua
+        luaWorkspaces = loaded.luaWorkspaces
+        do {
+            document = try readSettings(at: fileURL)
+            problem = nil
+        } catch let error as ConfigError {
+            document = SettingsDocument()
+            problem = error.message
+        } catch {
+            document = SettingsDocument()
+            problem = "\(error)"
+        }
+    }
+
+    func showShortcuts() { openShortcuts() }
+
+    // MARK: Settings
+
+    private func lookup(_ table: [String: LuaValue], _ keys: [String]) -> LuaValue? {
+        var current: LuaValue = .table(table)
+        for key in keys {
+            guard case .table(let inner) = current, let next = inner[key] else { return nil }
+            current = next
+        }
+        return current
+    }
+
+    func source(of descriptor: SettingDescriptor) -> Source {
+        if lookup(luaConfig, descriptor.keys) != nil { return .lua }
+        if lookup(document.config, descriptor.keys) != nil { return .file }
+        return .defaultValue
+    }
+
+    /// What is in effect for a setting: `init.lua`, else the file, else the default (`nil` for "automatic").
+    func value(of descriptor: SettingDescriptor) -> LuaValue? {
+        lookup(luaConfig, descriptor.keys) ?? lookup(document.config, descriptor.keys) ?? descriptor.defaultValue?.luaValue
+    }
+
+    /// Saves `value` for the setting, or removes it from the file when it is `nil`.
+    func set(_ descriptor: SettingDescriptor, _ value: SettingsValue?) {
+        guard source(of: descriptor) != .lua else { return }
+        edit { text in
+            guard let value else { return try SettingsEditor.reset(text, path: descriptor.keys) }
+            return try SettingsEditor.set(text, path: descriptor.keys, value: value)
+        }
+    }
+
+    func reset(_ descriptor: SettingDescriptor) { set(descriptor, nil) }
+
+    // MARK: Rules
+
+    /// A rule of the file: where it sends the app, or that it floats it.
+    struct AppRule: Identifiable, Equatable {
+        let id: Int
+        let number: Int
+        let app: RunningApp
+        let workspace: String?
+        let floats: Bool
+        /// A rule with a title or another match is for the list below the cards.
+        let simple: Bool
+        let text: String
+    }
+
+    var rules: [AppRule] {
+        document.rules.enumerated().map { index, rule in
+            guard case .table(let table) = rule.spec else { return AppRule(id: index, number: index + 1, app: .lookup(""), workspace: nil, floats: false, simple: false, text: "") }
+            let app = (table["app"].flatMap { v -> String? in if case .string(let s) = v { return s } else { return nil } }) ?? ""
+            let workspace = table["workspace"].map(displayText)
+            let floats: Bool = { if case .bool(true)? = table["float"] { return true } else { return false } }()
+            let others = Set(table.keys).subtracting(["app", "workspace", "float"])
+            let described = SettingsCommands.describe(rule: rule.spec)
+            return AppRule(
+                id: index, number: index + 1, app: app.isEmpty ? .lookup("") : .lookup(app), workspace: workspace, floats: floats,
+                simple: !app.isEmpty && others.isEmpty, text: [described.match, described.actions].filter { !$0.isEmpty }.joined(separator: "  →  "))
+        }
+    }
+
+    /// An app dropped on a workspace card (`workspace`) or on the floating card (`nil`).
+    func route(_ bundleID: String, to workspace: String?) {
+        edit { try SettingsCommands.routeApp($0, bundleID: bundleID, workspace: workspace) }
+    }
+
+    func removeRule(number: Int) {
+        edit { try SettingsCommands.removeRule($0, number: number) }
+    }
+
+    // MARK: Workspaces
+
+    struct WorkspaceRow: Identifiable, Equatable {
+        var id: String { name }
+        let name: String
+        let monitor: String
+        let layout: String
+        let persistent: Bool
+        let launch: [String]
+        /// `init.lua` defines it with `wm.workspace`: the file cannot change it.
+        let locked: Bool
+    }
+
+    /// Workspaces 1 to 9 and every other one that the file defines.
+    var workspaceRows: [WorkspaceRow] {
+        var names = (1...9).map(String.init)
+        for item in document.workspaces where !names.contains(item.name) { names.append(item.name) }
+        return names.map { name in
+            let spec: [String: LuaValue]
+            if case .table(let table)? = document.workspaces.first(where: { $0.name == name })?.spec { spec = table } else { spec = [:] }
+            let launch: [String] = { if case .array(let items)? = spec["launch"] { return items.map(displayText) } else { return [] } }()
+            return WorkspaceRow(
+                name: name, monitor: spec["monitor"].map(displayText) ?? "", layout: spec["layout"].map(displayText) ?? "",
+                persistent: { if case .bool(true)? = spec["persistent"] { return true } else { return false } }(), launch: launch,
+                locked: luaWorkspaces.contains(name))
+        }
+    }
+
+    func setWorkspace(_ name: String, _ key: String, _ value: SettingsValue?) {
+        guard !luaWorkspaces.contains(name) else { return }
+        edit { try SettingsCommands.setWorkspace($0, name: name, key: key, value: value) }
+    }
+
+    func addLaunch(_ bundleID: String, to row: WorkspaceRow) {
+        guard !row.launch.contains(bundleID) else { return }
+        setWorkspace(row.name, "launch", .list((row.launch + [bundleID]).map { .string($0) }))
+    }
+
+    func removeLaunch(_ bundleID: String, from row: WorkspaceRow) {
+        let rest = row.launch.filter { $0 != bundleID }
+        setWorkspace(row.name, "launch", rest.isEmpty ? nil : .list(rest.map { .string($0) }))
+    }
+
+    // MARK: Writing
+
+    private func edit(_ change: (String) throws -> String) {
+        guard canEdit else { return }
+        do {
+            let current = (try? String(contentsOf: fileURL, encoding: .utf8)) ?? settingsFileHeader
+            try writeSettings(try change(current), to: fileURL)
+            failure = nil
+        } catch let error as ConfigError {
+            failure = error.message
+        } catch {
+            failure = error.localizedDescription
+        }
+        reload()
+    }
+}
+
+extension SettingsModel {
+    /// `#rrggbb` or `#rrggbbaa` as a color, or `nil`.
+    static func color(fromHex text: String) -> NSColor? {
+        guard let value = Core.Color(hex: text) else { return nil }
+        return NSColor(srgbRed: CGFloat(value.red), green: CGFloat(value.green), blue: CGFloat(value.blue), alpha: CGFloat(value.alpha))
+    }
+
+    static func hex(from color: NSColor) -> String {
+        let rgb = color.usingColorSpace(.sRGB) ?? color
+        return SettingsSchema.hex(Core.Color(red: Double(rgb.redComponent), green: Double(rgb.greenComponent), blue: Double(rgb.blueComponent), alpha: Double(rgb.alphaComponent)))
+    }
+}

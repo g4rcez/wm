@@ -1,17 +1,18 @@
 import Foundation
 
 /// The commands that a `wm://` URL may run: any app or web page can open one, so only what moves the view, the focus and the
-/// layout of wm. A command that is not here (a shell, keys sent to another app, the daemon, settings, sessions, text of the
+/// layout of wm, and opening the Settings window. A command that is not here (a shell, keys sent to another app, the daemon, sessions, text of the
 /// screen, notices) runs only when the config lists it in `url.allow`. A command added to wm later is blocked until it is listed.
 public let urlAllowedCommands: Set<String> = [
     "focus", "workspace", "workspaces", "layout", "move", "swap", "resize", "window", "zen", "overview", "switcher", "palette",
-    "menu", "hints", "scroll", "jump", "mode", "cheatsheet", "pointer", "list", "query", "version", "noop",
+    "menu", "hints", "scroll", "jump", "mode", "cheatsheet", "pointer", "list", "query", "version", "noop", "settings",
 ]
 
 /// Forms of allowed commands that act outside wm: closing another app's window and starting an app. `url.allow` can list them
 /// as they are written here.
 public let urlBlockedForms: [(name: String, matches: @Sendable ([String]) -> Bool)] = [
     ("window close", { $0.first == "window" && $0.dropFirst().first == "close" }),
+    ("window send-tab", { $0.first == "window" && $0.dropFirst().first == "send-tab" }),
     ("focus app --launch", { $0.first == "focus" && $0.dropFirst().first == "app" && $0.contains("--launch") }),
 ]
 

@@ -88,7 +88,7 @@ if arguments == ["version"] || arguments == ["--version"] {
 if let first = arguments.first, !commandNames.contains(first) {
     die("unknown command '\(first)'", hint: unknownCommandHint(first) ?? "run `wm help` to see the commands", code: 2)
 }
-let localCommands = [["daemon", "start"], ["daemon", "stop"], ["daemon", "reload"], ["subscribe"], ["logs"], ["pick"], ["init"], ["config", "check"], ["doctor"], ["cheatsheet"], ["skills"]]
+let localCommands = [["daemon", "start"], ["daemon", "stop"], ["daemon", "reload"], ["subscribe"], ["logs"], ["pick"], ["init"], ["config"], ["rules"], ["workspaces", "list"], ["workspaces", "assign"], ["workspaces", "launch"], ["workspaces", "clear"], ["doctor"], ["cheatsheet"], ["skills"]]
 if windowId != nil || windowSelector != nil, localCommands.contains(where: { Array(arguments.prefix($0.count)) == $0 }) {
     die("--window does not apply to '\(arguments.prefix(2).filter { !$0.hasPrefix("--") }.joined(separator: " "))'", code: 2)
 }
@@ -304,9 +304,9 @@ if arguments.first == "init" {
 }
 
 if arguments.first == "config" {
-    guard arguments.count <= 3, arguments.count >= 2, arguments[1] == "check" else {
-        die("expected `check [path]`", hint: "usage: wm config check [path]", code: 2)
-    }
+    // Everything but `check` reads and writes settings.toml.
+    guard arguments.count >= 2, arguments[1] == "check" else { runConfigCommand(Array(arguments.dropFirst())) }
+    guard arguments.count <= 3 else { die("expected `check [path]`", hint: "usage: wm config check [path]", code: 2) }
     let url = arguments.count == 3 ? URL(fileURLWithPath: arguments[2]) : defaultConfigURL()
     switch checkConfig(at: url) {
     case .success(let summary):
@@ -316,6 +316,13 @@ if arguments.first == "config" {
     case .failure(let error):
         die(error.message)
     }
+}
+
+if arguments.first == "rules" { runRulesCommand(Array(arguments.dropFirst())) }
+
+// `workspaces balance` is the daemon's; the others read and write settings.toml.
+if arguments.first == "workspaces", let second = arguments.dropFirst().first, ["list", "assign", "launch", "clear"].contains(second) {
+    runWorkspacesCommand(Array(arguments.dropFirst()))
 }
 
 if arguments.first == "doctor" {
