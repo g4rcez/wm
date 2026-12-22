@@ -41,8 +41,7 @@ left out. A newer Swift or Xcode can add warnings: fix them, so that CI and a bu
 
 ## Releases and signing
 
-CI makes the releases: the Release workflow (`.github/workflows/release.yml`) is the only place that signs, notarizes and publishes.
-Your Mac holds no key and only starts it. Commit your changes, write them under
+Releases are made on the Mac that holds the Developer ID certificate, not in CI. Commit your changes, write them under
 `## Unreleased` in `CHANGELOG.md` (or leave it empty: `make publish` drafts it, below), then run `make publish` (`BUMP=minor`, `BUMP=major` or `BUMP=1.4.0` instead of the default
 `patch`). It does all of it, and stops at the first thing that is wrong:
 
@@ -54,28 +53,25 @@ Your Mac holds no key and only starts it. Commit your changes, write them under
    chores and release commits are left out, and with no commit left the release stops and asks you to write the entry. Entries that
    you wrote are never replaced. The draft is a start: word the entries yourself under `## Unreleased` before the release for notes
    that say more;
-2. runs `scripts/release.sh` as a dry run, starts the Release workflow, which runs it for real (below), waits for it and pulls the
-   release commit;
+2. runs `scripts/release.sh` as a dry run and then for real (below);
 3. checks what was published, with fresh downloads: the tag is on `main`, the asset and its checksum are on the GitHub release,
    the formula in the tap names exactly that asset and checksum, and the app in the asset prints `wm X.Y.Z (commit <hash>)` for
    the commit of the tag;
 4. upgrades this Mac with `brew upgrade g4rcez/tap/wm`, makes sure that the new daemon runs (`wm daemon start`, `wm daemon reload`) and checks that the
    installed `wm` and the running daemon are that version and commit. It warns when another copy of `wm` comes first in `PATH`.
 
-`make publish` needs `gh` logged in with an account that can write to the repository (`gh auth switch` picks one).
-
 `make publish DRY_RUN=1` stops after the dry run of `release.sh` and publishes nothing; when the changelog has no entry it only
 shows the draft that a real run would commit, and skips that dry run, which needs the entries. `make publish INSTALL=0` skips step 4.
 `scripts/publish.sh --check X.Y.Z` runs the checks of steps 3 and 4 for a version that is published already and changes nothing.
 
-`scripts/release.sh patch|minor|major|X.Y.Z` is the step in the middle. It runs in CI only; on a Mac it accepts `--dry-run` alone:
+`scripts/release.sh patch|minor|major|X.Y.Z` is the step in the middle, and can be run alone:
 
-1. checks that `main` is clean and in sync, that
-   the certificate, the notarization key and the key of the tap work (in CI), and that `CHANGELOG.md` has an entry under `## Unreleased` (`scripts/changelog.sh check`);
+1. checks that `main` is clean and in sync, that the certificate and the notarization credentials work, that `gh` is logged in,
+   and that `CHANGELOG.md` has an entry under `## Unreleased` (`scripts/changelog.sh check`);
 2. runs the tests, renames `## Unreleased` to the version, bumps `Version.swift` and commits both (`chore(release): vX.Y.Z`),
    before the build, so that the commit is the one the tag will point to. Until the push, a failure takes that commit back;
 3. builds a universal `wm.app` with `build-app.sh` and signs it with the Developer ID certificate, the hardened runtime and a
-   secure timestamp, without the debug symbols (they name the folders of the runner). `build-app.sh` writes the commit to `WMCommit` in the
+   secure timestamp, without the debug symbols (they name your folders). `build-app.sh` writes the commit to `WMCommit` in the
    Info.plist, and `wm version` prints it: `wm X.Y.Z (commit <12 characters>)`;
 4. checks the signature, sends the app to Apple to be notarized and staples the ticket to it. It waits up to 2 hours for
    Apple (`NOTARY_TIMEOUT=4h` waits longer); without an answer, nothing is published;
@@ -87,8 +83,7 @@ shows the draft that a real run would commit, and skips that dry run, which need
    `scripts/wm.rb.in`. Change the formula there, not in the tap. It then reads the formula back from GitHub and stops with an
    error unless it names exactly the URL and the checksum of this release, so users get this version and no other.
 
-`--dry-run` stops after the checks of step 1. `gh workflow run release.yml -f bump=patch -f dry_run=true` does that in CI: run it
-after you change a secret.
+`--dry-run` stops after the checks of step 1.
 
 ### What a release asserts
 
@@ -97,7 +92,7 @@ after you change a secret.
 - `wm.app` has exactly the designated requirement of `scripts/designated-requirement`;
 - the signature is intact, Gatekeeper sees a notarized Developer ID app and the ticket is stapled;
 - the app of the archive prints `wm <version> (commit <hash>)` for the commit of the release;
-- the owners in the archive are `root:wheel`, and it contains no home folder of the machine that built it.
+- the owners in the archive are `root:wheel`, and it contains no home folder, user name or computer name of the release Mac.
 
 `brew test wm` checks the installed app: the signature is intact, it is of the pinned team, the notarization ticket is
 there and `wm --version` says the version of the formula. Gatekeeper does not run in the sandbox of the test. To ask it, run
@@ -106,42 +101,24 @@ there and `wm --version` says the version of the formula. Gatekeeper does not ru
 A Developer ID signature is public: every copy of the app carries the name on the certificate (for an individual membership,
 your legal name), the country and the Team ID.
 
-### Set up the release keys
+### Set up a release Mac
 
-You need a paid Apple Developer Program membership. The keys are secrets of the `release` environment of the repository, which only
-`main` can use. Do these once, from a folder outside the repository, and delete the files after.
+You need a paid Apple Developer Program membership. Do these once.
 
-1. Make a **Developer ID Application** certificate (only the Account Holder can) in Xcode or at
-   [developer.apple.com](https://developer.apple.com/account/resources/certificates). An "Apple Development" certificate does not
-   work for a release. Write its Team ID, the 10 characters in parentheses at the end of its name, to `scripts/signing-team-id`,
-   and commit the file.
-2. Export the certificate with its private key from Keychain Access (File > Export Items, a `.p12` with a password):
-
-   ```sh
-   base64 -i certificate.p12 | gh secret set DEVELOPER_ID_P12 --env release
-   gh secret set DEVELOPER_ID_P12_PASSWORD --env release
-   ```
-
-3. Make a team API key at [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api) (Users and Access >
-   Integrations) with the Developer role. The page shows the Issuer ID and the Key ID, and gives the `.p8` file once:
+1. Make a **Developer ID Application** certificate (only the Account Holder can): Xcode > Settings > Accounts, select the team,
+   Manage Certificates, `+`, Developer ID Application. `make identities` must then list it. An "Apple Development" certificate
+   does not work for a release.
+2. Write the Team ID, the 10 characters in parentheses at the end of the certificate name, to `scripts/signing-team-id`, and
+   commit the file.
+3. Make an app-specific password at [account.apple.com](https://account.apple.com) (Sign-In and Security), then save the
+   notarization credentials in your keychain. The command asks for the password:
 
    ```sh
-   gh secret set NOTARY_KEY --env release < AuthKey.p8
-   gh secret set NOTARY_KEY_ID --env release
-   gh secret set NOTARY_ISSUER_ID --env release
+   xcrun notarytool store-credentials wm-notary --apple-id "<your Apple ID>" --team-id "<Team ID>"
    ```
 
-4. Make an SSH key that can write to the Homebrew tap, and to nothing else:
-
-   ```sh
-   ssh-keygen -t ed25519 -N "" -C "wm release" -f tap
-   gh repo deploy-key add tap.pub --repo g4rcez/homebrew-tap --title "wm release" --allow-write
-   gh secret set TAP_DEPLOY_KEY --env release < tap
-   ```
-
-5. Check them all: `gh workflow run release.yml -f bump=patch -f dry_run=true`.
-
-Keep the `.p12` and its password somewhere safe, and never commit them.
+To release from another Mac, export the certificate with its private key from Keychain Access (a `.p12`), import it there, and
+run step 3 again. Keep that `.p12` and its password somewhere safe, and never commit them.
 
 ### Permissions across releases
 
@@ -162,7 +139,7 @@ team or bundle id makes every user grant the permissions again: change the pin o
    your search list (`security list-keychains`). Any program of your user can read the password and sign with the certificate;
 4. without any, `build-app.sh` signs ad hoc and `make install` stops.
 
-`CODESIGN_IDENTITY` overrides the choice. On a Mac with the Developer ID certificate, a local build and a release have the same designated requirement,
+`CODESIGN_IDENTITY` overrides the choice. On the release Mac, a local build and a release have the same designated requirement,
 so the permissions stay when you go from `make install` to the Homebrew install and back. A local build has no secure timestamp
 and works without the network. Only the release asks for one (`TIMESTAMP=1`) and is notarized.
 

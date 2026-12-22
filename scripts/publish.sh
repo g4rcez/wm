@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publishes a new version of wm, start to finish. `make publish` runs it. CI signs, notarizes and publishes; this Mac holds no key.
+# Publishes a new version of wm from this Mac, start to finish. `make publish` runs it.
 #
 #   scripts/publish.sh [patch|minor|major|X.Y.Z] [--dry-run] [--no-install]
 #   scripts/publish.sh --check X.Y.Z
@@ -8,9 +8,8 @@
 #   1. checks that you are on main, with a clean tree, and that main is not behind origin; commits that origin does not have yet
 #      are pushed (scripts/release.sh needs main in sync). When `## Unreleased` in CHANGELOG.md has no entry, it is drafted from
 #      the commits since the latest tag (scripts/changelog.sh draft) and committed, so that a release does not stop for that;
-#   2. builds (warnings are errors), runs scripts/release.sh as a dry run, then starts the Release workflow and waits for it: tests,
-#      release commit, universal signed app, notarization, tag, GitHub release, Homebrew tap (see "Releases and signing" in the
-#      development docs). It pulls the release commit at the end;
+#   2. builds (warnings are errors) and runs scripts/release.sh as a dry run, then for real: tests, release commit, universal signed
+#      app, notarization, tag, GitHub release, Homebrew tap (see "Releases and signing" in the development docs);
 #   3. checks what was published, with fresh downloads and not with what the release left on this Mac: the tag is on main, the asset
 #      and its checksum are on the release, the tap formula names exactly that asset and checksum, and the app in the asset prints
 #      the version and the commit of the tag;
@@ -19,9 +18,9 @@
 #
 # --dry-run stops after the checks of step 1 and the dry run of scripts/release.sh; it pushes and publishes nothing, and it only
 # shows the changelog entries that a real run would draft (the dry run of scripts/release.sh is skipped then: it needs them).
-# --no-install skips step 4 (a release started from a Mac that is not the one that runs wm).
+# --no-install skips step 4 (a release made from a Mac that is not the one that runs wm).
 # --check X.Y.Z only runs steps 3 and 4's checks for a version that is published already: it changes nothing.
-# It needs `gh` logged in with an account that can write to the repository.
+# It needs what scripts/release.sh needs: the release certificate, the `wm-notary` credentials, `gh` logged in, git access to the tap.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -152,8 +151,9 @@ if ! scripts/changelog.sh check CHANGELOG.md 2>/dev/null; then
     fi
 fi
 command -v gh >/dev/null || die "gh is not installed"
+# The GitHub release is made after the push: an account that cannot write must stop here, not there.
 [ "$(gh api repos/g4rcez/wm --jq .permissions.push)" = "true" ] \
-    || die "the active gh account cannot write to g4rcez/wm: run \`gh auth switch\` (or \`gh auth login\`) first"
+    || die "the active gh account cannot write to g4rcez/wm: run \`gh auth switch\` first"
 [ "$install" = 0 ] || command -v brew >/dev/null || die "brew is not installed (use --no-install to skip the upgrade of this Mac)"
 
 git fetch --quiet origin main --tags
@@ -181,20 +181,8 @@ else
 fi
 [ "$dry" = 0 ] || { echo "dry run: nothing was published"; exit 0; }
 
-step "releasing in CI"
-last_run() { gh run list --workflow release.yml --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // 0'; }
-before="$(last_run)"
-gh workflow run release.yml --ref main -f bump="$bump"
-run="$before"
-for _ in $(seq 30); do
-    sleep 2
-    run="$(last_run)"
-    [ "$run" = "$before" ] || break
-done
-[ "$run" != "$before" ] || die "the Release workflow did not start: see https://github.com/g4rcez/wm/actions/workflows/release.yml"
-echo "https://github.com/g4rcez/wm/actions/runs/$run (Ctrl-C stops waiting, not the release)"
-gh run watch "$run" --exit-status --interval 15 >/dev/null || die "the release failed: gh run view $run --log-failed"
-git pull --quiet --ff-only origin main
+step "releasing"
+scripts/release.sh "$bump"
 
 version="$(declared_version)"
 [ -n "$version" ] || die "no wmVersion in Sources/Common/Version.swift"

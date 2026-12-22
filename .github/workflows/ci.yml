@@ -41,7 +41,7 @@ jobs:
         # One at a time: together they starve each other on the few cores of a runner.
         run: swift test --no-parallel
       - name: Release build
-        # The release builds with optimizations: code that only breaks there shows up here, not in the Release workflow.
+        # The release builds with optimizations: code that only breaks there shows up here, not on the release Mac.
         run: swift build -c release
 
   docs:

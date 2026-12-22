@@ -9,7 +9,7 @@
 #     the users through the upgrade;
 #   - the signature is intact, Apple notarized the app and the ticket is stapled to it;
 #   - given the expected `wm --version`, the app of the archive prints exactly that: the version and the commit of the release;
-#   - the archive names no home folder, and on a Mac of a person no user or computer either.
+#   - the archive names no user, home folder or computer of this Mac.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -45,12 +45,7 @@ owners="$(tar -tvzf "$archive" | awk '{ print $3 ":" $4 }' | sort -u)"
 [ "$owners" = "root:wheel" ] || die "the archive names the owners of its files: $owners"
 # grep reads a file, not a pipe: with pipefail, a pipe that grep -q closes early hides the match.
 gzip -dc "$archive" > "$work/stream.tar"
-names=("$HOME/")
-# The names of a CI runner are not private, and its user, `runner`, is a word that the app contains.
-if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
-    names+=("$(id -un)" "$(scutil --get LocalHostName 2>/dev/null || true)" "$(scutil --get ComputerName 2>/dev/null || true)")
-fi
-for private in "${names[@]}"; do
+for private in "$HOME/" "$(id -un)" "$(scutil --get LocalHostName 2>/dev/null || true)" "$(scutil --get ComputerName 2>/dev/null || true)"; do
     [ -n "$private" ] || continue
     ! LC_ALL=C grep -qaF -- "$private" "$work/stream.tar" || die "the archive contains \"$private\""
 done

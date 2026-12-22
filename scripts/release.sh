@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Releases wm, in CI only (.github/workflows/release.yml): tests, bumps Version.swift, builds a universal wm.app signed with a Developer ID certificate,
+# Releases wm from this Mac: tests, bumps Version.swift, builds a universal wm.app signed with a Developer ID certificate,
 # has Apple notarize it, then commits, tags, pushes, creates the GitHub release with the app attached and writes
-# Formula/wm.rb of the Homebrew tap (g4rcez/homebrew-tap) from scripts/wm.rb.in. `make publish` starts the workflow.
+# Formula/wm.rb of the Homebrew tap (g4rcez/homebrew-tap) from scripts/wm.rb.in. It uses your own keychain, `gh` login and
+# git access: CI holds no secret.
 #
 #   scripts/release.sh patch|minor|major|X.Y.Z [--dry-run]
 #
-# On a Mac, only --dry-run works: it checks the version and the changelog. In CI, --dry-run checks the keys as well. The workflow gives:
+# It needs, once on this Mac (see "Releases and signing" in the development docs):
 #   - a "Developer ID Application" certificate in the keychain, of the team that scripts/signing-team-id names;
-#   - an App Store Connect API key for notarytool: NOTARY_KEY_FILE, NOTARY_KEY_ID and NOTARY_ISSUER_ID;
-#   - GH_TOKEN for this repository, and an SSH key that can write to the tap.
+#   - notarytool credentials in the keychain profile `wm-notary` (NOTARY_PROFILE picks another).
 # It waits up to 2 hours for Apple (NOTARY_TIMEOUT, such as 30m or 4h, picks another limit).
 set -euo pipefail
 
@@ -20,8 +20,6 @@ die() { echo "error: $*" >&2; exit 1; }
 bump="${1:-}"; [ -n "$bump" ] || usage
 dry=0; [ "${2:-}" = "--dry-run" ] && dry=1
 file=Sources/Common/Version.swift
-ci=0; [ "${GITHUB_ACTIONS:-}" = "true" ] && ci=1
-[ "$ci" = 1 ] || [ "$dry" = 1 ] || die "releases are made in CI: run \`make publish\`"
 
 [ "$(git branch --show-current)" = "main" ] || die "release from main"
 [ -z "$(git status --porcelain)" ] || die "the working tree is not clean"
@@ -32,16 +30,13 @@ git fetch --quiet origin main --tags
 # keeps them, so the pin is the team and not one certificate.
 team="$(tr -d '[:space:]' < scripts/signing-team-id 2>/dev/null || true)"
 [[ "$team" =~ ^[A-Z0-9]{10}$ ]] || die "no team pinned: write your Team ID to scripts/signing-team-id and commit it"
-if [ "$ci" = 1 ]; then
-    identity="$(scripts/signing-identity.sh --release)"
-    [ -n "$identity" ] \
-        || die "no \"Developer ID Application\" certificate of team $team in the keychain: check the secret DEVELOPER_ID_P12"
-    notary=(--key "$NOTARY_KEY_FILE" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
-    xcrun notarytool history "${notary[@]}" >/dev/null \
-        || die "Apple refuses the notarization key: check the secrets NOTARY_KEY, NOTARY_KEY_ID and NOTARY_ISSUER_ID"
-    git ls-remote --exit-code git@github.com:g4rcez/homebrew-tap.git HEAD >/dev/null \
-        || die "cannot read the tap: check the secret TAP_DEPLOY_KEY"
-fi
+identity="$(scripts/signing-identity.sh --release)"
+[ -n "$identity" ] \
+    || die "no \"Developer ID Application\" certificate of team $team in your keychain (see the development docs)"
+notary_profile="${NOTARY_PROFILE:-wm-notary}"
+xcrun notarytool history --keychain-profile "$notary_profile" >/dev/null 2>&1 \
+    || die "notarytool cannot use the keychain profile $notary_profile: run xcrun notarytool store-credentials $notary_profile"
+gh auth status >/dev/null 2>&1 || die "gh is not logged in: run gh auth login"
 
 current="$(sed -n 's/.*wmVersion = "\(.*\)".*/\1/p' "$file")"
 [ -n "$current" ] || die "no wmVersion in $file"
@@ -65,12 +60,12 @@ scripts/changelog.sh check CHANGELOG.md || die "write the changes of $next under
 echo "release: $current -> $next ($tag)"
 [ "$dry" = 1 ] && { echo "dry run: nothing changed"; exit 0; }
 
-# Tests that hang must not hold the job. One at a time: together they starve each other on the few cores of a runner.
+# Tests that hang must not hold the terminal.
 timeout_cmd="$(command -v timeout || command -v gtimeout || true)"
-${timeout_cmd:+$timeout_cmd 900} swift test --no-parallel
+${timeout_cmd:+$timeout_cmd 600} swift test
 
 # The release commit is made before the build, so that `wm version` of the app names the commit that the tag points to. Until the
-# push, a failure takes the commit and the tag back.
+# push, a failure takes the commit and the tag back; the working tree was clean at the start, so nothing of yours is lost.
 work="$(mktemp -d)"
 base="$(git rev-parse HEAD)"
 published=0
@@ -103,7 +98,7 @@ for arch in arm64 x86_64; do
 done
 [ "$("$app/Contents/MacOS/wm" --version)" = "$want" ] || die "the built app does not say \"$want\""
 
-# The asset is public: no folder of the machine that builds it goes in it.
+# The asset is public: no folder of this machine goes in it.
 if LC_ALL=C grep -qaF "$HOME/" "$app/Contents/MacOS/"*; then die "the binaries name folders under your home"; fi
 
 # Apple checks the app and issues a ticket; stapling puts it in the bundle, so Gatekeeper accepts the app without the network.
@@ -111,7 +106,7 @@ ditto -c -k --keepParent "$app" "$work/notarize.zip"
 # Usually a few minutes, but Apple can take much longer, above all for the first submissions of an account.
 notary_timeout="${NOTARY_TIMEOUT:-2h}"
 echo "notarizing (usually a few minutes; waiting up to $notary_timeout)..."
-xcrun notarytool submit "$work/notarize.zip" "${notary[@]}" --wait --timeout "$notary_timeout" \
+xcrun notarytool submit "$work/notarize.zip" --keychain-profile "$notary_profile" --wait --timeout "$notary_timeout" \
     --output-format json > "$work/notary.json" || true
 status="$(plutil -extract status raw -o - "$work/notary.json" 2>/dev/null || true)"
 if [ "$status" != "Accepted" ]; then
@@ -120,9 +115,11 @@ if [ "$status" != "Accepted" ]; then
     # No verdict is not a rejection: the wait ran out, or the connection failed.
     case "$status" in
         "" | "In Progress")
-            die "no answer from Apple (waited up to $notary_timeout), nothing was published (submission ${submission:-unknown}). Run the release again" ;;
+            die "no answer from Apple (waited up to $notary_timeout), nothing was published. Ask later with:
+  xcrun notarytool info ${submission:-<id>} --keychain-profile $notary_profile
+then run the release again" ;;
     esac
-    [ -z "$submission" ] || xcrun notarytool log "$submission" "${notary[@]}" >&2 || true
+    [ -z "$submission" ] || xcrun notarytool log "$submission" --keychain-profile "$notary_profile" >&2 || true
     die "Apple did not accept the app (status: $status)"
 fi
 xcrun stapler staple "$app"
@@ -131,7 +128,7 @@ asset="wm-$next-macos.tar.gz"
 mkdir "$work/pack"
 ditto "$app" "$work/pack/wm.app"
 cp LICENSE "$work/pack/"
-# The owners, extended attributes and Mac metadata of the files would put the user name and local data in the public archive.
+# The owners, extended attributes and Mac metadata of the files would put your user name and local data in the public archive.
 COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname root --gname wheel --no-xattrs --no-mac-metadata \
     -C "$work/pack" -czf "$work/$asset" wm.app LICENSE
 # Nothing is committed or published unless the archive passes: notarized, the same requirement, nothing personal.
