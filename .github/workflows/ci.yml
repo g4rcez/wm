@@ -38,9 +38,10 @@ jobs:
       - name: Test
         # A hung test must fail the step, not wait for the job limit.
         timeout-minutes: 10
-        run: swift test
+        # One at a time: together they starve each other on the few cores of a runner.
+        run: swift test --no-parallel
       - name: Release build
-        # The release builds with optimizations: code that only breaks there shows up here, not on the release Mac.
+        # The release builds with optimizations: code that only breaks there shows up here, not in the Release workflow.
         run: swift build -c release
 
   docs:
