@@ -88,7 +88,7 @@ wm.bind("cmd-shift-y", "select")
 
 **`hints --wait`** starts the search at once, with no `/`. A label highlights its element instead of clicking. `Return` clicks it, `Shift-Return` right-clicks it. The key panel shows both.
 
-**Scroll mode.** `scroll` numbers the scroll areas of the focused window (up to ten) and scrolls the active one, the largest first.
+**Scroll mode.** `scroll` numbers the scroll areas of the focused window (up to ten) and scrolls the active one, the largest first. The active area has a thicker border; its content is not tinted. Set the color with `hints.area` and the width with `hints.scroll_border_width`.
 
 | Key | Effect |
 | --- | --- |
@@ -119,10 +119,11 @@ A window that gives fewer than 8 words is read from a picture of the display, wh
 | `hints.background` | `"#ffd60af5"` | background of a label |
 | `hints.text` | `"#141414"` | letters of a label |
 | `hints.focus` | `"#30d158"` | label and ring of the focused element |
-| `hints.area` | `"#0a84ff"` | rings and numbers of the scroll areas |
+| `hints.area` | the accent | borders and numbers of the scroll areas. The accent is `appearance.accent`, else the one of the [theme](/docs/bar#themes) or of the `hud` style, else `"#0a84ff"` |
 | `hints.letters` | the whole alphabet, home row first | letters of the labels: 4 to 26 different lowercase letters |
 | `hints.scroll_step` | `60` | points that `h j k l` scroll (10 to 500) |
 | `hints.scroll_dash_factor` | `5` | what Shift multiplies the step by (1 to 20) |
+| `hints.scroll_border_width` | `3` | border of the active scroll area, in points (1 to 20). The other areas have half of it |
 | `select.keys.<action>` | see below | chords of a select action |
 
 Colors are `"#rrggbb"` or `"#rrggbbaa"`. The select mode keeps its own letters. `jump` uses the same colors.

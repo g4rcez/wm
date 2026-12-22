@@ -5,6 +5,18 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+### Added
+
+- **`hints.scroll_border_width`** sets the width of the border in scroll mode, 1 to 20 points (default 3).
+
+### Changed
+
+- **The border of scroll mode has your accent color**: `appearance.accent`, else the accent of the theme. Before, it took the blue
+  of the theme. `hints.area` still sets another color.
+
+- **Scroll mode shows only a border around the active area.** The blue tint over its content is gone, so the text stays easy to
+  read.
+
 ## 1.3.1 - 2026-12-20
 
 ### Fixed
