@@ -44,7 +44,8 @@ fi
 owners="$(tar -tvzf "$archive" | awk '{ print $3 ":" $4 }' | sort -u)"
 [ "$owners" = "root:wheel" ] || die "the archive names the owners of its files: $owners"
 # grep reads a file, not a pipe: with pipefail, a pipe that grep -q closes early hides the match.
-gzip -dc "$archive" > "$work/stream.tar"
+# The public names of the project (its site and its identifiers) hold the user name of its author: they are not a leak.
+gzip -dc "$archive" | LC_ALL=C perl -pe 's/wm\.garcez\.dev|dev\.garcez\.wm/\n/g' > "$work/stream.tar"
 for private in "$HOME/" "$(id -un)" "$(scutil --get LocalHostName 2>/dev/null || true)" "$(scutil --get ComputerName 2>/dev/null || true)"; do
     [ -n "$private" ] || continue
     ! LC_ALL=C grep -qaF -- "$private" "$work/stream.tar" || die "the archive contains \"$private\""
