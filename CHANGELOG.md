@@ -13,9 +13,12 @@ refuses to release while `Unreleased` is empty.
 
 - **The border of scroll mode has your accent color**: `appearance.accent`, else the accent of the theme. Before, it took the blue
   of the theme. `hints.area` still sets another color.
-
 - **Scroll mode shows only a border around the active area.** The blue tint over its content is gone, so the text stays easy to
   read.
+
+### Fixed
+
+- **`wm select` no longer starts a word on the last letter of the word before it**, in a window that it reads from a picture.
 
 ## 1.3.1 - 2026-12-20
 

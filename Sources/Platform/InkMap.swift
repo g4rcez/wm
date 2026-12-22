@@ -42,7 +42,12 @@ struct InkMap {
         func hasInk(_ column: Int) -> Bool {
             rows.contains { abs(Int(pixels[$0 * width + column]) - background) > Self.contrast }
         }
-        guard let first = columns.first(where: hasInk), let last = columns.last(where: hasInk) else { return box }
+        guard var first = columns.first(where: hasInk), let last = columns.last(where: hasInk) else { return box }
+        // Ink on the left edge, then a gap as wide as a space, is the end of the word before: the word starts after the gap.
+        if first == columns.lowerBound, let end = columns.first(where: { !hasInk($0) }),
+           let next = columns[end...].first(where: hasInk), next - end >= rows.count / 2 {
+            first = next
+        }
         return CGRect(
             x: CGFloat(first) / CGFloat(width), y: box.minY, width: CGFloat(last + 1 - first) / CGFloat(width), height: box.height)
     }

@@ -33,6 +33,16 @@ struct InkMapTests {
         #expect(columns(map.trimmed(box)) == 30...60)
     }
 
+    @Test func theEndOfTheWordBeforeIsLeftOut() throws {
+        let map = try map(background: 0, blocks: [(5..<14, 1), (30..<60, 1)])
+        #expect(columns(map.trimmed(box)) == 30...60)
+    }
+
+    @Test func aFirstLetterOnTheEdgeStaysWhenTheGapAfterItIsSmall() throws {
+        let map = try map(background: 0, blocks: [(10..<14, 1), (19..<60, 1)])
+        #expect(columns(map.trimmed(box)) == 10...60)
+    }
+
     @Test func aBoxWithNoInkStaysAsItIs() throws {
         #expect(try map(background: 0.5, blocks: []).trimmed(box) == box)
     }
