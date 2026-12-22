@@ -54,8 +54,8 @@ test:
 identities:
 	@security find-identity -v -p codesigning
 
-# The whole release, from the Mac that holds the certificate: push, tests, signed and notarized app, tag, GitHub release, Homebrew
-# tap, a check of what was published, and the upgrade of this Mac. See scripts/publish.sh. Commit your changes and write them under
+# The whole release: push, then the Release workflow in CI (tests, signed and notarized app, tag, GitHub release, Homebrew tap), a
+# check of what was published, and the upgrade of this Mac. See scripts/publish.sh. Commit your changes and write them under
 # `## Unreleased` in CHANGELOG.md first; without an entry there, it drafts one from the commits since the last tag.
 publish:
 	@scripts/publish.sh $(BUMP) $(if $(filter 1 yes,$(DRY_RUN)),--dry-run) $(if $(filter 0 no,$(INSTALL)),--no-install)
