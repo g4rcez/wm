@@ -44,7 +44,11 @@ final class AppController: HostBridge, @unchecked Sendable {
     @MainActor private lazy var trackpad = TrackpadInput(
         deliver: { [unowned self] events in input.handleFinger(events) }, pinch: { [unowned self] pinch in input.handlePinch(pinch) })
     @MainActor private lazy var hints = HintController(colors: { [unowned self] in manager.settings.hints }, look: { [unowned self] in labelLook })
-    @MainActor private lazy var scroller = ScrollController(colors: { [unowned self] in manager.settings.hints }, look: { [unowned self] in labelLook })
+    @MainActor private lazy var scroller = ScrollController(colors: { [unowned self] in
+        var hints = manager.settings.hints
+        hints.area = manager.settings.scrollAreaColor
+        return hints
+    }, look: { [unowned self] in labelLook })
     @MainActor private lazy var jump = JumpController(
         colors: { [unowned self] in manager.settings.hints }, windows: { [unowned self] in manager.jumpWindows() },
         choose: { [unowned self] id, action in manager.jumpChoose(id, action) })

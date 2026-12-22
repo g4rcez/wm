@@ -90,6 +90,5 @@ public extension Settings {
         hints.background = color(theme.accent)
         hints.text = color(theme.background)
         hints.focus = color(theme.green)
-        hints.area = color(theme.blue)
     }
 }

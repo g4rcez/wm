@@ -295,13 +295,18 @@ public struct HintSettings: Sendable, Equatable {
     public var background = Color(red: 1, green: 214.0 / 255, blue: 10.0 / 255, alpha: 0.96)
     public var text = Color(red: 20.0 / 255, green: 20.0 / 255, blue: 20.0 / 255)
     public var focus = Color(red: 48.0 / 255, green: 209.0 / 255, blue: 88.0 / 255)
-    public var area = Color(red: 10.0 / 255, green: 132.0 / 255, blue: 1)
+    /// The border and the number of a scroll area. Absent: the accent of the appearance (`Settings.scrollAreaColor`).
+    public var area: Color?
+    public static let defaultArea = Color(red: 10.0 / 255, green: 132.0 / 255, blue: 1)
     public var letters = ElementSearch.alphabet
     public var scrollStep = ScrollKeys.step
     public var scrollDashFactor = ScrollKeys.dashFactor
+    /// The border of the active scroll area; the others have half of it.
+    public var scrollBorderWidth = 3.0
     public static let letterCount = 4...26
     public static let stepRange = 10.0...500.0
     public static let dashFactorRange = 1.0...20.0
+    public static let scrollBorderWidthRange = 1.0...20.0
     public init() {}
 }
 

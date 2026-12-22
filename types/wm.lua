@@ -394,10 +394,11 @@
 ---@field background? wm.Color The background of a label in hint mode, and the places of the text in select mode. Default "#ffd60af5".
 ---@field text? wm.Color The text of a label. Default "#141414".
 ---@field focus? wm.Color The label of the focused element, the ring around that element, and the selection in select mode. Default "#30d158".
----@field area? wm.Color The rings and the numbers of the scroll areas in scroll mode. Default "#0a84ff".
+---@field area? wm.Color The borders and the numbers of the scroll areas in scroll mode. Default: the accent (`appearance.accent`, else the one of the theme or of the "hud" style), else "#0a84ff".
 ---@field letters? string The letters of the labels of hint mode: 4 to 26 different lowercase letters, used in this order. Default "asdfghjklqwertyuiopzxcvbnm".
 ---@field scroll_step? number How far `h j k l` scroll in scroll mode, in points (10 to 500). Default 60.
 ---@field scroll_dash_factor? number What Shift multiplies the scroll step by (1 to 20). Default 5.
+---@field scroll_border_width? number The border of the active scroll area in scroll mode, in points (1 to 20). The other areas have half of it. Default 3.
 
 --- A chord ("y", "cmd-c", "shift-enter") or a list of chords for one action of the select step. Hyper cannot be used. `{}` unbinds it.
 ---@alias wm.SelectKey string|string[]

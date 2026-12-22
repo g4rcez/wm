@@ -312,7 +312,7 @@ final class MonthView: NSView {
     }
 
     /// Black or white, whichever reads better on `color`.
-    private static func contrast(_ color: NSColor) -> NSColor {
+    static func contrast(_ color: NSColor) -> NSColor {
         guard let rgb = color.usingColorSpace(.sRGB) else { return .white }
         let light = 0.299 * rgb.redComponent + 0.587 * rgb.greenComponent + 0.114 * rgb.blueComponent
         return light > 0.6 ? NSColor(white: 0.1, alpha: 1) : .white

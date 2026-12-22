@@ -18,6 +18,9 @@ extension Settings {
         return style
     }
 
+    /// The color of scroll mode: `hints.area`, else the accent (of the config, the theme or the style).
+    public var scrollAreaColor: Color { hints.area ?? appearance.resolved().accent ?? HintSettings.defaultArea }
+
     public var overlayDuration: Double {
         guard animations.enabled, animations.overlays.enabled else { return 0 }
         return animations.overlays.duration ?? appearance.animation ?? 0.12

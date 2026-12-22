@@ -1263,11 +1263,13 @@ struct LuaHostTests {
         #expect(plain.settings.hints.letters == Array("asdfghjklqwertyuiopzxcvbnm"))
         #expect(plain.settings.hints.scrollStep == 60)
         #expect(plain.settings.hints.scrollDashFactor == 5)
+        #expect(plain.settings.hints.scrollBorderWidth == 3)
         let set = try host.load(configURL: dir.write(
-            "init.lua", "wm.config { hints = { letters = 'asdfjkl', scroll_step = 120, scroll_dash_factor = 3 } }"))
+            "init.lua", "wm.config { hints = { letters = 'asdfjkl', scroll_step = 120, scroll_dash_factor = 3, scroll_border_width = 6 } }"))
         #expect(set.settings.hints.letters == Array("asdfjkl"))
         #expect(set.settings.hints.scrollStep == 120)
         #expect(set.settings.hints.scrollDashFactor == 3)
+        #expect(set.settings.hints.scrollBorderWidth == 6)
     }
 
     @Test(arguments: [
@@ -1277,6 +1279,7 @@ struct LuaHostTests {
         ("letters = 'asd1'", "'hints.letters' must be 4 to 26 different lowercase letters"),
         ("scroll_step = 5", "'hints.scroll_step' must be between 10 and 500"),
         ("scroll_dash_factor = 0", "'hints.scroll_dash_factor' must be between 1 and 20"),
+        ("scroll_border_width = 0", "'hints.scroll_border_width' must be between 1 and 20"),
     ])
     func badHintLettersAndScrollValuesAreRefused(entry: String, expected: String) throws {
         let error = #expect(throws: ConfigError.self) {

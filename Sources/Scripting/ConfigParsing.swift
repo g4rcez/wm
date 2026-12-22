@@ -540,7 +540,7 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
         if let gap = try overview.number("gap", min: 0, max: OverviewSettings.maxGap) { settings.overview.gap = gap }
     }
 
-    if let hints = try top.table("hints", allowed: ["background", "text", "focus", "area", "letters", "scroll_step", "scroll_dash_factor"]) {
+    if let hints = try top.table("hints", allowed: ["background", "text", "focus", "area", "letters", "scroll_step", "scroll_dash_factor", "scroll_border_width"]) {
         if let background = try color(hints, "background") { settings.hints.background = background }
         if let text = try color(hints, "text") { settings.hints.text = text }
         if let focus = try color(hints, "focus") { settings.hints.focus = focus }
@@ -549,6 +549,10 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
         if let step = try hints.number("scroll_step", min: HintSettings.stepRange.lowerBound, max: HintSettings.stepRange.upperBound) { settings.hints.scrollStep = step }
         if let factor = try hints.number("scroll_dash_factor", min: HintSettings.dashFactorRange.lowerBound, max: HintSettings.dashFactorRange.upperBound) {
             settings.hints.scrollDashFactor = factor
+        }
+        let borderWidth = HintSettings.scrollBorderWidthRange
+        if let width = try hints.number("scroll_border_width", min: borderWidth.lowerBound, max: borderWidth.upperBound) {
+            settings.hints.scrollBorderWidth = width
         }
     }
 

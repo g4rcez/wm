@@ -156,7 +156,7 @@ private final class HintPanel: NSPanel {
 }
 
 /// Draws in screen coordinates, shifted by the frame of its display.
-private final class HintView: NSView {
+final class HintView: NSView {
     var content = HintContent()
     var display = CGRect.zero
 
@@ -165,7 +165,7 @@ private final class HintView: NSView {
     private static let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .bold)
     private var amber: NSColor { Self.nsColor(content.colors.background) }
     private var green: NSColor { Self.nsColor(content.colors.focus) }
-    private var blue: NSColor { Self.nsColor(content.colors.area) }
+    private var blue: NSColor { Self.nsColor(content.colors.area ?? HintSettings.defaultArea) }
     private var ink: NSColor { Self.nsColor(content.colors.text) }
 
     private static func nsColor(_ color: Color) -> NSColor {
@@ -189,17 +189,15 @@ private final class HintView: NSView {
     }
 
     private func draw(_ area: AreaBadge) {
-        let frame = local(area.frame).insetBy(dx: 2, dy: 2)
+        let width = content.colors.scrollBorderWidth
+        // The whole line is inside the area, whatever its width.
+        let frame = local(area.frame).insetBy(dx: width / 2 + 0.5, dy: width / 2 + 0.5)
         let color = area.active ? blue : blue.withAlphaComponent(0.5)
         let path = NSBezierPath(roundedRect: frame, xRadius: 6, yRadius: 6)
-        path.lineWidth = area.active ? 3 : 1.5
+        path.lineWidth = area.active ? width : width / 2
         color.setStroke()
         path.stroke()
-        if area.active {
-            blue.withAlphaComponent(0.08).setFill()
-            path.fill()
-        }
-        pill("\(area.number)", at: CGPoint(x: frame.minX + 6, y: frame.minY + 6), fill: color, text: .white, font: Self.font)
+        pill("\(area.number)", at: CGPoint(x: frame.minX + width / 2 + 4.5, y: frame.minY + width / 2 + 4.5), fill: color, text: MonthView.contrast(blue), font: Self.font)
     }
 
     /// A big number in a rounded box at the center of the window. The size follows the window, between 48 and 220 points.

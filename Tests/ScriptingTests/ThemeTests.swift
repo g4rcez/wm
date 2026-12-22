@@ -24,6 +24,16 @@ struct ThemeTests {
         #expect(config.settings.hints.text == Color(hex: "#2e3440"))
     }
 
+    @Test func scrollModeTakesTheAccentUnlessTheConfigSetsItsColor() throws {
+        func color(_ config: String, theme: ColorTheme? = nil) throws -> Color {
+            try host.load(configURL: dir.write("init.lua", "wm.config { \(config) }"), theme: theme).settings.scrollAreaColor
+        }
+        #expect(try color("layout = 'tiling'") == Color(hex: "#0a84ff"))
+        #expect(try color("layout = 'tiling'", theme: nord) == Color(hex: "#88c0d0"))
+        #expect(try color("appearance = { accent = '#ff0000' }", theme: nord) == Color(hex: "#ff0000"))
+        #expect(try color("appearance = { accent = '#ff0000' }, hints = { area = '#00ff00' }", theme: nord) == Color(hex: "#00ff00"))
+    }
+
     @Test func withoutAThemeTheDefaultsStay() throws {
         let config = try host.load(configURL: dir.write("init.lua", "wm.config { layout = 'tiling' }"))
         #expect(config.settings.appearance == AppearanceSettings())
