@@ -5,6 +5,8 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+## 1.4.0 - 2026-12-22
+
 ### Added
 
 - **`hints.scroll_border_width`** sets the width of the border in scroll mode, 1 to 20 points (default 3).
