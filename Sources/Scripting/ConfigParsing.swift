@@ -80,6 +80,16 @@ struct Fields {
         try choice(key, E.allCases.map(\.rawValue), aliases: aliases).map { E(rawValue: $0)! }
     }
 
+    /// A built-in layout, or one of `scripts`, the names that `wm.layout` has defined.
+    func layout(_ key: String, scripts: some Sequence<String>) throws -> LayoutKind? {
+        guard let word = try string(key) else { return nil }
+        guard let kind = LayoutKind(word, scripts: scripts) else {
+            let names = LayoutKind.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ", ")
+            throw wrong(key, "one of \(names) or a name that wm.layout has defined, not \"\(word)\"")
+        }
+        return kind
+    }
+
     func table(_ key: String, allowed: [String]) throws -> Fields? {
         guard let value = values[key] else { return nil }
         return try Fields(value, owner: owner, path: path + [key], allowed: allowed)
@@ -253,7 +263,7 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
     let owner = "wm.config"
     let top = try Fields(value, owner: owner, allowed: topLevelConfigKeys)
 
-    if let value = try top.choice("layout", LayoutKind.self) { settings.layout = value }
+    if let value = try top.layout("layout", scripts: settings.scriptLayouts.keys) { settings.layout = value }
     switch top.values["workspaces"] {
     case nil: break
     case .number?: settings.workspaceLimit = try top.integer("workspaces", min: 1, max: 999)
@@ -476,8 +486,9 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
             settings.menuBar[keyPath: assign] = text
         }
         if let text = try menubar.string("separator") { settings.menuBar.separator = text }
-        if let modes = try menubar.table("modes", allowed: LayoutKind.allCases.map(\.rawValue)) {
-            for kind in LayoutKind.allCases {
+        let layouts = LayoutKind.allCases + settings.scriptLayouts.keys.map(LayoutKind.script)
+        if let modes = try menubar.table("modes", allowed: layouts.map(\.rawValue)) {
+            for kind in layouts {
                 if let text = try modes.string(kind.rawValue) { settings.menuBar.modes[kind] = text }
             }
         }
@@ -600,6 +611,41 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
     }
 }
 
+/// The `{ x, y, width, height }` of a cell. `fail` makes the error from what is wrong.
+private func rect(_ row: LuaValue, fail: (String) -> ConfigError) throws -> CGRect {
+    guard case .array(let values) = row else { throw fail("must be { x, y, width, height }") }
+    let numbers = values.compactMap { value -> Double? in
+        if case .number(let number) = value { number } else { nil }
+    }
+    guard numbers.count == 4, values.count == 4 else { throw fail("must be { x, y, width, height }, four numbers") }
+    return CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
+}
+
+/// The cells that the function of a `wm.layout` returned: one for each window, inside the screen. They may overlap.
+func parseLayoutCells(_ value: LuaValue, count: Int) throws -> [CGRect] {
+    let rows: [LuaValue]
+    switch value {
+    case .array(let items): rows = items
+    case .table(let table) where table.isEmpty: rows = []
+    default: throw ConfigError(message: "the function must return a list of cells, { { x, y, width, height }, ... }")
+    }
+    guard rows.count == count else { throw ConfigError(message: "the function returned \(rows.count) cells for \(count) windows") }
+    return try rows.enumerated().map { index, row in
+        func fail(_ message: String) -> ConfigError { ConfigError(message: "cell \(index + 1) \(message)") }
+        let cell = try rect(row, fail: fail)
+        guard cell.isFinite else { throw fail("must have finite numbers") }
+        guard cell.size.width >= ScriptEngine.minimumCell, cell.size.height >= ScriptEngine.minimumCell else {
+            throw fail("is too small: the width and the height must be at least \(ScriptEngine.minimumCell)")
+        }
+        // Sums of fractions such as 1/3 + 2/3 can end a little outside.
+        let slack = 0.001
+        guard cell.minX >= -slack, cell.minY >= -slack, cell.maxX <= 1 + slack, cell.maxY <= 1 + slack else {
+            throw fail("must stay inside 0 to 1: it goes from \(cell.minX), \(cell.minY) to \(cell.maxX), \(cell.maxY)")
+        }
+        return cell.intersection(SplitTemplate.unit)
+    }
+}
+
 private func templates(_ group: Fields) throws -> [SplitTemplate]? {
     guard let items = try group.list("templates") else { return nil }
     let list = (group.path + ["templates"]).joined(separator: ".")
@@ -618,17 +664,9 @@ private func templates(_ group: Fields) throws -> [SplitTemplate]? {
             throw fail(at + ".key", "must be one of a-z or 0-9, and not \"c\" (the chain)")
         }
         guard let rows = try fields.list("cells") else { throw fail(at + ".cells", "is required, a list of { x, y, width, height }") }
-        func rect(_ row: LuaValue, _ path: String) throws -> CGRect {
-            guard case .array(let values) = row else { throw fail(path, "must be { x, y, width, height }") }
-            let numbers = values.compactMap { value -> Double? in
-                if case .number(let number) = value { number } else { nil }
-            }
-            guard numbers.count == 4, values.count == 4 else { throw fail(path, "must be { x, y, width, height }, four numbers") }
-            return CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
-        }
-        let cells = try rows.enumerated().map { cellIndex, row in try rect(row, "\(at).cells[\(cellIndex + 1)]") }
+        let cells = try rows.enumerated().map { cellIndex, row in try rect(row) { fail("\(at).cells[\(cellIndex + 1)]", $0) } }
         var area = SplitTemplate.unit
-        if let value = fields.values["area"], value != .nil { area = try rect(value, at + ".area") }
+        if let value = fields.values["area"], value != .nil { area = try rect(value) { fail(at + ".area", $0) } }
         if let problem = SplitTemplate.shapeError(cells, area: area) {
             throw fail(area == SplitTemplate.unit ? at + ".cells" : at + ".area", "is not valid: " + problem)
         }
@@ -650,7 +688,7 @@ public func applyWorkspaceOverrides(_ overrides: LuaValue, to settings: inout Se
     try applyConfig(overrides, to: &settings)
 }
 
-private func parseOnEmpty(_ fields: Fields, workspace: String) throws -> ExecRequest? {
+private func parseOnEmpty(_ fields: Fields, workspace: String, scripts: [String]) throws -> ExecRequest? {
     guard let value = fields.values["on_empty"] else { return nil }
     var options = ExecOptions(rule: WindowRule(stop: true))
     let command: String
@@ -665,7 +703,7 @@ private func parseOnEmpty(_ fields: Fields, workspace: String) throws -> ExecReq
         command = text
         var rest = table
         rest["cmd"] = nil
-        if let parsed = try parseExecOptions(.table(rest), owner: "wm.workspace", path: ["on_empty"]) { options = parsed }
+        if let parsed = try parseExecOptions(.table(rest), owner: "wm.workspace", path: ["on_empty"], scripts: scripts) { options = parsed }
     default:
         throw ConfigError(message: "wm.workspace: 'on_empty' must be a command string or a table with 'cmd'")
     }
@@ -676,12 +714,13 @@ private func parseOnEmpty(_ fields: Fields, workspace: String) throws -> ExecReq
     return ExecRequest(command: command, options: options)
 }
 
-func parseWorkspaceRule(name: String, _ value: LuaValue) throws -> WorkspaceRule {
+/// `scripts`, here and in the functions below: the names that `wm.layout` has defined.
+func parseWorkspaceRule(name: String, _ value: LuaValue, scripts: [String] = []) throws -> WorkspaceRule {
     let fields = try Fields(
         value, owner: "wm.workspace", allowed: ["layout", "monitor", "default", "gaps", "border", "dim", "layout_options", "on_empty", "persistent", "wallpaper", "space", "launch"])
     guard !fields.values.isEmpty else { throw ConfigError(message: "wm.workspace: '\(name)' needs at least one option") }
     var rule = WorkspaceRule()
-    if let layout = try fields.choice("layout", LayoutKind.self) { rule.layout = layout }
+    rule.layout = try fields.layout("layout", scripts: scripts)
     rule.monitor = try fields.numberOrString("monitor", min: 1)
     rule.isDefault = try fields.bool("default") ?? false
     rule.persistent = try fields.bool("persistent") ?? false
@@ -697,7 +736,7 @@ func parseWorkspaceRule(name: String, _ value: LuaValue) throws -> WorkspaceRule
         }
         rule.wallpaper = expanded
     }
-    rule.onEmpty = try parseOnEmpty(fields, workspace: name)
+    rule.onEmpty = try parseOnEmpty(fields, workspace: name, scripts: scripts)
     if rule.isDefault, rule.monitor == nil {
         throw ConfigError(message: "wm.workspace: '\(name)' has 'default' and needs a 'monitor' too")
     }
@@ -731,7 +770,7 @@ func parseWorkspaceRule(name: String, _ value: LuaValue) throws -> WorkspaceRule
     return rule
 }
 
-func parseRule(_ value: LuaValue) throws -> WindowRule {
+func parseRule(_ value: LuaValue, scripts: [String]) throws -> WindowRule {
     let fields = try Fields(value, owner: "wm.rule", allowed: [
         "name", "app", "title", "role", "subrole", "identifier", "float", "workspace", "layout", "size", "center", "run", "stop",
         "maximize", "width", "monitor", "focus", "dynamic", "border", "dim",
@@ -752,7 +791,7 @@ func parseRule(_ value: LuaValue) throws -> WindowRule {
             throw ConfigError(message: "wm.rule: '\(field)' is not a valid regular expression: \(pattern)")
         }
     }
-    try applyRuleActions(fields, to: &rule)
+    try applyRuleActions(fields, to: &rule, scripts: scripts)
     rule.stop = try fields.bool("stop") ?? true
     rule.dynamic = try fields.bool("dynamic") ?? false
     rule.border = try colorList(fields, "border")
@@ -762,10 +801,10 @@ func parseRule(_ value: LuaValue) throws -> WindowRule {
 
 private let ruleActionKeys = ["float", "workspace", "layout", "size", "center", "maximize", "width", "monitor", "focus", "run"]
 
-func applyRuleActions(_ fields: Fields, to rule: inout WindowRule) throws {
+func applyRuleActions(_ fields: Fields, to rule: inout WindowRule, scripts: [String]) throws {
     rule.float = try fields.bool("float")
     rule.workspace = try fields.numberOrString("workspace", min: 0)
-    if let layout = try fields.choice("layout", LayoutKind.self) { rule.layout = layout }
+    rule.layout = try fields.layout("layout", scripts: scripts)
     if let size = try fields.numbers("size", in: 0.000001...100_000) {
         guard size.count == 2 else { throw ConfigError(message: "\(fields.owner): 'size' must be { width, height }") }
         rule.size = RuleSize(width: size[0], height: size[1])
@@ -782,11 +821,11 @@ func applyRuleActions(_ fields: Fields, to rule: inout WindowRule) throws {
     }
 }
 
-func parseExecOptions(_ value: LuaValue, owner: String = "wm.exec", path: [String] = []) throws -> ExecOptions? {
+func parseExecOptions(_ value: LuaValue, owner: String = "wm.exec", path: [String] = [], scripts: [String]) throws -> ExecOptions? {
     if case .nil = value { return nil }
     let fields = try Fields(value, owner: owner, path: path, allowed: ruleActionKeys + ["timeout", "app"])
     var options = ExecOptions(rule: WindowRule(stop: true))
-    try applyRuleActions(fields, to: &options.rule)
+    try applyRuleActions(fields, to: &options.rule, scripts: scripts)
     if let timeout = try fields.number("timeout", min: ExecOptions.minTimeout, max: ExecOptions.maxTimeout) { options.timeout = timeout }
     options.app = try fields.string("app")
     guard fields.values.keys.contains(where: ruleActionKeys.contains) else {

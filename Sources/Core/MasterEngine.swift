@@ -6,8 +6,8 @@ import Foundation
 /// right side first, then left, one after the other).
 public struct MasterEngine: LayoutEngine {
     private var order: [WindowID] = []
-    private var ratio: Double
-    private var count: Int
+    private(set) var ratio: Double
+    private(set) var count: Int
     private var orientation: MasterOrientation
     private let newWindow: MasterSettings.NewWindow
     /// What the config said when this engine took `ratio`, `count` and `orientation`: a changed config wins over the live values.
@@ -53,10 +53,12 @@ public struct MasterEngine: LayoutEngine {
         }
     }
 
-    public var state: LayoutState {
-        .master(State(
+    public var state: LayoutState { .master(savedState) }
+
+    var savedState: State {
+        State(
             order: order, ratio: ratio, count: count, orientation: orientation,
-            configRatio: config.ratio, configCount: config.count, configOrientation: config.orientation))
+            configRatio: config.ratio, configCount: config.count, configOrientation: config.orientation)
     }
 
     public var windows: [WindowID] { order }

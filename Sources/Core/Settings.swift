@@ -1,11 +1,59 @@
 import CoreGraphics
 import Foundation
 
-public enum LayoutKind: String, Sendable, CaseIterable, Codable {
+public enum LayoutKind: Sendable, Hashable {
     case tiling, scrolling, master
     case monocle
     case grid
     case floating
+    /// A layout that `wm.layout` in init.lua defines, by its name.
+    case script(String)
+}
+
+extension LayoutKind: RawRepresentable, CaseIterable, Codable {
+    /// The built-in layouts.
+    public static let allCases: [LayoutKind] = [.tiling, .scrolling, .master, .monocle, .grid, .floating]
+
+    /// The word for the layout: in the config, the commands and the saved state.
+    public var rawValue: String {
+        switch self {
+        case .tiling: "tiling"
+        case .scrolling: "scrolling"
+        case .master: "master"
+        case .monocle: "monocle"
+        case .grid: "grid"
+        case .floating: "floating"
+        case .script(let name): name
+        }
+    }
+
+    /// A built-in layout. Any other word is `nil`, so that a wrong word never becomes a layout by accident.
+    public init?(rawValue: String) {
+        guard let kind = Self.allCases.first(where: { $0.rawValue == rawValue }) else { return nil }
+        self = kind
+    }
+
+    /// A built-in layout, or one of `scripts`, the names that `wm.layout` defined.
+    public init?(_ word: String, scripts: some Sequence<String>) {
+        if let kind = LayoutKind(rawValue: word) {
+            self = kind
+        } else if scripts.contains(word) {
+            self = .script(word)
+        } else {
+            return nil
+        }
+    }
+
+    /// A saved word that is not built-in was a layout of the config of that time. The app checks whether it still exists.
+    public init(from decoder: Decoder) throws {
+        let word = try decoder.singleValueContainer().decode(String.self)
+        self = LayoutKind(rawValue: word) ?? .script(word)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 public enum MasterOrientation: String, Sendable, CaseIterable, Codable {
@@ -456,6 +504,8 @@ public struct BarSettings: Sendable, Equatable {
 
 public struct Settings: Sendable, Equatable {
     public var layout: LayoutKind = .tiling
+    /// The layouts of `wm.layout`: the id of the function of each name. A reload of the config changes every id.
+    public var scriptLayouts: [String: Int] = [:]
     public var gaps = Gaps(inner: 8, outer: 8)
     public var animations = AnimationSettings()
     public var border = BorderSettings()
@@ -502,7 +552,13 @@ public struct Settings: Sendable, Equatable {
         switch layout {
         case .tiling, .floating: tiling.templates
         case .scrolling: scrolling.templates
-        case .master, .monocle, .grid: []
+        case .master, .monocle, .grid, .script: []
         }
+    }
+
+    /// `kind`, or the default layout when no `wm.layout` defines it (any more), or tiling when that one does not exist either.
+    public func existing(_ kind: LayoutKind) -> LayoutKind {
+        guard case .script(let name) = kind, scriptLayouts[name] == nil else { return kind }
+        return kind == layout ? .tiling : existing(layout)
     }
 }

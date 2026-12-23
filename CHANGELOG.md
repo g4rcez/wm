@@ -12,6 +12,10 @@ refuses to release while `Unreleased` is empty.
   the tiles that share its split, or splits the group. `tab_indicator` shows the tabs. Moving, resizing, rotating, balancing and
   tile patterns see a group as one tile.
 - **`focus tab <next|prev|1-9>`** goes to another tab, in a tab group of tiling and in a tabbed column of scrolling.
+- **Layouts written in Lua**: `wm.layout("columns", function(ctx) ... end)` returns one cell for each window, and the name works in
+  `wm.config`, `wm.workspace`, `wm.rule`, `layout set` and `exec --layout`. `layout master count` and `ratio` change two numbers that the
+  function gets. It runs in the background with a limit of 50 milliseconds, so it never blocks wm. An older wm cannot read a saved
+  state that has such a layout: it keeps a copy and starts with a fresh layout.
 
 ### Changed
 

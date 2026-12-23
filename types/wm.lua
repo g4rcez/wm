@@ -3,7 +3,8 @@
 -- diagnostics for `~/.config/wm/init.lua`. wm never loads this file: it is only a description of the API.
 -- Keep it in step with Sources/Scripting (ConfigParsing.swift, LuaState.swift, Chord.swift) and Sources/App.
 
----@alias wm.Layout "tiling"|"scrolling"|"master"|"monocle"|"grid"|"floating"
+--- A built-in layout, or the name of a `wm.layout`.
+---@alias wm.Layout "tiling"|"scrolling"|"master"|"monocle"|"grid"|"floating"|string
 ---@alias wm.WorkspaceMode "emulated"|"native"
 ---@alias wm.CenterMode "never"|"always"|"on-overflow"
 ---@alias wm.Side "left"|"right"
@@ -340,7 +341,9 @@
 ---@field enabled? boolean `false`: the bars of `wm.bar` do not show, and `menubar.hide_native` does not cover the menu bar of macOS. The rest of the config stays. Default true.
 
 --- What `{mode}` says in the menu bar. A layout that is missing keeps its letter. `floating` is also the text while the focused window floats.
----@class (exact) wm.MenuBarModes
+--- The name of a `wm.layout` can be a key too.
+---@class wm.MenuBarModes
+---@field [string] string
 ---@field tiling? string Default "T".
 ---@field scrolling? string Default "S".
 ---@field master? string Default "M".
@@ -907,6 +910,22 @@ function wm.profile(name, spec) end
 ---@param name string|integer
 ---@param spec wm.WorkspaceSpec
 function wm.workspace(name, spec) end
+
+--- What the function of a `wm.layout` gets.
+---@class wm.LayoutContext
+---@field count integer How many windows need a cell. At least 1.
+---@field width number The width of the screen without the outer gaps, in points.
+---@field height number The height of the screen without the outer gaps, in points.
+---@field focused integer? The place of the focused window, from 1. nil when the focus is not on a tiled window of the workspace.
+---@field main_count integer `layout master count` changes it. It starts at `master.count` of the config.
+---@field main_ratio number `layout master ratio` changes it, 0.1 to 0.9. It starts at `master.ratio` of the config.
+
+--- Makes a layout: `fn` returns one cell `{ x, y, width, height }` for each window, as fractions of the screen (0 to 1). The name then
+--- works like that of a built-in layout, in the lines after this call and in `layout set`. `fn` only computes: `wm.dispatch`,
+--- `wm.query` and `wm.exec` raise an error in it, and it is stopped after 50 milliseconds. Only while the config file loads.
+---@param name string Letters, digits, `-` and `_`, starting with a letter. Not the name of a built-in layout.
+---@param fn fun(ctx: wm.LayoutContext): number[][]
+function wm.layout(name, fn) end
 
 --- Runs `handler` when an event happens. The optional `filter` limits it to events with equal field values.
 ---@overload fun(event: "window_open", handler: fun(e: wm.WindowOpenEvent))

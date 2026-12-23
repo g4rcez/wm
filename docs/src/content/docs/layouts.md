@@ -1,6 +1,6 @@
 ---
 title: "Layouts"
-description: "Scrolling, tiling, master, monocle, grid and floating layouts, templates, special workspaces, sticky and zen."
+description: "Scrolling, tiling, master, monocle, grid and floating layouts, layouts in Lua, templates, special workspaces, sticky and zen."
 group: Layouts
 order: 1
 ---
@@ -17,6 +17,7 @@ Set `layout = "<layout>"` in `wm.config`, or per workspace with `wm.workspace`. 
 | Monocle | One window fills the workspace. | `wm layout set monocle` | none |
 | Grid | Every window has the same size. | `wm layout set grid` | none |
 | Floating | Windows float by default. | `wm layout set floating` | none |
+| [Your own](#your-own-layout) | A Lua function places the windows. | `wm layout set <name>` | none |
 
 `layout rotate cw` and `layout rotate ccw` move every window one slot around the layout, in every layout. The slots keep their
 sizes.
@@ -187,6 +188,75 @@ Floating windows are part of the focus order of every layout, and they are alway
 | `window mark <name>`, `window unmark [name]` | Name a window (one window per name), or remove the name. `focus mark <name>` focuses it and `--window mark:<name>` acts on it. Marks last until the window closes. |
 
 `window maximize` keeps a scrolling window in its place in the strip and elsewhere fills the work area inside the outer gaps. `window fullscreen` fills the work area with no gaps and no border. `window native-fullscreen` enters or leaves macOS fullscreen; wm leaves that window out of the layout until it leaves fullscreen. Fullscreen that the app starts itself (the green button, a video player) works the same way: wm keeps managing the window, and it joins the layout again on its workspace. While an app takes a window over a whole display (the start of a fullscreen, before it says so), wm does not write the tile frame back: that would pull the window out of the animation. A window that stays over the whole display without going fullscreen is left as the app has it. A window that is on no Space for up to 2 seconds, as during that animation, is not treated as closed. The same goes for a window that the system still shows but that its app leaves out of its window list (Chromium browsers do this now and then). If the app lists that window again, even much later, it is the same window and returns to its workspace. The windows of a hidden app (Cmd-H) keep their workspace and marks: they leave the layout while the app is hidden (`wm list` marks them `(hidden)`) and join it again on the same workspace when it shows. An app that quits and comes back within 5 minutes (an update, a crash, a quit and an open) gets its windows back on the workspaces where they were: a new window takes the place of the closed window with its title, else of the first one; it floats only when the closed window with the same title floated, so a main window does not inherit the float of a closed popup. A new window of an app that kept running (Cmd-N) opens where you are. A workspace or special workspace that holds only such windows counts as empty for `on_empty` and for hiding the special workspace. A window sent to an empty workspace arrives maximized until another window is tiled there, which ends that maximize (a `window maximize` that you ask for stays); otherwise it joins the layout and `balance` runs (`--tile` joins without either). `layout balance` works in every layout, needs no tiled window in focus, and ends maximize and fullscreen on the workspace, so the result is always visible. It writes the size and position of every tiled window again, even when the layout was already balanced, so a window that you or its app resized goes back to its share. It also brings every floating window of the workspace fully onto the screen, at its own size when that fits. An app that refuses its share (it has a minimum size) keeps the size it takes and moves inside the screen, over its neighbour, instead of sticking out past the edge; `balance` asks it for its share again. `move`, `swap`, `window snap`, `window place` and a swap by the mouse or jump mode on a tiled window do the same: they rearrange the layout and end maximize and fullscreen, so nothing stays hidden.
+
+## Your own layout
+
+`wm.layout(name, function(ctx) ... end)` in `init.lua` makes a layout in Lua. The function returns one cell for each window, and the
+name works like the name of a built-in layout.
+
+```lua
+wm.layout("columns", function(ctx)
+  local cells = {}
+  for i = 1, ctx.count do
+    cells[i] = { (i - 1) / ctx.count, 0, 1 / ctx.count, 1 }
+  end
+  return cells
+end)
+
+wm.config { layout = "columns" }            -- the default layout
+wm.workspace("3", { layout = "columns" })   -- one workspace
+wm.bind("alt-c", "layout set columns")      -- a key
+```
+
+A layout can follow the focus, and the keys of the master layout:
+
+```lua
+-- The focused window takes main_ratio of the width, and the others share the rest.
+wm.layout("accordion", function(ctx)
+  if ctx.count == 1 then return { { 0, 0, 1, 1 } } end
+  local small = (1 - ctx.main_ratio) / (ctx.count - 1)
+  local cells, x = {}, 0
+  for i = 1, ctx.count do
+    local width = i == (ctx.focused or 1) and ctx.main_ratio or small
+    cells[i] = { x, 0, width, 1 }
+    x = x + width
+  end
+  return cells
+end)
+
+wm.bind("alt-equal", "layout master ratio +0.05")
+wm.bind("alt-minus", "layout master ratio -0.05")
+```
+
+| `ctx` field | Meaning |
+|---|---|
+| `count` | How many windows need a cell. At least 1. |
+| `width`, `height` | The size of the screen without the outer gaps, in points. |
+| `focused` | The place of the focused window, from 1. `nil` when the focus is on a floating window or on another workspace. |
+| `main_count`, `main_ratio` | Two numbers for your layout. They start at `master.count` and `master.ratio` of the config, and `layout master count` and `layout master ratio` change them for the workspace. |
+
+- **Cells.** A cell is `{ x, y, width, height }` as fractions of the screen, as in [tile patterns](#templates-and-tile-patterns). The first cell is
+  for the first window. Return exactly `ctx.count` cells. Each one stays inside 0 to 1, and is at least 0.01 wide and high. wm adds
+  the gaps. Cells may overlap: the focused window is in front.
+- **Commands.** `focus`, `move` and `swap` go by the position of the windows, and `layout rotate` turns their order. When windows
+  overlap, use `focus next` and `focus prev`. `resize`, resizing with the mouse and tile patterns do nothing, as in the grid. A
+  dragged window changes places with the one it is dropped on.
+- **Names.** Letters, digits, `-` and `_`, starting with a letter. A name of a built-in layout, or the same name twice, is a config
+  error. `wm.layout` must come before the first use of the name in `init.lua`. The names also work in `settings.toml`, when you write
+  them there by hand: `wm config set`, `wm rules add` and the Settings window take the built-in layouts for a new value.
+- **The function only computes.** `wm.dispatch`, `wm.exec`, `wm.query` and the other functions that change or ask something raise an
+  error inside it. `wm.log` works. wm runs the function again when a value of `ctx` changes, and after a config reload.
+- **It never blocks wm.** wm asks for the cells in the background and moves the windows when they come. The windows keep their
+  places for up to 0.2 seconds; after that they show as a grid until the cells are there.
+- **Errors.** The function may run for 50 milliseconds. When it is slower, fails or returns wrong cells, the windows keep the last
+  good cells, or show as a grid. wm shows one notification and writes one line to `wm logs` (source `lua`) for each layout, until it
+  works again or the config reloads.
+- **A layout that is gone.** When a reload removes a `wm.layout`, its workspaces take the layout that the config gives them (the
+  default layout, or the one of `wm.workspace`). The windows stay.
+- **An older wm.** A version without `wm.layout` cannot read a saved state with such a layout. It keeps a copy of the file and
+  starts with a fresh layout. A state without one is not affected.
+
+The menu bar letter is the first letter of the name, in upper case. `menubar.modes` can give it another text.
 
 ## Templates and tile patterns
 

@@ -196,7 +196,7 @@ public let commandSections: [CommandSection] = [
             example: "wm workspace next"),
         CommandSpec(
             "workspace all", "<layout>", "", "Give every workspace this layout.",
-            details: "`layout` is scrolling, tiling, master, monocle, grid or floating, as in `layout set`. It converts every workspace, special\nones too, and the workspaces that open later get it as well, until a reload of the config says another default. Into\n`floating`, the windows float where they are.",
+            details: "`layout` is scrolling, tiling, master, monocle, grid or floating, or the name of a `wm.layout`, as in `layout set`. It converts every workspace, special\nones too, and the workspaces that open later get it as well, until a reload of the config says another default. Into\n`floating`, the windows float where they are.",
             example: "wm workspace all scrolling"),
         CommandSpec(
             "workspace move monitor", "<monitor>", "", "Move this workspace to another monitor.",
@@ -243,18 +243,18 @@ public let commandSections: [CommandSection] = [
     CommandSection(title: "Layout", specs: [
         CommandSpec(
             "layout set", "<layout>", "", "Switch the layout of the workspace.",
-            details: "`layout` is scrolling, tiling, master, monocle, grid or floating. The layout belongs to the workspace: the other workspaces keep theirs. `wm list workspaces` shows each one.\n`floating` floats every window where it is, and a window that opens floats in the frame that tiling would give it. A window that\nthe old layout hid (monocle, a column scrolled away) floats on the screen. A switch to another layout leaves the windows floating;\nonly the windows that open later are tiled. The layout that the workspace already has changes nothing.",
+            details: "`layout` is scrolling, tiling, master, monocle, grid or floating, or the name of a `wm.layout` in init.lua. The layout belongs to the workspace: the other workspaces keep theirs. `wm list workspaces` shows each one.\n`floating` floats every window where it is, and a window that opens floats in the frame that tiling would give it. A window that\nthe old layout hid (monocle, a column scrolled away) floats on the screen. A switch to another layout leaves the windows floating;\nonly the windows that open later are tiled. The layout that the workspace already has changes nothing.",
             example: "wm layout set master"),
         CommandSpec(
             "layout master promote", "", "", "Swap the window with the master.",
             details: "The focused window and the first master change places. When the focused window is the master, the first window of the stack\ntakes its place."),
         CommandSpec(
             "layout master count", "<n>", "", "Set how many windows are masters (master layout).",
-            details: "`n` sets the count (1 or more); +n and -n change it. With more masters than windows they all share the master area.",
+            details: "A `wm.layout` gets the number as `main_count`.\n`n` sets the count (1 or more); +n and -n change it. With more masters than windows they all share the master area.",
             example: "wm layout master count +1"),
         CommandSpec(
             "layout master ratio", "<ratio>", "", "Set the share of the master area (master layout).",
-            details: "A ratio from 0.1 to 0.9 sets it; +0.05 and -0.05 change it. `resize width` and the mouse change it too.",
+            details: "A `wm.layout` gets the ratio as `main_ratio`.\nA ratio from 0.1 to 0.9 sets it; +0.05 and -0.05 change it. `resize width` and the mouse change it too.",
             example: "wm layout master ratio 0.6"),
         CommandSpec(
             "layout master orientation", "[place]", "", "Move the master area (master layout).",

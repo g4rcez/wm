@@ -58,8 +58,7 @@ extension WindowManager {
             if let frame = step.floating[id] { setFloatFrame(id, frame) }
         }
         // After the floating flags: `setFloating` edits the engine that this replaces.
-        space.kind = step.layout.kind
-        space.engine = makeEngine(restoring: step.layout, settings: settings(forWorkspace: space.name))
+        restore(step.layout, to: space)
         space.maximized = step.maximized
         space.fullscreen = step.fullscreen
         events.emit("layout_changed", ["workspace": .string(space.name), "layout": .string(space.kind.rawValue)])

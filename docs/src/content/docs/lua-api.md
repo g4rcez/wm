@@ -4,7 +4,7 @@ description: "wm.config, wm.bind, wm.on, wm.dispatch, wm.query and the rest, wit
 group: Reference
 order: 2
 ---
-`wm.config`, `wm.bind`, `wm.remap`, `wm.shortcuts`, `wm.mode`, `wm.gesture`, `wm.rule`, `wm.workspace`, `wm.profile`, `wm.on`, `wm.dispatch`, `wm.query`,
+`wm.config`, `wm.bind`, `wm.remap`, `wm.shortcuts`, `wm.mode`, `wm.gesture`, `wm.rule`, `wm.workspace`, `wm.layout`, `wm.profile`, `wm.on`, `wm.dispatch`, `wm.query`,
 `wm.exec`, `wm.spawn`, `wm.every`, `wm.press`, `wm.date`, `wm.log` and `wm.version`. `wm.bar` and `wm.ui` are in [Bar](/docs/bar); `wm.theme` is in [Themes](/docs/bar#themes).
 
 - `wm.dispatch(command [, { window = id or selector }])` runs a command. It returns stdout, or `nil, stderr` when the command failed.
@@ -87,14 +87,16 @@ order: 2
     wm.spawn("pmset -g batt", function(output) wm.log(output) end)
   end)
   ```
+- `wm.layout(name, fn)` makes a layout: `fn(ctx)` returns one cell `{ x, y, width, height }` for each window. See
+  [Your own layout](/docs/layouts#your-own-layout).
 - `wm.shortcuts()` binds the `[[shortcut]]` entries of `shortcuts.toml`, the file that the Shortcuts window writes. See
   [shortcuts.toml](/docs/config). A `wm.bind` for the same keys after the call replaces the shortcut.
 - `wm.press(key)` types a key now (`"play"`, `"cmd-shift-4"`). `wm.remap(chord, key)` makes a chord type another key. See
   [The hyper key, remaps and typing keys](/docs/config).
 - Where each function works:
-  - Only while the config file loads (not inside a bind or an event handler): `wm.config`, `wm.bind`, `wm.remap`, `wm.shortcuts`, `wm.mode`, `wm.gesture`, `wm.rule`, `wm.workspace`, `wm.profile` and `wm.bar`.
-  - Everywhere: `wm.dispatch`, `wm.exec`, `wm.spawn`, `wm.every`, `wm.press`, `wm.date`, `wm.query`, `wm.log` and `wm.on`.
-- A function bind or handler runs on its own thread, so a slow one never blocks the keyboard. One that runs longer than 2 seconds is stopped.
+  - Only while the config file loads (not inside a bind or an event handler): `wm.config`, `wm.bind`, `wm.remap`, `wm.shortcuts`, `wm.mode`, `wm.gesture`, `wm.rule`, `wm.workspace`, `wm.layout`, `wm.profile` and `wm.bar`.
+  - Everywhere: `wm.dispatch`, `wm.exec`, `wm.spawn`, `wm.every`, `wm.press`, `wm.date`, `wm.query`, `wm.log` and `wm.on`. In the function of a `wm.layout`, only `wm.date` and `wm.log`.
+- A function bind or handler runs on its own thread, so a slow one never blocks the keyboard. One that runs longer than 2 seconds is stopped. The function of a `wm.layout` has 50 milliseconds.
 - `wm.log` writes to `wm logs`. A script that fails writes there too (source `lua`).
 - The config folder is on Lua's `package.path`, so a long config can be split in files. `require("hyper")` loads `hyper.lua` that sits next to `init.lua`.
 - A change to `init.lua` reloads the config. After a change in a module, run `wm daemon reload`.
@@ -149,7 +151,7 @@ Examples of what you get:
 
 - Completion for `wm.config { ... }` keys and values (`layout = "` offers `scrolling` and `tiling`).
 - Completion for the command strings of `wm.bind`, the fields of `wm.rule`, and the event names of `wm.on` with the fields of each event.
-- A warning for a wrong value (`layout = "grid"`) or a wrong event name.
+- A warning for a wrong value (`tab_indicator = { position = "middle" }`) or a wrong event name.
 - No warning for an unknown key inside a table (`gaps = { outr = 1 }`). wm still rejects it when the config loads.
 
 A test keeps the stubs in step with the API. It fails when a `wm` function or a top-level config key has no stub.

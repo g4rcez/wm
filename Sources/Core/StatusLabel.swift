@@ -47,6 +47,7 @@ public enum StatusLabel {
         case .monocle: return "O"
         case .grid: return "G"
         case .floating: return "F"
+        case .script(let name): return name.prefix(1).uppercased()
         case nil: return "?"
         }
     }

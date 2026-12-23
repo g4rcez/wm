@@ -8,7 +8,8 @@ import Foundation
 ///
 /// Options stop at `--` or at the first word that is not an option. Without options the text is the command as it is.
 /// `--timeout <seconds>` and `--app <bundle id or name>` say how the window is found; they need an option for the window too.
-public func parseExecRule(_ text: String) throws -> ExecRequest {
+/// `scripts`: the names that `wm.layout` has defined.
+public func parseExecRule(_ text: String, scripts: some Sequence<String> = [String]()) throws -> ExecRequest {
     var words = text.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
     var rule = WindowRule(stop: true)
     var timeout = ExecOptions.defaultTimeout
@@ -62,7 +63,9 @@ public func parseExecRule(_ text: String) throws -> ExecRequest {
                 guard parts.count == 2, parts.allSatisfy({ $0 > 0 }) else { throw ConfigError(message: "exec: --size needs <width>,<height>, for example 0.5,0.5") }
                 rule.size = RuleSize(width: parts[0], height: parts[1])
             default:
-                guard let layout = LayoutKind(rawValue: raw) else { throw ConfigError(message: "exec: --layout must be scrolling, tiling, master, monocle or grid") }
+                guard let layout = LayoutKind(raw, scripts: scripts) else {
+                    throw ConfigError(message: "exec: --layout must be scrolling, tiling, master, monocle or grid, or a name of wm.layout")
+                }
                 rule.layout = layout
             }
             seen = true

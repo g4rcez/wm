@@ -160,13 +160,28 @@ public struct SettingsDocument: Equatable, Sendable {
     /// The dotted path of each value of `config`, like `gaps.inner`.
     public var configKeys: [String] { flattenConfigKeys(.table(config)) }
 
-    /// Checks every value like the config file does, and throws the first error. Nothing is applied.
-    public func validate() throws {
+    /// The words for a layout that are not built-in. Only `init.lua`, which runs later, says whether `wm.layout` defines them.
+    public var layoutNames: [String] {
+        func names(in value: LuaValue, key: String = "") -> [String] {
+            switch value {
+            case .string(let word) where key == "layout": [word]
+            case .table(let table): (key == "modes" ? Array(table.keys) : []) + table.flatMap { names(in: $0.value, key: $0.key) }
+            default: []
+            }
+        }
+        let tables = [.table(config)] + rules.map(\.spec) + workspaces.map(\.spec)
+        return Set(tables.flatMap { names(in: $0) }).filter { LayoutKind(rawValue: $0) == nil }.sorted()
+    }
+
+    /// Checks every value like the config file does, and throws the first error. Nothing is applied. `scripts`: the names that a
+    /// layout may have besides the built-in ones.
+    public func validate(scripts: [String] = []) throws {
         do {
             var scratch = Settings()
+            scratch.scriptLayouts = Dictionary(uniqueKeysWithValues: scripts.map { ($0, 0) })
             try applyConfig(.table(config), to: &scratch)
-            for rule in rules { _ = try parseRule(rule.spec) }
-            for workspace in workspaces { _ = try parseWorkspaceRule(name: workspace.name, workspace.spec) }
+            for rule in rules { _ = try parseRule(rule.spec, scripts: scripts) }
+            for workspace in workspaces { _ = try parseWorkspaceRule(name: workspace.name, workspace.spec, scripts: scripts) }
         } catch let error as ConfigError {
             throw ConfigError(message: "\(settingsFileName): " + error.message
                 .replacingOccurrences(of: "wm.config: ", with: "")
@@ -286,7 +301,7 @@ public func parseSettings(_ text: String) throws -> SettingsDocument {
     return document
 }
 
-/// Reads and checks the file at `url`. A missing file is an empty document.
+/// Reads and checks the file at `url`, except the names in `layoutNames`. A missing file is an empty document.
 public func readSettings(at url: URL) throws -> SettingsDocument {
     guard FileManager.default.fileExists(atPath: url.path) else { return SettingsDocument() }
     let text: String
@@ -295,16 +310,20 @@ public func readSettings(at url: URL) throws -> SettingsDocument {
     }
     do {
         let document = try parseSettings(text)
-        try document.validate()
+        try document.validate(scripts: document.layoutNames)
         return document
     } catch let error as TomlError {
         throw ConfigError(message: "\(settingsFileName) \(error)")
     }
 }
 
-/// Checks `text`, then writes it to `url` (atomically). Throws, and leaves the file as it is, when `text` is not valid.
+/// Checks `text`, as `readSettings` does, then writes it to `url` (atomically). Throws, and leaves the file as it is, when `text`
+/// is not valid.
 public func writeSettings(_ text: String, to url: URL) throws {
-    do { try parseSettings(text).validate() } catch let error as TomlError {
+    do {
+        let document = try parseSettings(text)
+        try document.validate(scripts: document.layoutNames)
+    } catch let error as TomlError {
         throw ConfigError(message: "\(settingsFileName) \(error)")
     }
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

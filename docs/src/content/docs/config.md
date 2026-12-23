@@ -19,7 +19,7 @@ To start from an example and change it in the browser, use the [Playground](/pla
 
 | Key | Default | Meaning |
 |---|---|---|
-| `layout` | `"tiling"` | `scrolling`, `tiling`, `master`, `monocle` or `grid`. |
+| `layout` | `"tiling"` | `scrolling`, `tiling`, `master`, `monocle`, `grid`, or [your own](/docs/layouts#your-own-layout). |
 | `gaps` | `{ inner = 8, outer = 8, smart = false }` | `outer` can be `{ top=, right=, bottom=, left= }`. `smart`: no gaps around a lone tiled window. |
 | `animations` | `{ enabled = true, fps = 120, rate = 22 }` | Every animation of wm, with a master switch. `fps`: 30 to 240, capped by the display. `rate`: spring stiffness. Sub-tables `windows`, `workspaces`, `special`, `overlays` (see Animations below). |
 | `border` | `{ enabled = false, width = 2, radius = 10, active = "#89b4fa", inactive = "#00000000" }` | `active` can be `{ "#89b4fa", "#cba6f7" }` for a gradient (`angle = 45`). |
@@ -412,7 +412,7 @@ Rules apply only to the windows that wm manages. Standard windows are tiled, and
 
 | Option | Meaning |
 |---|---|
-| `layout` | `scrolling`, `tiling`, `master`, `monocle`, `grid` or `floating`. |
+| `layout` | `scrolling`, `tiling`, `master`, `monocle`, `grid`, `floating`, or [your own](/docs/layouts#your-own-layout). |
 | `monitor` | Bind the workspace to a monitor (a role, a number or part of its name). |
 | `default` | With `monitor`: the monitor starts with this workspace. |
 | `gaps`, `border`, `dim` | Settings for this workspace only. `border = false` turns the border off; `dim` turns dimming on or off. |

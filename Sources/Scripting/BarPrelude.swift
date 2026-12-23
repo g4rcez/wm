@@ -65,6 +65,7 @@ local function newNode(kind, spec, level)
 end
 
 function Node:set(props)
+  notInLayout("set")
   if self.parts then return self:setItem(props) end
   expect(type(props) == "table", "set expects a table")
   local merged = copy(self.props)
@@ -84,6 +85,7 @@ function Node:set(props)
 end
 
 function Node:add(child)
+  notInLayout("add")
   expect(isNode(child), "add expects a node")
   self.children[#self.children + 1] = child
   if byKey[self.key] then register(child) end
@@ -92,12 +94,14 @@ function Node:add(child)
 end
 
 function Node:clear()
+  notInLayout("clear")
   for _, child in ipairs(self.children) do unregister(child) end
   self.children = {}
   dirty = true
 end
 
 function Node:remove()
+  notInLayout("remove")
   local function drop(list)
     for index, node in ipairs(list) do
       if node == self then
@@ -182,6 +186,7 @@ for name, list in pairs({ left = "start", top = "start", center = "center", righ
 end
 
 function Bar:add(node, extra)
+  notInLayout("bar:add")
   expect(isNode(node), "bar:add expects a node, like wm.ui.row { ... }")
   expect(extra == nil, "bar:add takes one node; choose the group with bar:left, bar:center or bar:right")
   register(node)
@@ -226,7 +231,6 @@ function Bar:item(id, spec)
   local function run(payload)
     if not spec.command then return spec.script(item, payload) end
     if running then return end
-    running = true
     wm.spawn(spec.command, function(output, status)
       running = false
       item.output = output:gsub("%s+$", "")
@@ -236,6 +240,8 @@ function Bar:item(id, spec)
         item:set({ label = item.output })
       end
     end)
+    -- After the call, which can fail. The function above runs later.
+    running = true
   end
   -- `item:refresh()` runs the script (and the command) now.
   item.refresh = function() run() end

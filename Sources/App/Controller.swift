@@ -138,6 +138,16 @@ final class AppController: HostBridge, @unchecked Sendable {
         switcher.chordFlags = { [unowned input = input!] in input.currentFlags }
         idleWatcher = IdleWatcher(emit: { [manager] name, payload in manager.events.emit(name, payload) }, isPaused: { [manager] in manager.isPaused })
         wallpaper = WallpaperSwitcher()
+        // The main thread never waits here: Lua may be waiting for it (`onMain`).
+        manager.runLayout = { [unowned self] function, request, done in
+            host.layout(function: function, request) { answer in
+                DispatchQueue.main.async { MainActor.assumeIsolated { done(answer) } }
+            }
+        }
+        manager.onLayoutProblem = { [unowned self] message in
+            logError(message)
+            notifyConfig(title: "wm: layout error", body: message)
+        }
         manager.onWorkspacesShown = { [unowned self] shown in wallpaper.update(shown: shown) }
         manager.runOnEmpty = { [unowned self] request in
             guard let pid = runShell(request.command) else { return }
@@ -444,7 +454,9 @@ final class AppController: HostBridge, @unchecked Sendable {
         case "exec":
             let text = args.dropFirst().joined(separator: " ")
             let parsed: ExecRequest
-            do { parsed = try parseExecRule(text) } catch let error as ConfigError { return fail(error.message, 2, usage: "exec") } catch { return fail("\(error)") }
+            // Only a layout needs the main thread, which can be busy.
+            let layouts = text.contains("--layout") ? onMain { manager.settings.scriptLayouts } : [:]
+            do { parsed = try parseExecRule(text, scripts: layouts.keys) } catch let error as ConfigError { return fail(error.message, 2, usage: "exec") } catch { return fail("\(error)") }
             guard !parsed.command.isEmpty else { return fail("exec needs a shell command", 2, usage: "exec") }
             let pid = runShell(parsed.command, window: target)
             if let options = parsed.options, let pid { onMain { manager.expectWindow(from: pid, options: options) } }

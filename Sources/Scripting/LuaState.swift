@@ -5,8 +5,18 @@ import Foundation
 // The C macros are not imported into Swift.
 private let registryIndex: Int32 = -1_001_000 // LUA_REGISTRYINDEX
 private let maskCount: Int32 = 1 << 3 // LUA_MASKCOUNT
-private let timeLimit: Int64 = 2_000_000_000
 private let deadlineKey = "wm.deadline"
+private let timeoutKey = "wm.timeout"
+
+/// How long one call into Lua may run.
+private enum TimeLimit {
+    case script, layout
+
+    var nanoseconds: Int64 { self == .script ? 2_000_000_000 : 50_000_000 }
+    var message: String {
+        self == .script ? "script ran longer than 2 seconds and was aborted" : "the function ran longer than 50 milliseconds and was aborted"
+    }
+}
 
 private let prelude = """
 local native, version, templates, theme = ...
@@ -20,6 +30,10 @@ local function expect(ok, message)
 end
 local function done(ok, err)
   if not ok then error(err, 3) end
+end
+-- The function of a `wm.layout` only computes: `name` changes something or waits for the app, so it raises an error there.
+local function notInLayout(name)
+  if native.in_layout() then error(name .. " does not work in a layout function: it only computes the cells", 3) end
 end
 
 function wm.config(options)
@@ -53,6 +67,7 @@ end
 
 function wm.press(chord)
   expect(type(chord) == "string", "wm.press expects a key like 'play' or 'cmd-shift-4'")
+  notInLayout("wm.press")
   return native.dispatch("key press " .. chord, nil)
 end
 
@@ -100,16 +115,25 @@ function wm.workspace(name, spec)
   done(native.workspace(tostring(name), spec))
 end
 
+-- A layout of your own: `fn(ctx)` returns one cell { x, y, width, height } for each window, as fractions of the screen.
+function wm.layout(name, fn)
+  expect(type(name) == "string", "wm.layout expects a name, like 'columns'")
+  expect(type(fn) == "function", "wm.layout expects a function as its 2nd argument")
+  done(native.layout(name, fn))
+end
+
 function wm.on(event, filter, handler)
   if handler == nil then filter, handler = nil, filter end
   expect(type(event) == "string" and event ~= "", "wm.on expects an event name")
   expect(filter == nil or type(filter) == "table", "wm.on: the filter must be a table")
   expect(type(handler) == "function", "wm.on expects a function")
+  notInLayout("wm.on")
   done(native.on(event, filter, handler))
 end
 
 function wm.dispatch(command, options)
   expect(type(command) == "string", "wm.dispatch expects a command string")
+  notInLayout("wm.dispatch")
   expect(options == nil or type(options) == "table", "wm.dispatch: the options must be a table like { window = 123 }")
   local window
   if options ~= nil then
@@ -130,11 +154,13 @@ end
 
 function wm.query(kind)
   expect(type(kind) == "string", "wm.query expects a string")
+  notInLayout("wm.query")
   return native.query(kind)
 end
 
 function wm.exec(command, options)
   expect(type(command) == "string", "wm.exec expects a command string")
+  notInLayout("wm.exec")
   expect(options == nil or type(options) == "table", "wm.exec expects a table as its 2nd argument")
   done(native.exec(command, options))
 end
@@ -142,13 +168,20 @@ end
 function wm.every(seconds, handler)
   expect(type(seconds) == "number" and seconds >= 0.1 and seconds <= 86400, "wm.every expects a number of seconds from 0.1 to 86400")
   expect(type(handler) == "function", "wm.every expects a function")
+  notInLayout("wm.every")
   local id = native.every(seconds, handler)
-  return { cancel = function() native.cancel(id) end }
+  return {
+    cancel = function()
+      notInLayout("cancel")
+      native.cancel(id)
+    end,
+  }
 end
 
 function wm.spawn(command, handler)
   expect(type(command) == "string", "wm.spawn expects a command string")
   expect(type(handler) == "function", "wm.spawn expects a function")
+  notInLayout("wm.spawn")
   native.spawn(command, handler)
 end
 
@@ -341,8 +374,11 @@ final class LuaState {
     /// The function of each running `wm.every` timer, by its id.
     fileprivate var timerRefs: [Int: Int32] = [:]
     fileprivate var lastTimer = 0
-    /// `wm.config`, `wm.bind`, `wm.mode`, `wm.rule` and `wm.workspace` work only while the config file runs.
+    /// `wm.config`, `wm.bind`, `wm.mode`, `wm.rule`, `wm.workspace` and `wm.layout` work only while the config file runs.
     fileprivate var loading = true
+    /// True while the function of a `wm.layout` runs: it only computes.
+    fileprivate var inLayout = false
+    fileprivate var layoutNames: [String] { Array(settings.scriptLayouts.keys) }
 
     init(bridge: HostBridge, generation: Int, host: LuaHost, theme: ColorTheme? = nil) throws {
         guard let state = luaL_newstate() else { throw ConfigError(message: "cannot create a Lua state") }
@@ -368,7 +404,7 @@ final class LuaState {
         os.tmpname = function() error(off, 2) end
         local open = io.open
         io.open = function(path, mode)
-          if mode ~= nil and string.find(mode, "[wa+]") then return nil, off end
+          if mode ~= nil and mode ~= "r" and mode ~= "rb" then return nil, off end
           return open(path, mode)
         end
         package.cpath = ""
@@ -397,17 +433,21 @@ final class LuaState {
         let file = try readSettings(at: settingsURL(for: configURL))
         if !file.config.isEmpty {
             var settings = settings
+            // `init.lua` defines its layouts later: the names in the file are checked after it has run.
+            settings.scriptLayouts = Dictionary(uniqueKeysWithValues: file.layoutNames.map { ($0, 0) })
             try applyConfig(.table(file.config), to: &settings)
+            settings.scriptLayouts = [:]
             self.settings = settings
         }
 
         guard luaL_loadfilex(L, configURL.path, nil) == LUA_OK else { throw ConfigError(message: popError()) }
         if let message = protectedCall(arguments: 0) { throw ConfigError(message: message) }
+        try file.validate(scripts: layoutNames)
         let luaWorkspaces = Set(workspaceRules.keys)
-        for rule in file.rules { rules.append(try parseRule(rule.spec)) }
+        for rule in file.rules { rules.append(try parseRule(rule.spec, scripts: layoutNames)) }
         var fileWorkspaces: Set<String> = []
         for workspace in file.workspaces where !luaWorkspaces.contains(workspace.name) {
-            let rule = try parseWorkspaceRule(name: workspace.name, workspace.spec)
+            let rule = try parseWorkspaceRule(name: workspace.name, workspace.spec, scripts: layoutNames)
             workspaceRules[workspace.name] = rule
             workspaceLayouts[workspace.name] = rule.layout
             fileWorkspaces.insert(workspace.name)
@@ -453,6 +493,28 @@ final class LuaState {
         flushBars()
     }
 
+    /// What the function of a `wm.layout` answers. It cannot change the bars, so they are not flushed.
+    func layout(ref: Int32, _ request: ScriptRequest) -> ScriptAnswer {
+        let top = lua_gettop(L)
+        inLayout = true
+        defer {
+            inLayout = false
+            lua_settop(L, top)
+        }
+        lua_rawgeti(L, registryIndex, lua_Integer(ref))
+        pushValue(L, .table([
+            "count": .number(Double(request.count)), "width": .number(request.width), "height": .number(request.height),
+            "focused": request.focused.map { .number(Double($0)) } ?? .nil,
+            "main_count": .number(Double(request.mainCount)), "main_ratio": .number(request.mainRatio),
+        ]))
+        if let message = protectedCall(arguments: 1, results: 1, limit: .layout) { return .failed("layout '\(request.name)': \(message)") }
+        do {
+            return .cells(try parseLayoutCells(readCells(L, count: request.count), count: request.count))
+        } catch {
+            return .failed("layout '\(request.name)': \(error)")
+        }
+    }
+
     /// Gives the host the bars, when a call into Lua changed them.
     func flushBars() {
         pushFunction("_flush")
@@ -478,7 +540,7 @@ final class LuaState {
         return message
     }
 
-    /// Pushes `wm.ui.<name>`.
+    /// Pushes `wm.ui.<name>`, or nil when the config broke the table.
     private func pushFunction(_ name: String) {
         lua_getglobal(L, "wm")
         lua_getfield(L, -1, "ui")
@@ -519,11 +581,13 @@ final class LuaState {
     // MARK: Calls
 
     /// Calls the function below the arguments. Returns the error message, or `nil` on success.
-    private func protectedCall(arguments: Int32) -> String? {
+    private func protectedCall(arguments: Int32, results: Int32 = 0, limit: TimeLimit = .script) -> String? {
         lua_sethook(L, timeoutHook, maskCount, 10_000)
-        lua_pushinteger(L, now() + timeLimit)
+        lua_pushinteger(L, now() + limit.nanoseconds)
         lua_setfield(L, registryIndex, deadlineKey)
-        guard lua_pcallk(L, arguments, 0, 0, 0, nil) != LUA_OK else { return nil }
+        lua_pushstring(L, limit.message)
+        lua_setfield(L, registryIndex, timeoutKey)
+        guard lua_pcallk(L, arguments, results, 0, 0, nil) != LUA_OK else { return nil }
         return popError()
     }
 
@@ -539,6 +603,7 @@ final class LuaState {
         guard luaL_loadstring(L, prelude + "\n" + barPrelude + "\n" + barWidgets) == LUA_OK else { throw ConfigError(message: popError()) }
         let functions: [(String, lua_CFunction)] = [
             ("config", nativeConfig), ("bind", nativeBind), ("shortcuts", nativeShortcuts), ("gesture", nativeGesture), ("reset_mode", nativeResetMode), ("rule", nativeRule), ("workspace", nativeWorkspace),
+            ("layout", nativeLayout), ("in_layout", nativeInLayout),
             ("on", nativeOn), ("dispatch", nativeDispatch), ("query", nativeQuery), ("exec", nativeExec), ("log", nativeLog),
             ("every", nativeEvery), ("cancel", nativeCancel), ("spawn", nativeSpawn),
             ("bar_check", nativeBarCheck), ("bar_commit", nativeBarCommit), ("date", nativeDate),
@@ -879,17 +944,35 @@ private func nativeResetMode(_ L: OpaquePointer?) -> Int32 {
 
 private func nativeRule(_ L: OpaquePointer?) -> Int32 {
     reply(L, loadingOnly: "wm.rule") { state in
-        state.rules.append(try parseRule(readValue(L, 1)))
+        state.rules.append(try parseRule(readValue(L, 1), scripts: state.layoutNames))
     }
 }
 
 private func nativeWorkspace(_ L: OpaquePointer?) -> Int32 {
     reply(L, loadingOnly: "wm.workspace") { state in
         let name = readString(L, 1) ?? ""
-        let rule = try parseWorkspaceRule(name: name, readValue(L, 2))
+        let rule = try parseWorkspaceRule(name: name, readValue(L, 2), scripts: state.layoutNames)
         state.workspaceRules[name] = rule
         state.workspaceLayouts[name] = rule.layout
     }
+}
+
+private func nativeLayout(_ L: OpaquePointer?) -> Int32 {
+    reply(L, loadingOnly: "wm.layout") { state in
+        let name = readString(L, 1) ?? ""
+        guard name.range(of: "^[A-Za-z][A-Za-z0-9_-]*\\z", options: .regularExpression) != nil else {
+            throw ConfigError(message: "wm.layout: a name has letters, digits, '-' and '_', and starts with a letter, not '\(name)'")
+        }
+        guard LayoutKind(rawValue: name) == nil else { throw ConfigError(message: "wm.layout '\(name)' has the name of a built-in layout") }
+        guard state.settings.scriptLayouts[name] == nil else { throw ConfigError(message: "wm.layout '\(name)' is already defined") }
+        lua_pushvalue(L, 2)
+        state.settings.scriptLayouts[name] = state.functionID(ref: luaL_ref(L, registryIndex))
+    }
+}
+
+private func nativeInLayout(_ L: OpaquePointer?) -> Int32 {
+    lua_pushboolean(L, owner(L).inLayout ? 1 : 0)
+    return 1
 }
 
 private func nativeOn(_ L: OpaquePointer?) -> Int32 {
@@ -941,7 +1024,7 @@ private func nativeQuery(_ L: OpaquePointer?) -> Int32 {
 private func nativeExec(_ L: OpaquePointer?) -> Int32 {
     reply(L) { state in
         let command = readString(L, 1) ?? ""
-        if let options = try parseExecOptions(readValue(L, 2)) {
+        if let options = try parseExecOptions(readValue(L, 2), scripts: state.layoutNames) {
             state.bridge.exec(command, options: options)
         } else {
             state.bridge.exec(command)
@@ -1029,6 +1112,30 @@ private func readString(_ L: OpaquePointer?, _ index: Int32) -> String? {
     var length = 0
     guard let bytes = lua_tolstring(L, index, &length) else { return nil }
     return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+}
+
+/// The list of cells at the top of the stack. The time limit of the function has ended, so only what `count` cells need is read,
+/// however large the table is. Anything that is not a cell of four numbers becomes a value that `parseLayoutCells` refuses.
+private func readCells(_ L: OpaquePointer?, count: Int) throws -> LuaValue {
+    guard lua_type(L, -1) == LUA_TTABLE else { return .nil }
+    let length = lua_rawlen(L, -1)
+    if length == 0, count > 0 {
+        lua_pushnil(L)
+        // Named fields only, which is not a list.
+        if lua_next(L, -2) != 0 { return .nil }
+    }
+    guard length == count else { throw ConfigError(message: "the function returned \(length) cells for \(count) windows") }
+    return .array((0..<count).map { row in
+        lua_rawgeti(L, -1, lua_Integer(row + 1))
+        defer { lua_settop(L, -2) }
+        guard lua_type(L, -1) == LUA_TTABLE else { return .nil }
+        guard lua_rawlen(L, -1) == 4 else { return .array([]) }
+        return .array((1...4).map { column in
+            lua_rawgeti(L, -1, lua_Integer(column))
+            defer { lua_settop(L, -2) }
+            return lua_type(L, -1) == LUA_TNUMBER ? .number(lua_tonumberx(L, -1, nil)) : .nil
+        })
+    })
 }
 
 /// Converts the Lua value at `index` for settings and rules. A table with keys 1...n becomes an array.
@@ -1121,6 +1228,6 @@ private func deadlinePassed(_ L: OpaquePointer?) -> Bool {
 private func timeoutHook(_ L: OpaquePointer?, _ debug: UnsafeMutablePointer<lua_Debug>?) {
     guard deadlinePassed(L) else { return }
     lua_sethook(L, timeoutHook, maskCount, 1)
-    lua_pushstring(L, "script ran longer than 2 seconds and was aborted")
+    lua_getfield(L, registryIndex, timeoutKey)
     _ = lua_error(L)
 }

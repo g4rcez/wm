@@ -871,19 +871,21 @@ extension WindowManager {
     private func masterGroup(_ words: [String], _ id: WindowID?) -> ServerAnswer {
         let amount = words.dropFirst(2).first
         let relative = amount.map { $0.hasPrefix("+") || $0.hasPrefix("-") } ?? false
+        // A layout of `wm.layout` gets the count and the ratio too.
+        let needed: LayoutKind? = targetWorkspace(id)?.engine is ScriptEngine ? nil : .master
         switch words.dropFirst().first {
         case "promote": return masterCommand(.promote, id, "layout master promote")
         case "count":
             guard let amount, let number = Int(amount) else {
                 return fail("layout master count needs a number, or +n or -n", 2, usage: "layout master count")
             }
-            return workspaceLayoutCommand(.masterCount(number, relative: relative), target: id, needs: .master, name: "layout master count")
+            return workspaceLayoutCommand(.masterCount(number, relative: relative), target: id, needs: needed, name: "layout master count")
         case "ratio":
             guard let ratio = CommandArguments.ratio(amount, in: MasterSettings.minRatio...MasterSettings.maxRatio) else {
                 return fail("layout master ratio needs a number from 0.1 to 0.9, or +n or -n", 2, usage: "layout master ratio")
             }
             return workspaceLayoutCommand(
-                .masterRatio(ratio.value, relative: ratio.relative), target: id, needs: .master, name: "layout master ratio")
+                .masterRatio(ratio.value, relative: ratio.relative), target: id, needs: needed, name: "layout master ratio")
         case "orientation":
             if amount == nil || amount == "next" { return workspaceLayoutCommand(.masterOrientation(nil), target: id, needs: .master, name: "layout master orientation") }
             guard let place = amount.flatMap(MasterOrientation.init(rawValue:)) else {
@@ -988,7 +990,7 @@ extension WindowManager {
             default: return fail("layout stack takes join, leave, tabs, equalize or height", 2, usage: "layout stack")
             }
         default:
-            let hint = LayoutKind(rawValue: sub) != nil ? "use `wm layout set \(sub)`" : nil
+            let hint = LayoutKind(sub, scripts: settings.scriptLayouts.keys) != nil ? "use `wm layout set \(sub)`" : nil
             return fail("unknown layout command '\(sub)'", 2, usage: "layout", hint: hint)
         }
     }
@@ -1321,9 +1323,19 @@ extension WindowManager {
         workspaceLayoutCommand(.rotateLayout, target: focused, needs: .tiling, name: "layout flip")
     }
 
+    /// The layout of a word of a command: a built-in one or a `wm.layout`.
+    private func namedLayout(_ name: String?) -> LayoutKind? {
+        name.flatMap { LayoutKind($0, scripts: settings.scriptLayouts.keys) }
+    }
+
+    /// The layouts of init.lua, for the message of a wrong word.
+    private var scriptLayoutHint: String? {
+        settings.scriptLayouts.isEmpty ? nil : "your own layouts: " + settings.scriptLayouts.keys.sorted().joined(separator: ", ")
+    }
+
     private func setLayout(_ name: String?) -> ServerAnswer {
-        guard let kind = name.flatMap(LayoutKind.init(rawValue:)), let workspace = focusedWorkspace else {
-            return fail("layout set needs scrolling, tiling, master, monocle, grid or floating", 2, usage: "layout set")
+        guard let kind = namedLayout(name), let workspace = focusedWorkspace else {
+            return fail("layout set needs scrolling, tiling, master, monocle, grid or floating", 2, usage: "layout set", hint: scriptLayoutHint)
         }
         convert(workspace, to: kind)
         relayout()
@@ -1331,8 +1343,8 @@ extension WindowManager {
     }
 
     private func setLayoutEverywhere(_ name: String?) -> ServerAnswer {
-        guard let kind = name.flatMap(LayoutKind.init(rawValue:)) else {
-            return fail("workspace all needs scrolling, tiling, master, monocle, grid or floating", 2, usage: "workspace all")
+        guard let kind = namedLayout(name) else {
+            return fail("workspace all needs scrolling, tiling, master, monocle, grid or floating", 2, usage: "workspace all", hint: scriptLayoutHint)
         }
         for workspace in workspaces.values where workspace.kind != kind { convert(workspace, to: kind) }
         settings.layout = kind

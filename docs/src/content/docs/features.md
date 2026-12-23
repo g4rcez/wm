@@ -422,7 +422,7 @@ While the daemon runs, the menu bar icon shows the workspaces that have windows,
 
 `T:1 2 5` means workspace 1 is in focus (tiling) and 2 and 5 have windows. `F:9` means the focused window floats, on workspace 9.
 
-- **Mode:** `T` is tiling, `S` scrolling, `M` master, `O` monocle and `G` grid. `F` replaces it while the focused window floats.
+- **Mode:** `T` is tiling, `S` scrolling, `M` master, `O` monocle and `G` grid. [Your own layout](/docs/layouts#your-own-layout) has the first letter of its name. `F` replaces it while the focused window floats.
 - **Order:** numbers first, from the lowest (`2` before `10`), then other names in ASCII order. The workspace in focus is always listed.
 - **Lock:** a small lock next to the icon means macOS Secure Event Input is on, usually because a password field has focus. macOS then hides the keys from every other app, so no wm bind runs until it ends. The tooltip and the menu say which app holds it, and `wm doctor` shows it. When it starts and when it ends, wm forgets held keys and half-typed key sequences, so the binds work again at once.
 - Minimized windows and windows of hidden apps count. A sticky window belongs to no workspace. A special workspace is not listed.
@@ -433,11 +433,11 @@ While the daemon runs, the menu bar icon shows the workspaces that have windows,
 | `menubar.current` | `"{mode}:{name}"` | text of the workspace in focus |
 | `menubar.other` | `"{name}"` | text of every other workspace |
 | `menubar.separator` | `" "` | between workspaces |
-| `menubar.modes` | the letters above | text of `{mode}` by layout; all optional; any text, even empty |
+| `menubar.modes` | the letters above | text of `{mode}` by layout, also your own; all optional; any text, even empty |
 | `menubar.hide_native` | `false` | cover the menu bar of macOS. See [Bar](/docs/bar) |
 | `menubar.compact` | not set | `true`: less room around the menu bar icons, after a logout; `false`: the room of macOS again. See [Bar](/docs/bar) |
 
-`current` and `other` take `{mode}`, `{name}` (cut at 7 characters), `{count}` (how many windows) and `{layout}` (`tiling`, `scrolling`, `master`, `monocle`, `grid` or `floating`). Any other word in braces is a config error.
+`current` and `other` take `{mode}`, `{name}` (cut at 7 characters), `{count}` (how many windows) and `{layout}` (`tiling`, `scrolling`, `master`, `monocle`, `grid`, `floating` or the name of your own). Any other word in braces is a config error.
 
 **In a bar.** `bar:widget("indicator")` shows the same text in a bar of wm. See [Bar](/docs/bar#workspace-indicator).
 

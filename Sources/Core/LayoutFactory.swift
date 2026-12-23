@@ -5,6 +5,7 @@ public func makeEngine(_ kind: LayoutKind, settings: Settings) -> any LayoutEngi
     case .master: MasterEngine(settings: settings)
     case .monocle: MonocleEngine(settings: settings)
     case .grid: GridEngine(settings: settings)
+    case .script(let name): ScriptEngine(name: name, settings: settings)
     }
 }
 
@@ -16,6 +17,7 @@ public enum LayoutState: Codable, Sendable {
     case master(MasterEngine.State)
     case monocle(MonocleEngine.State)
     case grid(GridEngine.State)
+    case script(ScriptEngine.State)
 
     public var kind: LayoutKind {
         switch self {
@@ -25,6 +27,7 @@ public enum LayoutState: Codable, Sendable {
         case .master: .master
         case .monocle: .monocle
         case .grid: .grid
+        case .script(let saved): .script(saved.name)
         }
     }
 }
@@ -37,5 +40,6 @@ public func makeEngine(restoring state: LayoutState, settings: Settings) -> any 
     case .master(let saved): MasterEngine(settings: settings, state: saved)
     case .monocle(let saved): MonocleEngine(settings: settings, state: saved)
     case .grid(let saved): GridEngine(settings: settings, state: saved)
+    case .script(let saved): ScriptEngine(settings: settings, state: saved)
     }
 }

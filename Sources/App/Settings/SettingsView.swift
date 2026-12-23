@@ -117,6 +117,7 @@ private struct SettingRow: View {
             Picker("", selection: Binding(get: { selected }, set: { model.set(descriptor, $0.isEmpty ? nil : .scalar(.string($0))) })) {
                 if descriptor.defaultValue == nil { Text("Automatic").tag("") }
                 ForEach(options, id: \.self) { Text($0).tag($0) }
+                if !selected.isEmpty, !options.contains(selected) { Text(selected).tag(selected) }
             }
             .labelsHidden().frame(width: 170)
         case .color:
@@ -350,6 +351,7 @@ private struct WorkspaceRowView: View {
                     set: { model.setWorkspace(row.name, "layout", $0.isEmpty ? nil : .scalar(.string($0))) })) {
                     Text("Default").tag("")
                     ForEach(layouts, id: \.self) { Text($0).tag($0) }
+                    if !row.layout.isEmpty, !layouts.contains(row.layout) { Text(row.layout).tag(row.layout) }
                 }
                 .labelsHidden().frame(width: 170)
             }

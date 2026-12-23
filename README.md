@@ -64,6 +64,7 @@ that macOS does not use itself.
 | Tiling | A binary tree. A new window splits the focused one. It has preselect, split ratio, flip, pseudo-tiling, smart split under the pointer, and tab groups: several windows in one tile. |
 | Master-stack | A master area and a stack, with `left`, `right`, `top`, `bottom` and `center` orientations. |
 | Monocle | One window fills the workspace. `focus next` and `focus prev` walk through the others, which wait out of sight. |
+| Your own layout | `wm.layout(name, fn)`: a Lua function returns the cell of each window. It runs in the background, so it never blocks wm. |
 | Tile templates | Ready-made arrangements (`2`, `3`, `2+1`, `2/3`, `center`, and more) with a picker. You can write your own. |
 | Rotate, maximize, floating | Rotate a layout, maximize, floating windows, snap to a part of the screen, native fullscreen and window marks. |
 | Undo and redo | `layout undo` takes back a swap, a resize, a tile pattern or a drag. `layout redo` does it again. |
@@ -312,7 +313,7 @@ wm focus left --wrap                     # focus, move, swap, resize
 wm focus urgent                          # the app whose Dock badge appeared or grew; also urgent-or-last
 wm workspace 2                           # show a workspace; also next, prev, back, empty, special <name>
 wm window send workspace 3               # move the focused window
-wm layout set scrolling                  # scrolling | tiling | master | monocle | grid | floating
+wm layout set scrolling                  # scrolling | tiling | master | monocle | grid | floating | your own
 wm switcher                              # also: overview, palette, menu, zen, sidebar
 wm theme pick                            # also: theme list, theme set <name>
 wm calendar                              # the calendar of the bar; also: volume <0-100|toggle>

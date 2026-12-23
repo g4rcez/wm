@@ -145,6 +145,16 @@ final class WindowManager {
             events.emit("menubar_changed", ["text": .string(menuSegments.map(\.text).joined())])
         }
     }
+    /// Runs the function of a `wm.layout`, by its id. It returns at once, and `done` gets the answer later on the main thread.
+    var runLayout: ((_ function: Int, _ request: ScriptRequest, _ done: @escaping @MainActor @Sendable (ScriptAnswer) -> Void) -> Void)?
+    var onLayoutProblem: ((_ message: String) -> Void)?
+    private var scriptRequests = ScriptRequests()
+    /// The relayout that ends the wait of the windows for the cells of a `wm.layout`.
+    private var scriptWait: DispatchWorkItem?
+    /// A focused window that waits out of sight for those cells: the pointer goes to it when they come (`mouse_follows_focus`).
+    private var warpAfterWait: WindowID?
+    /// `false` until the first config: a saved `wm.layout` is not missing before that.
+    private var hasConfig = false
     var runRuleCommand: ((_ command: [String], _ window: WindowID) -> Void)?
     var runOnEmpty: ((_ request: ExecRequest) -> Void)?
     private var pendingOnEmpty: Set<String> = []
@@ -235,7 +245,9 @@ final class WindowManager {
         let leavesNative = isNative && new.workspaceMode != .native
         let previousKinds = workspaces.mapValues(\.kind)
         if leavesNative { gatherWindows() }
+        if new.scriptLayouts != settings.scriptLayouts { scriptRequests.reset() }
         settings = new
+        hasConfig = true
         if let saved = pendingRestore, saved.mode != new.workspaceMode.rawValue { pendingRestore = nil }
         self.rules = rules
         updateTitleWatching()
@@ -245,6 +257,10 @@ final class WindowManager {
         let previousLayouts = workspaceLayouts
         workspaceLayouts = newLayouts
         workspaceRules = newRules
+        for workspace in workspaces.values {
+            let kind = existing(workspace.kind, in: workspace.name)
+            if kind != workspace.kind { rebuild(workspace, as: kind) }
+        }
         for name in newRules.filter(\.value.persistent).keys { _ = workspace(name) }
         if layoutChanged || workspaces.isEmpty {
             for workspace in workspaces.values where workspace.engine.windows.isEmpty && newLayouts[workspace.name] == nil {
@@ -266,6 +282,21 @@ final class WindowManager {
         for (name, kind) in previousKinds where workspaces[name]?.kind != kind { layoutHistory.forget(name) }
         updateBackdrop()
         scheduleRefresh()
+    }
+
+    /// `kind`, or the layout that the config gives the workspace when no `wm.layout` defines `kind` (any more).
+    private func existing(_ kind: LayoutKind, in name: String) -> LayoutKind {
+        guard hasConfig, settings.existing(kind) != kind else { return kind }
+        return settings.existing(workspaceLayouts[name] ?? settings.layout)
+    }
+
+    /// Gives the workspace a saved layout. One of a `wm.layout` that is gone becomes the layout that the config gives the workspace,
+    /// with the same windows.
+    func restore(_ layout: LayoutState, to space: Workspace) {
+        space.kind = layout.kind
+        space.engine = makeEngine(restoring: layout, settings: settings(forWorkspace: space.name))
+        let kind = existing(layout.kind, in: space.name)
+        if kind != space.kind { rebuild(space, as: kind) }
     }
 
     func settings(forWorkspace name: String) -> Settings {
@@ -705,7 +736,7 @@ final class WindowManager {
                 source: "window")
         }
         let target = workspace(workspaceName)
-        if let layout = rule?.layout, target.engine.windows.isEmpty { target.kind = layout; target.engine = makeEngine(layout, settings: settings(forWorkspace: workspaceName)) }
+        if let layout = rule?.layout.map({ existing($0, in: workspaceName) }), target.engine.windows.isEmpty { target.kind = layout; target.engine = makeEngine(layout, settings: settings(forWorkspace: workspaceName)) }
         if let host {
             swallow(host, by: info.id, in: target)
         } else if !floating, !info.isMinimized, !info.isFullscreen {
@@ -830,10 +861,8 @@ final class WindowManager {
         for entry in saved.windows { mapping[entry.id] = Placeholder.id(for: entry.id) }
         for (name, savedSpace) in saved.workspaces {
             let space = workspace(name)
-            space.kind = savedSpace.layout.kind
-            var engine = makeEngine(restoring: savedSpace.layout, settings: settings(forWorkspace: name))
-            engine.relabel(mapping)
-            space.engine = engine
+            restore(savedSpace.layout, to: space)
+            space.engine.relabel(mapping)
             space.history = savedSpace.history.compactMap { mapping[$0] }
             space.maximized = Set(savedSpace.maximized.compactMap { mapping[$0] })
             space.arrivalMaximized = restoredArrival(
@@ -953,8 +982,7 @@ final class WindowManager {
         for name in Set(adopted.compactMap { windows[$0]?.workspace }) {
             guard let savedSpace = saved.workspaces[name] else { continue }
             let space = workspace(name)
-            space.kind = savedSpace.layout.kind
-            space.engine = makeEngine(restoring: savedSpace.layout, settings: settings(forWorkspace: name))
+            restore(savedSpace.layout, to: space)
             let tiled = Set(windows.filter { $0.value.workspace == name && !$0.value.floating && !$0.value.isOutOfLayout }.keys)
             for id in space.engine.windows where !tiled.contains(id) { space.engine.remove(id) }
             for id in tiled.subtracting(space.engine.windows).sorted() { space.engine.insert(id, after: space.engine.windows.last) }
@@ -1598,7 +1626,8 @@ final class WindowManager {
         applier.watcher(managed.info.pid)?.raise(id)
         relayout()
         if warpMouse, settings.mouseFollowsFocus, let frame = currentFrame(of: id) {
-            CGWarpMouseCursorPosition(CGPoint(x: frame.midX, y: frame.midY))
+            warpAfterWait = scriptWait != nil && MonitorGeometry.isParked(frame, corner: hiddenCorner()) ? id : nil
+            if warpAfterWait == nil { CGWarpMouseCursorPosition(CGPoint(x: frame.midX, y: frame.midY)) }
         }
     }
 
@@ -2122,6 +2151,53 @@ final class WindowManager {
         }
     }
 
+    /// Asks for the cells of a `wm.layout` when something that they depend on changed. It does not wait for them: `receive` gets them.
+    private func askForCells(of space: Workspace) {
+        guard let engine = space.engine as? ScriptEngine, let function = settings.scriptLayouts[engine.name] else { return }
+        let request = engine.request(in: layoutContext(forWorkspace: space.name), focused: focused)
+        guard let id = scriptRequests.ask(request, answered: engine.answered, in: space.name) else { return }
+        runLayout?(function, request) { [weak self, name = space.name] answer in self?.receive(answer, id: id, of: name) }
+    }
+
+    /// The answer of a `wm.layout`. The windows move only when it changes a place, so an answer never leads to an endless chain.
+    private func receive(_ answer: ScriptAnswer, id: Int, of name: String) {
+        guard let result = scriptRequests.receive(answer, id: id, in: name) else { return }
+        if let problem = result.problem { onLayoutProblem?(problem) }
+        guard let space = workspaces[name], var engine = space.engine as? ScriptEngine else { return }
+        let moves = result.cells.map { engine.take($0, for: result.request) } ?? !engine.hasCells
+        space.engine = engine
+        guard isVisible(name) else { return }
+        // Something may have changed since this request: the newest one is asked now.
+        if moves { relayout() } else { askForCells(of: space) }
+    }
+
+    /// The frames that the windows keep while the first cells for their number are on the way, so that no grid flashes. A window that
+    /// is out of sight is not in it. `nil`: the layout places the windows.
+    private func heldFrames(in space: Workspace) -> [WindowID: CGRect]? {
+        guard let engine = space.engine as? ScriptEngine,
+              let left = scriptRequests.wait(in: space.name, hasCells: engine.hasCells, now: ProcessInfo.processInfo.systemUptime)
+        else { return nil }
+        if scriptWait == nil {
+            let work = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.scriptWait = nil
+                    self?.relayout()
+                }
+            }
+            scriptWait = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + left, execute: work)
+        }
+        let corner = hiddenCorner()
+        var frames: [WindowID: CGRect] = [:]
+        for id in engine.windows {
+            guard let frame = isOnScreen(id) ? lastShownFrame[id] : currentFrame(of: id) else { continue }
+            // A window that fills the screen gets its frame from the relayout.
+            if space.fullscreen != id, !space.maximized.contains(id), MonitorGeometry.isParked(frame, corner: corner) { continue }
+            frames[id] = frame
+        }
+        return frames
+    }
+
     func relayout(snapAll: Bool = false) {
         // `wm pause`: the windows stay where they are, and the state waits for `wm resume`.
         guard !isUserPaused else { return }
@@ -2132,6 +2208,7 @@ final class WindowManager {
         endArrivalMaximize()
         var targets: [WindowID: CGRect] = [:]
         var visible: Set<WindowID> = []
+        var waiting: Set<String> = []
         syncNativeWindows()
         for monitor in monitors {
             if isNative, nativeIsSwitching(monitor) { continue }
@@ -2144,7 +2221,10 @@ final class WindowManager {
                 visible.insert(shown)
                 continue
             }
-            for (id, frame) in workspace.engine.frames(in: context, focused: focusHere) {
+            askForCells(of: workspace)
+            let held = heldFrames(in: workspace)
+            if held != nil { waiting.insert(workspace.name) }
+            for (id, frame) in held ?? workspace.engine.frames(in: context, focused: focusHere) {
                 // The tabs of a group take the size of the one that shows, or a larger one would stick out from under it.
                 let pseudo = workspace.kind == .tiling ? workspace.pseudo[workspace.engine.tile(of: id)] : nil
                 let cell = pseudo.map { PixelFrame.centered($0, in: frame) } ?? frame
@@ -2179,6 +2259,10 @@ final class WindowManager {
         if let drag = modifierDrag, drag.picture, let size = currentFrame(of: drag.window)?.size {
             targets[drag.window] = CGRect(origin: hiddenCorner(), size: size)
         }
+        if waiting.isEmpty {
+            scriptWait?.cancel()
+            scriptWait = nil
+        }
         let corner = hiddenCorner()
         for (id, managed) in windows where !visible.contains(id) && !managed.isOutOfLayout && parksWhenHidden(managed) {
             let size = animator.frames[id]?.size ?? managed.info.frame.size
@@ -2189,7 +2273,8 @@ final class WindowManager {
             targets[id] = CGRect(origin: corner, size: size)
         }
         let parkedNow = Set(visible.filter { targets[$0]?.origin == corner })
-        let slides = slideStarts(targets: targets, visible: visible, corner: corner)
+        // A workspace that waits for its cells slides in when it has them.
+        let slides = pendingSlide.map { waiting.contains($0.workspace) } == true ? [:] : slideStarts(targets: targets, visible: visible, corner: corner)
         var snap = visible.symmetricDifference(lastVisible)
             .union(targets.keys.filter { !visible.contains($0) })
             .union(parkedNow).union(lastParked)
@@ -2221,6 +2306,10 @@ final class WindowManager {
         updateTabIndicator()
         publishStatus()
         onWorkspacesShown?(Dictionary(uniqueKeysWithValues: monitors.map { ($0.id, (workspace: $0.workspace, special: specials[$0.id])) }))
+        if waiting.isEmpty, let id = warpAfterWait {
+            warpAfterWait = nil
+            if id == focused, isOnScreen(id), let frame = currentFrame(of: id) { CGWarpMouseCursorPosition(CGPoint(x: frame.midX, y: frame.midY)) }
+        }
         scheduleSave()
     }
 

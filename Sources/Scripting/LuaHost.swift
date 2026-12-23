@@ -50,6 +50,16 @@ public final class LuaHost: @unchecked Sendable {
         }
     }
 
+    /// Runs the function of a `wm.layout` later on the Lua thread, and gives its answer to `completion` on that thread. It returns
+    /// at once: the main thread asks, and it must never wait for Lua, which may be waiting for the main thread. An id from an
+    /// older state gets an answer too.
+    public func layout(function id: Int, _ request: ScriptRequest, completion: @escaping @Sendable (ScriptAnswer) -> Void) {
+        queue.async { [self] in
+            guard let state = current, id >> 32 == state.generation else { return completion(.replaced) }
+            completion(state.layout(ref: Int32(truncatingIfNeeded: id), request))
+        }
+    }
+
     /// Calls the `wm.on` handlers of `event` later on the Lua thread.
     public func fire(event: String, payload: [String: LuaValue]) {
         queue.async { [self] in

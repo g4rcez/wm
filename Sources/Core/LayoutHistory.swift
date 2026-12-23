@@ -21,10 +21,12 @@ public struct LayoutStep: Sendable {
 
     func signature(settings: Settings) -> LayoutSignature {
         let engine = makeEngine(restoring: layout, settings: settings)
+        // The cells of a `wm.layout` come from Lua a moment after a change: what they are made from is compared instead.
+        let script = (engine as? ScriptEngine)?.request(in: Self.comparisonContext, focused: nil)
         return LayoutSignature(
             kind: layout.kind, order: engine.windows, tabs: engine.windows.map(engine.tabs(of:)),
             // The miniature does not depend on how far a scrolling strip is scrolled, so scrolling is not a change.
-            frames: engine.overview(in: Self.comparisonContext, focused: nil).frames,
+            frames: script == nil ? engine.overview(in: Self.comparisonContext, focused: nil).frames : [:], script: script,
             floating: floating, maximized: maximized, fullscreen: fullscreen)
     }
 
@@ -64,6 +66,7 @@ struct LayoutSignature: Equatable {
     /// The tabs that each window of `order` is with: the frames of the miniature can be the same with and without tabs.
     var tabs: [[WindowID]?]
     var frames: [WindowID: CGRect]
+    var script: ScriptRequest?
     var floating: [WindowID: CGRect]
     var maximized: Set<WindowID>
     var fullscreen: WindowID?

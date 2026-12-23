@@ -47,8 +47,17 @@ public func settingsKeyPath(_ key: String) throws -> [String] {
     return path
 }
 
-private func checked(_ text: String) throws -> String {
-    do { try parseSettings(text).validate() } catch let error as TomlError {
+/// `text` after an edit of `old`. A name of `wm.layout` that the file had already stays, and a new word for a layout must be
+/// built-in: init.lua does not run here, so nothing else would find a typing error.
+private func checked(_ text: String, old: String) throws -> String {
+    do {
+        let document = try parseSettings(text), known = try parseSettings(old).layoutNames
+        do { try document.validate(scripts: known) } catch let error as ConfigError {
+            // The rest of the file is fine: only a word for a layout is not known here.
+            guard (try? document.validate(scripts: document.layoutNames)) != nil else { throw error }
+            throw ConfigError(message: error.message + ". Write a name of wm.layout in \(settingsFileName) by hand")
+        }
+    } catch let error as TomlError {
         throw ConfigError(message: "\(settingsFileName) \(error)")
     }
     return text
@@ -59,7 +68,7 @@ public enum SettingsCommands {
 
     /// `wm config set <key> <value>`.
     public static func configSet(_ text: String, key: String, value: String) throws -> String {
-        try checked(SettingsEditor.set(text, path: settingsKeyPath(key), value: settingsValue(fromText: value)))
+        try checked(SettingsEditor.set(text, path: settingsKeyPath(key), value: settingsValue(fromText: value)), old: text)
     }
 
     /// `wm config reset <key>`: the key, or every key under a table (`gaps`). `removed` lists what went.
@@ -155,14 +164,14 @@ public enum SettingsCommands {
             return keys == match.map(\.key) && match.allSatisfy { table[$0.key] == $0.value.luaValue }
         }
         guard let existing else {
-            let result = try checked(SettingsEditor.appendBlock(text, kind: "rule", entries: entries))
+            let result = try checked(SettingsEditor.appendBlock(text, kind: "rule", entries: entries), old: text)
             return (result, document.rules.count + 1, false)
         }
         var result = text
         for entry in entries where !ruleMatchKeys.contains(entry.key) {
             result = try SettingsEditor.setBlockKey(result, kind: "rule", index: existing, key: entry.key, value: entry.value)
         }
-        return (try checked(result), existing + 1, true)
+        return (try checked(result, old: text), existing + 1, true)
     }
 
     /// An app dropped on a card of the Settings window: its rule (the rule that matches only the app) sends the app to `workspace`, or
@@ -171,7 +180,7 @@ public enum SettingsCommands {
     public static func routeApp(_ text: String, bundleID: String, workspace: String?) throws -> String {
         let words = ["--app", bundleID] + (workspace.map { ["--workspace", $0] } ?? ["--float"])
         let result = try addRule(text, entries: ruleEntries(words))
-        return try checked(SettingsEditor.removeBlockKey(result.text, kind: "rule", index: result.number - 1, key: workspace == nil ? "workspace" : "float"))
+        return try checked(SettingsEditor.removeBlockKey(result.text, kind: "rule", index: result.number - 1, key: workspace == nil ? "workspace" : "float"), old: text)
     }
 
     /// `wm rules remove <number>`, the number that `wm rules list` shows.
@@ -180,7 +189,7 @@ public enum SettingsCommands {
         guard (1...max(count, 1)).contains(number), count > 0 else {
             throw ConfigError(message: count == 0 ? "settings.toml has no rules" : "there is no rule \(number): the rules are 1 to \(count)")
         }
-        return try checked(SettingsEditor.removeBlock(text, kind: "rule", index: number - 1))
+        return try checked(SettingsEditor.removeBlock(text, kind: "rule", index: number - 1), old: text)
     }
 
     /// `wm rules remove --app <name>`: every rule of the file that matches this app. `removed` is how many went.
@@ -194,7 +203,7 @@ public enum SettingsCommands {
             result = try SettingsEditor.removeBlock(result, kind: "rule", index: index)
             removed += 1
         }
-        return (try checked(result), removed)
+        return (try checked(result, old: text), removed)
     }
 
     /// A rule as two short texts: what it matches and what it does.
@@ -226,13 +235,13 @@ public enum SettingsCommands {
                 result = try SettingsEditor.removeBlock(result, kind: "workspace", index: index)
             }
         }
-        return try checked(result)
+        return try checked(result, old: text)
     }
 
     /// `wm workspaces clear <name>`: the whole `[[workspace]]`. `false` when the file has none of this name.
     public static func clearWorkspace(_ text: String, name: String) throws -> (text: String, found: Bool) {
         guard let index = try parse(text).workspaces.firstIndex(where: { $0.name == name }) else { return (text, false) }
-        return (try checked(SettingsEditor.removeBlock(text, kind: "workspace", index: index)), true)
+        return (try checked(SettingsEditor.removeBlock(text, kind: "workspace", index: index), old: text), true)
     }
 
     private static func parse(_ text: String) throws -> SettingsDocument {

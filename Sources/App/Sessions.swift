@@ -184,11 +184,10 @@ extension WindowManager {
     /// Gives a workspace the saved layout. Windows that are on it and not in the session join after the saved ones.
     private func arrange(_ name: String, as saved: SavedWorkspace, mapping: [WindowID: WindowID]) {
         let space = workspace(name)
-        var engine = makeEngine(restoring: saved.layout, settings: settings(forWorkspace: name))
-        engine.relabel(mapping)
-        for id in space.engine.windows where !engine.windows.contains(id) { engine.insert(id, after: engine.windows.last) }
-        space.kind = saved.layout.kind
-        space.engine = engine
+        let before = space.engine.windows
+        restore(saved.layout, to: space)
+        space.engine.relabel(mapping)
+        for id in before where !space.engine.windows.contains(id) { space.engine.insert(id, after: space.engine.windows.last) }
         let history = saved.history.compactMap { mapping[$0] }
         space.history = history + space.history.filter { !history.contains($0) }
         space.maximized = Set(saved.maximized.compactMap { mapping[$0] })
