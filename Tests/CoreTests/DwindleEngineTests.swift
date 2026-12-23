@@ -365,7 +365,13 @@ struct DwindleEngineTests {
     @Test func commandsForOtherLayoutsAreIgnored() {
         var engine = threeWindows()
         #expect(engine.perform(.columnWidth(.cycle), focused: 1, in: context) == false)
+        #expect(engine.perform(.equalizeStack, focused: 1, in: context) == false)
+    }
+
+    @Test func joinNeedsANeighbour() {
+        var engine = threeWindows()
         #expect(engine.perform(.stack(.left), focused: 1, in: context) == false)
+        #expect(engine.perform(.stack(.left), focused: 2, in: context) == true)
     }
 
     @Test func commandsNeedAFocusedWindowOfTheLayout() {

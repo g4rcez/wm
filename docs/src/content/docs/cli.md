@@ -10,7 +10,7 @@ order: 1
 ```
 FOCUS AND MOVE   focus <dir> | focus back | focus next|prev | focus window <id> | focus monitor <monitor> | focus layer
                  focus app <name> [--launch] | focus urgent | focus urgent-or-last
-                 focus column <first|last|n> | focus stack <first|last|n> | focus strip <horizontal|vertical|other>
+                 focus column <first|last|n> | focus stack <first|last|n> | focus tab <next|prev|1-9> | focus strip <horizontal|vertical|other>
                  move <dir> [points] [--wrap] | swap <dir> [--wrap] | resize <width|height|smart|left|right|up|down> <+n|-n>
                  resize dir <left|right|up|down> <n>
 WINDOWS          window close | float [on|off] | center | fullscreen | native-fullscreen | maximize | pseudo | raise-floating | rescue | center-all

@@ -22,7 +22,7 @@ public struct LayoutStep: Sendable {
     func signature(settings: Settings) -> LayoutSignature {
         let engine = makeEngine(restoring: layout, settings: settings)
         return LayoutSignature(
-            kind: layout.kind, order: engine.windows,
+            kind: layout.kind, order: engine.windows, tabs: engine.windows.map(engine.tabs(of:)),
             // The miniature does not depend on how far a scrolling strip is scrolled, so scrolling is not a change.
             frames: engine.overview(in: Self.comparisonContext, focused: nil).frames,
             floating: floating, maximized: maximized, fullscreen: fullscreen)
@@ -61,6 +61,8 @@ public struct LayoutStep: Sendable {
 struct LayoutSignature: Equatable {
     var kind: LayoutKind
     var order: [WindowID]
+    /// The tabs that each window of `order` is with: the frames of the miniature can be the same with and without tabs.
+    var tabs: [[WindowID]?]
     var frames: [WindowID: CGRect]
     var floating: [WindowID: CGRect]
     var maximized: Set<WindowID>

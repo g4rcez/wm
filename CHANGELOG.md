@@ -5,6 +5,21 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+### Added
+
+- **Tab groups in the tiling layout**: several windows share one tile, and one shows. `layout stack join <side>` makes the window a
+  tab of the tile on that side, `layout stack leave <side>` gives it its own tile again, and `layout stack tabs` groups a tile with
+  the tiles that share its split, or splits the group. `tab_indicator` shows the tabs. Moving, resizing, rotating, balancing and
+  tile patterns see a group as one tile.
+- **`focus tab <next|prev|1-9>`** goes to another tab, in a tab group of tiling and in a tabbed column of scrolling.
+
+### Changed
+
+- **`layout stack` says when it cannot work.** In a layout without stacks or tabs (master, monocle, grid) it now fails with a
+  message; before, it answered ok and did nothing. In tiling, `equalize` and `height` fail
+  too, and `join`, `leave` and `tabs` fail when there is nothing to join, leave or group.
+- The `omarchy` template binds the group keys with a number to `focus tab`, so they work in its tiling layout.
+
 ## 1.4.0 - 2026-12-22
 
 ### Added

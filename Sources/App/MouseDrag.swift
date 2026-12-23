@@ -176,7 +176,7 @@ extension WindowManager {
         if drag.kind == .move, !drag.floating, let managed = windows[drag.window] {
             let other = windows.first { id, window in
                 id != drag.window && window.workspace == managed.workspace && !window.floating && !window.isOutOfLayout
-                    && currentFrame(of: id)?.contains(pointer) == true
+                    && currentFrame(of: id)?.contains(pointer) == true && workspace(managed.workspace).engine.tile(of: id) == id
             }?.key
             if let other { _ = swapWindows(drag.window, other) }
         }

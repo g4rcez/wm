@@ -389,11 +389,11 @@ bind(alt .. "-equal", "resize width +10")
 bind(ctrl .. "-minus", "resize width -200")
 bind(ctrl .. "-equal", "resize width +200")
 
--- Groups are the tabs of a column in the scrolling layout
+-- Groups are tabs: of a tile, or of a column in the scrolling layout
 bind("g", "layout stack tabs")
 bind(alt .. "-g", "layout stack leave")
 bind(alt .. "-tab", "focus next --wrap")
-for n = 1, 5 do bind(alt .. "-" .. n, "focus stack " .. n) end
+for n = 1, 5 do bind(alt .. "-" .. n, "focus tab " .. n) end
 
 -- Alt+Tab cycles the windows. It stays out when `mod` is alt, because Super+Tab is the same key then.
 if mod ~= "alt" then

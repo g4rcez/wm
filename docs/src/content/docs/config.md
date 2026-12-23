@@ -42,7 +42,7 @@ To start from an example and change it in the browser, use the [Playground](/pla
 | `urgent` | `{ enabled = true, interval = 2 }` | Reads Dock badges every `interval` seconds, for `focus urgent` and `window_urgent`. |
 | `swallow` | `{ enabled = false, terminals = { "com.mitchellh.ghostty" }, exceptions = {} }` | See [Features](/docs/features). |
 | `scrolling` | see below | |
-| `tab_indicator` | `{ enabled = true, position = "left", size = 6, spacing = 3, radius = 3, active = "#89b4fa", inactive = "#9999a599" }` | Tabs of a tabbed column. `position`: left, right, top or bottom. |
+| `tab_indicator` | `{ enabled = true, position = "left", size = 6, spacing = 3, radius = 3, active = "#89b4fa", inactive = "#9999a599" }` | Tabs of a tabbed column (scrolling) or a [tab group](/docs/layouts#tab-groups) (tiling). `position`: left, right, top or bottom. |
 | `switcher` | `{ thumbnails = true, delay = 0.12, max_scale = 0.85 }` | |
 | `menubar` | `{ workspaces = "occupied", current = "{mode}:{name}", other = "{name}", separator = " ", modes = { tiling = "T" } }` | Menu bar icon; see [Features](/docs/features#menu-bar). `hide_native` and `compact` are for a [bar](/docs/bar#hide-the-menu-bar-of-macos). |
 | `bar` | `{ enabled = true }` | `enabled = false` turns the [bars](/docs/bar#turn-the-bar-off) off and keeps their config. |

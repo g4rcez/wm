@@ -2,13 +2,14 @@ import AppKit
 import Core
 
 extension WindowManager {
-    /// The windows of `wm jump`: tiled and floating windows of the workspace that each monitor shows, with their frames.
+    /// The windows of `wm jump`: tiled and floating windows of the workspace that each monitor shows, with their frames. A tab
+    /// group of tiling has one number, for the tab that shows.
     func jumpWindows() -> (frames: [WindowID: CGRect], focused: WindowID?, displays: [CGRect]) {
         var frames: [WindowID: CGRect] = [:]
         for monitor in monitors {
             let name = activeWorkspace(of: monitor)
             let floating = windows.filter { $0.value.workspace == name && $0.value.floating && !$0.value.isOutOfLayout }.keys
-            for id in workspace(name).engine.windows + floating {
+            for id in workspace(name).engine.tiles + floating {
                 if windows[id] != nil, let frame = currentFrame(of: id) { frames[id] = frame }
             }
         }
@@ -29,7 +30,7 @@ extension WindowManager {
             beginLayoutChange()
             defer { endLayoutChange() }
             if let other = windows[current], !other.floating, !managed.floating, other.workspace == managed.workspace,
-               swapWindows(current, id) {
+               swapWindows(current, id, wholeTiles: true) {
                 workspace(managed.workspace).fullscreen = nil
                 relayout()
             } else {

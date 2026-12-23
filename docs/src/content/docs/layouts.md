@@ -36,6 +36,7 @@ Columns sit on a strip. A column can hold a stack of windows or tabs.
 | `focus next`, `focus prev` | Walk all windows in layout order, also in tiling. |
 | `layout stack join [side]`, `leave [side]` | Put the window in the column on its left, or take it out. `join right` goes to the bottom of the right column; `leave left` makes a new column on the left. |
 | `layout stack tabs`, `equalize` | Show the column as tabs; even out the heights. |
+| `focus tab <next\|prev\|1-9>` | Focus another tab of a tabbed column. `next` and `prev` go around. |
 | `layout stack height <fraction\|cycle>` | Gives the window a share of the column. |
 | `window maximize` | Grows the column to the whole zone. Again to restore. |
 | `window send workspace <name> --column` | Sends the whole column (also `window send monitor <monitor> --column`). |
@@ -95,6 +96,32 @@ wm.bind("alt-ctrl-v", "layout strip side toggle")
 | `tiling.split_under_pointer = true` | A new window splits the tile under the pointer, not the focused one. Needs no `smart_split`. |
 | `tiling.force_split = "first"` | New windows go on the left or top. |
 | `tiling.split_width_multiplier = 2` | Keeps columns on an ultrawide screen before the first stacked split. |
+
+### Tab groups
+
+Several windows can share one tile. One of them shows, and the others wait under it.
+
+| Command | What it does |
+|---|---|
+| `layout stack join <left\|right\|up\|down>` | The window becomes a tab of the tile on that side (left without a side). |
+| `layout stack leave <left\|right\|up\|down>` | The tab gets its own tile on that side of the group (right without a side). |
+| `layout stack tabs` | The tile and the tiles that share its split become one group. On a group, it makes tiles again, in tab order. |
+| `focus tab <next\|prev\|1-9>` | Focuses another tab. `next` and `prev` go around. |
+
+```lua
+wm.bind("alt-g", "layout stack tabs")
+wm.bind("alt-tab", "focus tab next")
+```
+
+- `focus`, `move`, `swap`, `resize`, `layout rotate`, `layout balance` and the tile patterns see a group as one tile. `focus` enters a group at the tab that showed last. `focus next` and `focus prev` also walk the tabs.
+- A new window opens beside the group. It does not become a tab.
+- A window that you drop on the middle of a group trades places with the tab that shows. Dragging a tab moves that tab only, not the group.
+- When the tab that shows closes, the tab that you used before it shows and gets the focus. With one window left, the group is a normal tile again.
+- A tab that is minimized, hidden with its app or in native fullscreen leaves its group, and comes back as a tile of its own.
+- `window send workspace` sends one tab. Another layout ends the groups of the workspace; `layout undo` brings them back.
+- With `window pseudo`, all tabs of the group take the size of the tab that shows.
+- The [`tab_indicator`](/docs/config) shows the tabs of the focused group. A click on it does nothing. The switcher and the overview show the tabs side by side, and `jump` gives a group one number.
+- `layout stack equalize` and `layout stack height` need the scrolling layout.
 
 ## Master
 

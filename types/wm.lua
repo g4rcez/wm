@@ -26,6 +26,7 @@
 ---| "focus next" | "focus prev" | "focus next --wrap" | "focus prev --wrap"
 ---| "focus column first" | "focus column last" | "focus column 1" | "focus column 2" | "focus column 3"
 ---| "focus stack first" | "focus stack last" | "focus stack 1" | "focus stack 2" | "focus stack 3"
+---| "focus tab next" | "focus tab prev" | "focus tab 1" | "focus tab 2" | "focus tab 3"
 ---| "focus monitor left" | "focus monitor right" | "focus monitor up" | "focus monitor down" | "focus monitor next" | "focus monitor prev" | "focus monitor last"
 ---| "focus monitor main" | "focus monitor secondary" | "focus monitor tertiary"
 ---| "move left" | "move right" | "move up" | "move down" | "move left 100" | "move right 100" | "move up 100" | "move down 100"
@@ -63,7 +64,7 @@
 ---| "layout split toggle" | "layout split swap"
 ---| "layout column width cycle" | "layout column match" | "layout column center" | "layout column center-visible"
 ---| "layout column move first" | "layout column move last" | "layout column expand"
----| "layout stack join" | "layout stack join right" | "layout stack leave left" | "layout stack leave" | "layout stack tabs" | "layout stack equalize" | "layout stack height cycle"
+---| "layout stack join" | "layout stack join right" | "layout stack join up" | "layout stack join down" | "layout stack leave left" | "layout stack leave" | "layout stack tabs" | "layout stack equalize" | "layout stack height cycle"
 ---| "layout preselect left" | "layout preselect right" | "layout preselect up" | "layout preselect down"
 ---| "layout split root" | "layout split ratio +0.1" | "layout split ratio -0.1"
 ---| "window pseudo"
@@ -211,8 +212,8 @@
 ---@field templates? wm.Template[] The patterns that the picker and the menu bar list for this layout, instead of the built-in ones. Not empty. `layout tile <name>` still takes a built-in name that is not in the list.
 
 ---@class (exact) wm.TabIndicatorConfig
----@field enabled? boolean Draw a bar with one segment per tab at the edge of a tabbed column. Default true.
----@field position? wm.TabIndicatorPosition Edge of the column. Default "left".
+---@field enabled? boolean Draw a bar with one segment per tab at the edge of a tabbed column (scrolling) or a tab group (tiling). Default true.
+---@field position? wm.TabIndicatorPosition Edge of the column or the tile. Default "left".
 ---@field size? number Thickness in points, 1 to 40. Default 6.
 ---@field spacing? number Points between segments, 0 to 40. Default 3.
 ---@field radius? number Corner radius in points, >= 0. Default 3.
@@ -461,7 +462,7 @@
 ---@field workspace_back_and_forth? boolean `workspace N` while N is shown goes back to the previous workspace. Default false.
 ---@field tiling? wm.TilingConfig
 ---@field scrolling? wm.ScrollingConfig
----@field tab_indicator? wm.TabIndicatorConfig The tabs of a tabbed column.
+---@field tab_indicator? wm.TabIndicatorConfig The tabs of a tabbed column or a tab group.
 ---@field switcher? wm.SwitcherConfig The Alt+Tab window switcher.
 ---@field prefix? wm.PrefixConfig Key sequences such as `ctrl-p>h`.
 ---@field menubar? wm.MenuBarConfig What the menu bar icon shows: the workspaces with windows, as `T:1 2 5` (the one in focus on a background).

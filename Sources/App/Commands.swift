@@ -115,6 +115,11 @@ extension WindowManager {
                 return fail("focus \(first) needs first, last or a number", 2, usage: "focus \(first)")
             }
             return focusLane(index, inStack: first == "stack")
+        case "tab":
+            guard words.count == 2, let tab = TabTarget(parsing: words[1]) else {
+                return fail("focus tab needs next, prev or a number from 1 to 9", 2, usage: "focus tab")
+            }
+            return focusTab(tab)
         case "mark":
             guard let name = words.dropFirst().first else { return fail("focus mark needs a name", 2, usage: "focus mark") }
             guard let marked = marks[name], windows[marked] != nil else { return fail("no window has the mark '\(name)'", 1, hint: "see `wm list windows`") }
@@ -241,6 +246,19 @@ extension WindowManager {
         }
         guard let target else { return fail("there is no such \(inStack ? "window" : "column")") }
         focus(target)
+        return ok()
+    }
+
+    /// Another tab of the focused window's tab group (tiling) or tabbed column (scrolling).
+    private func focusTab(_ target: TabTarget) -> ServerAnswer {
+        guard let id = focused, let managed = windows[id] else { return fail("there is no focused window") }
+        // While a restore waits for an app, one of the tabs can be a placeholder.
+        let tabs = workspace(managed.workspace).engine.tabs(of: id)?.filter { windows[$0] != nil } ?? []
+        guard let current = tabs.firstIndex(of: id) else {
+            return fail("the focused window is not in tabs", 1, hint: "`wm layout stack tabs` makes them, in the tiling and scrolling layouts")
+        }
+        guard let next = target.resolve(from: current, count: tabs.count) else { return fail("there is no such tab: the last one is \(tabs.count)") }
+        focus(tabs[next])
         return ok()
     }
 
@@ -701,8 +719,8 @@ extension WindowManager {
         if !managed.floating {
             // A tiled window stays in the layout: it takes the place of the window at that position.
             let workspace = workspace(managed.workspace)
-            let order = workspace.engine.windows
-            if let other = order.indices.contains(number - 1) ? order[number - 1] : order.last, swapWindows(id, other) {
+            let order = workspace.engine.tiles
+            if let other = order.indices.contains(number - 1) ? order[number - 1] : order.last, swapWindows(id, other, wholeTiles: true) {
                 endMaximize(in: workspace)
                 relayout()
             }
@@ -797,8 +815,9 @@ extension WindowManager {
         }
         let destination = workspace(name)
         let context = layoutContext(forWorkspace: name)
-        for member in column.dropFirst() { _ = destination.engine.perform(.stack(.left), focused: member, in: context) }
+        // The windows of a column are tiles of their own in another layout.
         guard destination.kind == .scrolling else { return }
+        for member in column.dropFirst() { _ = destination.engine.perform(.stack(.left), focused: member, in: context) }
         if let width { _ = destination.engine.perform(.columnWidth(.fraction(width)), focused: head, in: context) }
         let isTabbed = (destination.engine as? ScrollingEngine)?.tabs(of: head) != nil
         if column.count > 1, isTabbed != tabbed { _ = destination.engine.perform(.toggleTabs, focused: head, in: context) }
@@ -953,19 +972,19 @@ extension WindowManager {
             case "join", "leave":
                 let side = words.dropFirst(2).first
                 guard side == nil || Direction(rawValue: side!) != nil else {
-                    return fail("layout stack \(value!) takes left or right", 2, usage: "layout stack")
+                    return fail("layout stack \(value!) takes left, right, up or down", 2, usage: "layout stack")
                 }
                 let direction = side.flatMap(Direction.init(rawValue:)) ?? (value == "join" ? .left : .right)
-                return layoutCommand(value == "join" ? .stack(direction) : .unstack(direction), target: id)
-            case "tabs": return layoutCommand(.toggleTabs, target: id)
-            case "equalize": return layoutCommand(.equalizeStack, target: id)
+                return stackCommand(value == "join" ? .stack(direction) : .unstack(direction), target: id, name: "layout stack \(value!)")
+            case "tabs": return stackCommand(.toggleTabs, target: id, name: "layout stack tabs")
+            case "equalize": return stackCommand(.equalizeStack, target: id, name: "layout stack equalize")
             case "height":
                 let amount = words.dropFirst(2).first
-                if amount == "cycle" { return layoutCommand(.windowHeight(.cycle), target: id) }
+                if amount == "cycle" { return stackCommand(.windowHeight(.cycle), target: id, name: "layout stack height") }
                 guard let fraction = CommandArguments.fraction(amount) else {
                     return fail("layout stack height needs a fraction from 0 to 1, or cycle", 2, usage: "layout stack height")
                 }
-                return layoutCommand(.windowHeight(.fraction(fraction)), target: id)
+                return stackCommand(.windowHeight(.fraction(fraction)), target: id, name: "layout stack height")
             default: return fail("layout stack takes join, leave, tabs, equalize or height", 2, usage: "layout stack")
             }
         default:
@@ -1018,7 +1037,7 @@ extension WindowManager {
         guard !managed.floating else { return fail("cannot swap a floating window", 1, hint: "tile it first with `wm window float`") }
         let workspace = workspace(managed.workspace)
         guard let other = workspace.engine.neighbor(of: id, direction, wrap: wrap, in: layoutContext(forWorkspace: workspace.name)),
-              swapWindows(id, other) else { return ok() }
+              swapWindows(id, other, wholeTiles: true) else { return ok() }
         endMaximize(in: workspace)
         relayout()
         return ok()
@@ -1090,7 +1109,7 @@ extension WindowManager {
             endMaximize(in: workspace)
             relayout()
         } else if wrap, let other = workspace.engine.neighbor(of: id, direction, wrap: true, in: layoutContext(forWorkspace: workspace.name)),
-                  swapWindows(id, other) {
+                  swapWindows(id, other, wholeTiles: true) {
             endMaximize(in: workspace)
             relayout()
         } else if let monitor = adjacentMonitor(direction) {
@@ -1128,6 +1147,27 @@ extension WindowManager {
         return ok()
     }
 
+    /// The commands of a stack of the scrolling layout. The tiling layout has tab groups instead, and the other layouts have neither.
+    private func stackCommand(_ command: LayoutCommand, target id: WindowID?, name: String) -> ServerAnswer {
+        guard let id, let managed = windows[id], !managed.floating else { return layoutCommand(command, target: id) }
+        let workspace = workspace(managed.workspace)
+        if workspace.engine is ScrollingEngine { return layoutCommand(command, target: id) }
+        let nothingToDo: String
+        switch command {
+        case .stack(let direction): nothingToDo = "there is no tile \(direction.rawValue) of this window to join"
+        case .unstack: nothingToDo = "this window is not in a tab group"
+        case .toggleTabs: nothingToDo = "there is no other tile to make tabs with"
+        default: return fail("\(name) needs the scrolling layout; the tabs of a tile all have its size", 1, hint: "switch with `wm layout set scrolling`")
+        }
+        guard workspace.engine is DwindleEngine else {
+            return fail("\(name) needs the tiling or the scrolling layout", 1, hint: "switch with `wm layout set tiling`")
+        }
+        guard workspace.engine.perform(command, focused: id, in: layoutContext(forWorkspace: workspace.name)) else { return fail(nothingToDo) }
+        endMaximize(in: workspace)
+        relayout()
+        return ok()
+    }
+
     private func tile(_ name: String?, target id: WindowID?) -> ServerAnswer {
         guard let name else { return fail("layout tile needs a pattern", 2, usage: "layout tile") }
         let target = id.flatMap { windows[$0] }
@@ -1149,17 +1189,23 @@ extension WindowManager {
         guard let anchor else { return floatAll(true, into: template) }
 
         if workspace.engine is DwindleEngine, !template.isFrame {
-            // Too many windows: the first ones in the layout (and the focused one) take the cells, the others float.
-            var kept = tiled
-            if tiled.count > template.count {
-                kept = Array(tiled.prefix(template.count))
-                if !kept.contains(anchor) { kept[template.count - 1] = anchor }
-                for extra in tiled where !kept.contains(extra) { setFloating(extra, true) }
+            // Too many windows: the first ones in the layout (and the focused one) take the cells, the others float. A tab group
+            // is one window here, and all its tabs float or stay together.
+            let before = workspace.engine
+            var kept = before.tiles
+            if kept.count > template.count {
+                kept = Array(kept.prefix(template.count))
+                if !kept.contains(before.tile(of: anchor)) { kept[template.count - 1] = before.tile(of: anchor) }
+                for extra in tiled where !kept.contains(before.tile(of: extra)) { setFloating(extra, true) }
             }
             // Too few: they tile the part of the pattern that fits them, else they float into the first cells.
             if workspace.engine.templateError(template, focused: anchor) != nil {
-                for window in kept { setFloating(window, true) }
+                for window in kept.flatMap({ before.tabs(of: $0) ?? [$0] }) { setFloating(window, true) }
                 if let failure = snap(kept, into: template, workspace: workspace.name) { return failure }
+                for window in kept {
+                    guard let frame = windows[window]?.floatFrame else { continue }
+                    for tab in before.tabs(of: window) ?? [] where tab != window { setFloatFrame(tab, frame) }
+                }
             } else {
                 _ = workspace.engine.perform(.applyTemplate(template), focused: anchor, in: context)
             }

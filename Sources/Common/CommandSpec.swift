@@ -64,6 +64,10 @@ public let commandSections: [CommandSection] = [
             "focus stack", "<first|last|n>", "", "Focus a window of this column (scrolling).",
             example: "wm focus stack first"),
         CommandSpec(
+            "focus tab", "<next|prev|1-9>", "", "Focus another tab of this tile or column.",
+            details: "It works in a tab group of the tiling layout and in a tabbed column of the scrolling layout. next and prev go around.\nIt fails when the window is not in tabs, or when there is no tab with that number.",
+            example: "wm focus tab next"),
+        CommandSpec(
             "focus strip", "<horizontal|vertical|other>", "", "Focus the other strip (scrolling).",
             details: "It takes the window of that strip that had the focus last, or its first one. `other` is the strip that the focused\nwindow is not in. It fails when the strip has no window.",
             example: "wm focus strip other"),
@@ -298,8 +302,9 @@ public let commandSections: [CommandSection] = [
             "layout column move", "<first|last|n>", "", "Move this column to a place in the strip (scrolling).",
             example: "wm layout column move first"),
         CommandSpec(
-            "layout stack", "<join|leave|tabs|equalize>", "", "Join the left column, leave it, tabs, even heights.",
-            details: "join and leave take a side: `layout stack join right` puts the window at the bottom of the column on its right,\n`layout stack leave left` puts it in a new column on its left. Without a side, join goes left and leave goes right.\nIn the vertical strip left and right mean up and down."),
+            "layout stack", "<join|leave|tabs|equalize>", "", "Make stacks (scrolling) or tab groups (tiling).",
+            details: "join and leave take a side: `layout stack join right` puts the window at the bottom of the column on its right,\n`layout stack leave left` puts it in a new column on its left. Without a side, join goes left and leave goes right.\nIn the vertical strip left and right mean up and down.\n`tabs` shows the column as tabs, and `equalize` evens out the heights.\nTiling: `join` makes the window a tab of the tile on that side, and `leave` gives the tab its own tile on that side of the group.\n`tabs` makes one group of the tile and the tiles that share its split, or splits a group into tiles again. They fail when\nthere is nothing to join, leave or group. `equalize` and `height` are for scrolling only. `focus tab` goes to another tab.",
+            example: "wm layout stack join left"),
         CommandSpec("layout stack height", "<fraction|cycle>", "", "Set the height of the window in its stack (scrolling).", example: "wm layout stack height 0.5"),
     ]),
     CommandSection(title: "Interface", specs: [

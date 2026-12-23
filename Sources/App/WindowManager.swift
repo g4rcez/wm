@@ -199,7 +199,7 @@ final class WindowManager {
     private var badgeInterval: Double = 0
     private var dynamicTracker = DynamicRuleTracker()
     private var dynamicSaved: [WindowID: (floating: Bool, floatFrame: CGRect?, border: [Color]?, dim: Bool?)] = [:]
-    private var refocusAfterOpen: WindowID?
+    private var refocusAfterRefresh: WindowID?
     private var saveTimer: Timer?
     private var lastSaved: Data?
     private(set) var memory = MemoryStore.load()
@@ -318,8 +318,8 @@ final class WindowManager {
         #if DEBUG
         checkLayoutInvariants()
         #endif
-        if let previous = refocusAfterOpen {
-            refocusAfterOpen = nil
+        if let previous = refocusAfterRefresh {
+            refocusAfterRefresh = nil
             if windows[previous] != nil { focus(previous) }
         } else if let focusedID, windows[focusedID] != nil, focusedID != focused {
             didFocus(focusedID)
@@ -718,7 +718,7 @@ final class WindowManager {
             if let size = remembered?.pseudo, target.kind == .tiling { target.pseudo[info.id] = size }
             if remembered?.maximized ?? (rule?.maximize == true) { maximizeOnOpen(info.id, in: target) }
         }
-        if remembered == nil, rule?.focus == false, let previous = focused, previous != info.id { refocusAfterOpen = previous }
+        if remembered == nil, rule?.focus == false, let previous = focused, previous != info.id { refocusAfterRefresh = previous }
         animator.seed(info.id, at: info.frame)
         events.emit("window_open", ["id": .number(Double(info.id)), "app": .string(info.bundleID), "title": .string(info.title), "workspace": .string(workspaceName)])
         if info.isFullscreen { setNativeFullscreen(info.id, true) }
@@ -1456,7 +1456,10 @@ final class WindowManager {
         rememberFloatPlace(of: managed)
         lastShownFrame[id] = nil
         let workspace = workspace(managed.workspace)
+        let otherTab = wasFocused ? (workspace.engine as? DwindleEngine)?.tabs(of: id)?.first { $0 != id } : nil
         workspace.engine.remove(id)
+        // The tab that took the tile gets the focus, wherever macOS put it when the window closed.
+        if let otherTab { refocusAfterRefresh = workspace.engine.tile(of: otherTab) }
         workspace.history.removeAll { $0 == id }
         if workspace.fullscreen == id { workspace.fullscreen = nil }
         workspace.maximized.remove(id)
@@ -1816,13 +1819,14 @@ final class WindowManager {
         return RelativeWorkspace.resolve(name, from: current, used: used) ?? name
     }
 
+    /// `wholeTiles`: a tab group moves with all its tabs, as the commands do. A window that the mouse drags goes alone.
     @discardableResult
-    func swapWindows(_ a: WindowID, _ b: WindowID) -> Bool {
+    func swapWindows(_ a: WindowID, _ b: WindowID, wholeTiles: Bool = false) -> Bool {
         guard a != b, let first = windows[a], let second = windows[b], first.workspace == second.workspace else { return false }
         let workspace = workspace(first.workspace)
         let tiled = workspace.engine.windows
         guard tiled.contains(a), tiled.contains(b) else { return false }
-        workspace.engine.relabel([a: b, b: a])
+        if wholeTiles { workspace.engine.swapTiles(a, b) } else { workspace.engine.relabel([a: b, b: a]) }
         // A swap from the keyboard, the mouse or jump mode rearranges the layout: maximize and fullscreen end, so it shows.
         endMaximize(in: workspace)
         return true
@@ -2141,7 +2145,8 @@ final class WindowManager {
                 continue
             }
             for (id, frame) in workspace.engine.frames(in: context, focused: focusHere) {
-                let pseudo = workspace.kind == .tiling ? workspace.pseudo[id] : nil
+                // The tabs of a group take the size of the one that shows, or a larger one would stick out from under it.
+                let pseudo = workspace.kind == .tiling ? workspace.pseudo[workspace.engine.tile(of: id)] : nil
                 let cell = pseudo.map { PixelFrame.centered($0, in: frame) } ?? frame
                 targets[id] = workspace.fullscreen == id ? monitor.workArea : minimumSizes.fitted(id, target: cell, area: monitor.workArea)
                 visible.insert(id)
@@ -2277,7 +2282,7 @@ final class WindowManager {
     }
 
     func layoutContext(forWorkspace name: String) -> LayoutContext {
-        let count = workspaces[name].map { $0.kind == .monocle ? min($0.engine.windows.count, 1) : $0.engine.windows.count } ?? 0
+        let count = workspaces[name].map { $0.kind == .monocle ? min($0.engine.windows.count, 1) : $0.engine.tiles.count } ?? 0
         let gaps = settings(forWorkspace: name).gaps.effective(tiledCount: count)
         guard let monitor = monitor(showing: name) ?? focusedMonitor else { return LayoutContext(viewport: .zero, gaps: gaps) }
         var context = layoutContext(for: monitor, gaps: gaps)
@@ -2321,9 +2326,7 @@ final class WindowManager {
     }
 
     private func tabPosition(of window: WindowID, in engine: any LayoutEngine) -> (index: Int, count: Int)? {
-        if let scrolling = engine as? ScrollingEngine {
-            return scrolling.tabs(of: window).flatMap { tabs in tabs.firstIndex(of: window).map { ($0, tabs.count) } }
-        }
+        if let tabs = engine.tabs(of: window) { return tabs.firstIndex(of: window).map { ($0, tabs.count) } }
         if let monocle = engine as? MonocleEngine, let position = monocle.position(of: window), position.count > 1 { return position }
         return nil
     }
@@ -2392,8 +2395,11 @@ final class WindowManager {
         if let shown = workspaces[name] {
             let context = layoutContext(forWorkspace: name)
             let focusHere = focused.flatMap { windows[$0]?.workspace == name ? $0 : nil }
-            items = shown.engine.frames(in: context, focused: focusHere).map { ($0.key, $0.value) }
-                .sorted { ($0.1.minX, $0.1.minY, $0.0) < ($1.1.minX, $1.1.minY, $1.0) }
+            let frames = shown.engine.frames(in: context, focused: focusHere)
+            let tiles = Set(shown.engine.tiles)
+            // The tab that shows comes after the ones under it: the card draws a later window over an earlier one.
+            items = frames.map { ($0.key, $0.value) }
+                .sorted { ($0.1.minX, $0.1.minY, tiles.contains($0.0) ? 1 : 0, $0.0) < ($1.1.minX, $1.1.minY, tiles.contains($1.0) ? 1 : 0, $1.0) }
         }
         let tiled = Set(items.map(\.id))
         let floating = windows.filter { $0.value.workspace == name && !tiled.contains($0.key) && !$0.value.isOutOfLayout }
@@ -2787,7 +2793,10 @@ final class WindowManager {
         if dragDrop == nil {
             // A drag by the title bar is one step of `layout undo`; a modifier drag is one already.
             if native { beginLayoutChange() }
-            let tiles = space.engine.frames(in: context, focused: id)
+            let frames = space.engine.frames(in: context, focused: id)
+            // The tabs under another one are no targets: they have the frame of the tab that shows.
+            let shown = Set(space.engine.tiles)
+            let tiles = frames.filter { shown.contains($0.key) }
             dragDrop = DragDrop(workspace: space.name, dragged: id, original: space.engine, tiles: tiles, native: native)
         }
         guard var drop = dragDrop, drop.dragged == id else { return true }
@@ -2884,7 +2893,10 @@ final class WindowManager {
             animator.place(id, at: after)
             guard resized else {
                 if moved, let pointer = CGEvent(source: nil)?.location,
-                   let other = baseline.first(where: { $0.key != id && windows[$0.key]?.workspace == managed.workspace && $0.value.contains(pointer) })?.key {
+                   let other = baseline.first(where: {
+                       $0.key != id && windows[$0.key]?.workspace == managed.workspace && $0.value.contains(pointer)
+                           && workspace(managed.workspace).engine.tile(of: $0.key) == $0.key
+                   })?.key {
                     swapWindows(id, other)
                 }
                 continue
@@ -2945,7 +2957,11 @@ final class WindowManager {
         var under: [WindowID] = []
         for monitor in monitors {
             let name = activeWorkspace(of: monitor)
+            let space = workspace(name)
             for (id, managed) in windows where managed.workspace == name && !managed.isOutOfLayout {
+                // A tab under another one is not in front, also in the moment before macOS has raised the new one. One that is
+                // maximized covers other tiles too.
+                if space.engine.tile(of: id) != id, !space.maximized.contains(id), space.fullscreen != id { continue }
                 if currentFrame(of: id)?.contains(point) == true { under.append(id) }
             }
         }

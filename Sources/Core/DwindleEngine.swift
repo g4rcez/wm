@@ -14,9 +14,15 @@ public func windowUnder(_ point: CGPoint, in frames: [WindowID: CGRect]) -> Wind
     frames.filter { $0.value.contains(point) }.keys.min()
 }
 
-/// The `tiling` layout. Hyprland-style dwindle: a binary tree whose leaves are windows.
+/// The `tiling` layout. Hyprland-style dwindle: a binary tree whose leaves are windows. A leaf can stand for a tab group:
+/// windows that share the tile, of which the leaf is the one that shows.
 public struct DwindleEngine: LayoutEngine {
     private var root: Node?
+    /// The tab groups, each with two or more windows in tab order. Exactly one window of each is a leaf of the tree.
+    private var groups: [[WindowID]] = []
+    /// The windows by the time they had the focus, the latest first (not saved). It is also their order on the screen: when the tab
+    /// that shows goes away, macOS shows the tab that was used before it.
+    private var recent: [WindowID] = []
     /// The part of the tiling area that the windows fill, as fractions (`layout tile center`). `nil`: the whole area.
     private var frame: CGRect?
     private let splitRatio: Double
@@ -38,15 +44,20 @@ public struct DwindleEngine: LayoutEngine {
         fileprivate var root: Node?
         /// The frame of `layout tile center`; missing in a state that an older version saved.
         fileprivate var area: CGRect?
+        /// The tab groups; missing when there are none, and in a state that an older version saved.
+        fileprivate var groups: [[WindowID]]?
     }
 
     public init(settings: Settings, state: State) {
         self.init(settings: settings)
         root = state.root
         frame = state.area
+        // A damaged file must not stop the start: each group needs its one leaf.
+        let leaves = tiles
+        groups = (state.groups ?? []).filter { group in group.count > 1 && group.filter(leaves.contains).count == 1 }
     }
 
-    public var state: LayoutState { .tiling(State(root: root, area: frame)) }
+    public var state: LayoutState { .tiling(State(root: root, area: frame, groups: groups.isEmpty ? nil : groups)) }
 
     /// The area that the tree fills: the tiling area, or the part of it that the frame names.
     private func region(in context: LayoutContext) -> CGRect {
@@ -58,7 +69,7 @@ public struct DwindleEngine: LayoutEngine {
     public func templateError(_ template: SplitTemplate, focused: WindowID?) -> String? {
         // A frame keeps the windows as they are, so any number of them is fine.
         if template.isFrame { return nil }
-        let count = windows.count
+        let count = tiles.count
         // Windows past the last cell float (the caller does that first); fewer windows fill the part of the pattern that
         // they can tile, and the other cells stay empty.
         if count >= template.count { return nil }
@@ -66,7 +77,22 @@ public struct DwindleEngine: LayoutEngine {
         return "the pattern '\(template.name)' has no tiled part for \(count) windows"
     }
 
-    public var windows: [WindowID] { root?.windows ?? [] }
+    public var windows: [WindowID] { tiles.flatMap { tabs(of: $0) ?? [$0] } }
+
+    public var tiles: [WindowID] { root?.windows ?? [] }
+
+    public func tile(of window: WindowID) -> WindowID {
+        tabs(of: window)?.first { root?.contains($0) == true } ?? window
+    }
+
+    public func tabs(of window: WindowID) -> [WindowID]? { groups.first { $0.contains(window) } }
+
+    /// The window becomes the tab of its group that shows, which is also the one that the focus comes back to.
+    private mutating func show(_ window: WindowID) {
+        root = root?.relabeling([tile(of: window): window])
+        recent.removeAll { $0 == window }
+        recent.insert(window, at: 0)
+    }
 
     /// The side that the next new window takes, when `preselect` set one.
     public var preselection: Direction? { preselected }
@@ -76,24 +102,56 @@ public struct DwindleEngine: LayoutEngine {
             root = .leaf(window)
             return
         }
-        let all = current.windows
+        let all = windows
         guard !all.contains(window) else { return }
-        let target = anchor.flatMap { all.contains($0) ? $0 : nil } ?? all[all.count - 1]
+        let target = tile(of: anchor.flatMap { all.contains($0) ? $0 : nil } ?? all[all.count - 1])
         // A preselected side decides the direction and the side, once; else `force_split` decides the side.
-        let side = preselected
+        let placement = preselected.map(Placement.init(side:)) ?? Placement(newFirst: newWindowFirst)
         preselected = nil
-        let placement = Placement(
-            newFirst: side.map { $0 == .left || $0 == .up } ?? newWindowFirst,
-            orientation: side.map { $0.isHorizontal ? .horizontal : .vertical }
-        )
         root = current.inserting(window, at: target, ratio: splitRatio, placement: placement)
     }
 
     public mutating func remove(_ window: WindowID) {
-        root = root?.removing(window)
+        recent.removeAll { $0 == window }
+        guard let at = groups.firstIndex(where: { $0.contains(window) }), let tab = groups[at].firstIndex(of: window) else {
+            root = root?.removing(window)
+            return
+        }
+        groups[at].remove(at: tab)
+        // The tab that was used last takes the tile of the one that showed; without one, the next tab, or the last.
+        let next = recent.first(where: groups[at].contains) ?? groups[at][min(tab, groups[at].count - 1)]
+        root = root?.relabeling([window: next])
+        if groups[at].count == 1 { groups.remove(at: at) }
     }
 
     public mutating func frames(in context: LayoutContext, focused: WindowID?) -> [WindowID: CGRect] {
+        if let focused { show(focused) }
+        var frames = tileFrames(in: context)
+        for group in groups {
+            let shared = frames[tile(of: group[0])]
+            for tab in group { frames[tab] = shared }
+        }
+        return frames
+    }
+
+    /// The tabs of a group side by side in their tile, so that each one can be seen and picked.
+    public func overview(in context: LayoutContext, focused: WindowID?) -> LayoutOverview {
+        var copy = self
+        var frames = copy.frames(in: context, focused: focused)
+        for group in groups {
+            guard let tile = frames[group[0]] else { continue }
+            let share = 1 / CGFloat(group.count)
+            for (index, tab) in group.enumerated() {
+                let start = CGFloat(index) * share
+                frames[tab] = tile.scaled(by: tile.width >= tile.height
+                    ? CGRect(x: start, y: 0, width: share, height: 1) : CGRect(x: 0, y: start, width: 1, height: share))
+            }
+        }
+        return LayoutOverview(frames: frames, viewports: [context.viewport])
+    }
+
+    /// The frame of every tile, under its window of `tiles`. It also fixes the direction of the splits that have none yet.
+    private mutating func tileFrames(in context: LayoutContext) -> [WindowID: CGRect] {
         var cells: [WindowID: CGRect] = [:]
         let area = region(in: context)
         root?.layout(in: area, preserve: preserveSplit, widthMultiplier: widthMultiplier, into: &cells)
@@ -102,6 +160,19 @@ public struct DwindleEngine: LayoutEngine {
 
     public mutating func relabel(_ mapping: [WindowID: WindowID]) {
         root = root?.relabeling(mapping)
+        groups = groups.map { $0.map { mapping[$0] ?? $0 } }
+        // A window that takes the place of another takes its time too; two windows that swap keep their own.
+        let known = Set(recent)
+        recent = recent.map { old in mapping[old].flatMap { known.contains($0) ? nil : $0 } ?? old }
+    }
+
+    public mutating func swapTiles(_ a: WindowID, _ b: WindowID) {
+        root = root?.swapping(tile(of: a), tile(of: b))
+    }
+
+    /// A tile is one place, however many tabs it has; a group is entered at the tab that showed last.
+    public mutating func neighbor(of window: WindowID, _ direction: Direction, wrap: Bool, in context: LayoutContext) -> WindowID? {
+        nearestWindow(from: tile(of: window), direction, in: tileFrames(in: context), wrap: wrap)
     }
 
     public mutating func perform(_ command: LayoutCommand, focused: WindowID?, in context: LayoutContext) -> Bool {
@@ -114,7 +185,7 @@ public struct DwindleEngine: LayoutEngine {
                 frame = area
                 return true
             }
-            let order = windows
+            let order = tiles
             if order.count < template.count {
                 // Fewer windows than cells: they tile the part of the pattern that fits them, in the order of its cells.
                 guard let fit = template.fit(order.count) else { return false }
@@ -138,7 +209,7 @@ public struct DwindleEngine: LayoutEngine {
         if command == .releaseTemplate {
             let hadFrame = frame != nil
             frame = nil
-            let order = windows
+            let order = tiles
             guard order.count > 1 else { return hadFrame }
             root = nil
             var previous: WindowID?
@@ -149,25 +220,59 @@ public struct DwindleEngine: LayoutEngine {
             return true
         }
         if command == .rotateLayout {
-            guard windows.count > 1 else { return false }
+            guard tiles.count > 1 else { return false }
             // Orientations must be resolved before they can be flipped.
-            _ = frames(in: context, focused: focused)
+            _ = tileFrames(in: context)
             root?.flipSplits()
             return true
         }
         if case .rotate(let clockwise) = command {
-            guard windows.count > 1 else { return false }
-            let ring = clockwiseRing(frames(in: context, focused: focused))
-            relabel(rotation(of: ring, clockwise: clockwise))
+            guard tiles.count > 1 else { return false }
+            let ring = clockwiseRing(tileFrames(in: context))
+            // Only the tree: a tab group goes with its tile.
+            root = root?.relabeling(rotation(of: ring, clockwise: clockwise))
             return true
         }
         if case .preselect(let side) = command {
             preselected = side
             return true
         }
-        guard let focused, root?.contains(focused) == true else { return false }
+        guard let window = focused, windows.contains(window) else { return false }
+        let focused = tile(of: window)
 
         switch command {
+        case .stack(let direction):
+            guard let target = neighbor(of: window, direction, wrap: false, in: context) else { return false }
+            remove(window)
+            if let at = groups.firstIndex(where: { $0.contains(target) }), let tab = groups[at].firstIndex(of: target) {
+                groups[at].insert(window, at: tab + 1)
+            } else {
+                groups.append([target, window])
+            }
+            show(window)
+            return true
+
+        case .unstack(let direction):
+            guard let other = tabs(of: window)?.first(where: { $0 != window }) else { return false }
+            remove(window)
+            root = root?.inserting(window, at: tile(of: other), ratio: splitRatio, placement: Placement(side: direction))
+            return true
+
+        case .toggleTabs:
+            if let at = groups.firstIndex(where: { $0.contains(window) }) {
+                let tabs = groups.remove(at: at)
+                root = root?.relabeling([focused: tabs[0]])
+                for (previous, tab) in zip(tabs, tabs.dropFirst()) {
+                    root = root?.inserting(tab, at: previous, ratio: splitRatio, placement: Placement(newFirst: false))
+                }
+                return true
+            }
+            guard let joined = root?.collapseParent(of: window) else { return false }
+            let members = joined.flatMap { tabs(of: $0) ?? [$0] }
+            groups.removeAll { members.contains($0[0]) }
+            groups.append(members)
+            return true
+
         case .splitRatio(let value, let relative):
             return root?.updateParent(of: focused) { split, isSecond in
                 let share = isSecond ? 1 - split.ratio : split.ratio
@@ -179,19 +284,19 @@ public struct DwindleEngine: LayoutEngine {
 
         case .moveToRoot:
             // Orientations must be resolved before the root can keep its direction.
-            _ = frames(in: context, focused: focused)
+            _ = tileFrames(in: context)
             guard let moved = root?.movedToRoot(focused) else { return false }
             root = moved
             return true
 
         case .move(let direction):
             guard let other = neighbor(of: focused, direction, wrap: false, in: context) else { return false }
-            root = root?.swapping(focused, other)
+            swapTiles(focused, other)
             return true
 
         case .resize(let dimension, let points):
             // Orientations must be resolved before the ancestors can be matched by axis.
-            _ = frames(in: context, focused: focused)
+            _ = tileFrames(in: context)
             let accept: (Orientation) -> Bool = switch dimension {
             case .width: { $0 == .horizontal }
             case .height: { $0 == .vertical }
@@ -203,18 +308,18 @@ public struct DwindleEngine: LayoutEngine {
         case .resizeEdge(let direction, let points):
             guard points != 0 else { return false }
             // Orientations must be resolved before the ancestors can be matched by axis.
-            _ = frames(in: context, focused: focused)
+            _ = tileFrames(in: context)
             let area = region(in: context)
             return root?.resizeEdge(focused, in: area, direction: direction, points: points) ?? false
 
         case .resizeDirection(let direction, let points):
             guard points > 0 else { return false }
-            _ = frames(in: context, focused: focused)
+            _ = tileFrames(in: context)
             let area = region(in: context)
             return root?.resizeDirection(focused, in: area, direction: direction, points: points) ?? false
 
         case .toggleSplit:
-            _ = frames(in: context, focused: focused)
+            _ = tileFrames(in: context)
             return root?.updateParent(of: focused) { split, _ in
                 split.orientation = split.orientation == .horizontal ? .vertical : .horizontal
                 split.pinned = true
@@ -272,6 +377,12 @@ private struct Split: Sendable, Codable {
 private struct Placement {
     var newFirst: Bool
     var orientation: Orientation?
+}
+
+private extension Placement {
+    init(side: Direction) {
+        self.init(newFirst: side == .left || side == .up, orientation: side.isHorizontal ? .horizontal : .vertical)
+    }
 }
 
 private indirect enum Node: Sendable, Codable {
@@ -358,6 +469,24 @@ private indirect enum Node: Sendable, Codable {
         return .split(Split(
             orientation: split.orientation, pinned: true, ratio: 0.5,
             first: inFirst ? .leaf(window) : rest, second: inFirst ? rest : .leaf(window)))
+    }
+
+    /// The split that directly holds `window` becomes one leaf, `window`. Returns the leaves that it had, or `nil` when no split
+    /// holds the window.
+    mutating func collapseParent(of window: WindowID) -> [WindowID]? {
+        guard case .split(var split) = self else { return nil }
+        let leaves = windows
+        if case .leaf(window) = split.first {
+            self = .leaf(window)
+            return leaves
+        }
+        if case .leaf(window) = split.second {
+            self = .leaf(window)
+            return leaves
+        }
+        let result = split.first.contains(window) ? split.first.collapseParent(of: window) : split.second.collapseParent(of: window)
+        self = .split(split)
+        return result
     }
 
     /// The sibling of the removed leaf takes the place of its parent.

@@ -185,6 +185,34 @@ public enum LaneIndex: Sendable, Equatable {
     }
 }
 
+/// The tab that `focus tab` goes to.
+public enum TabTarget: Sendable, Equatable {
+    case next, prev
+    /// Counts from 1.
+    case number(Int)
+
+    /// `next`, `prev` or a number from 1 to 9. Anything else is `nil`.
+    public init?(parsing text: String) {
+        switch text {
+        case "next": self = .next
+        case "prev": self = .prev
+        default:
+            guard let n = Int(text), (1...9).contains(n), text.count == 1 else { return nil }
+            self = .number(n)
+        }
+    }
+
+    /// The 0-based position in `count` tabs, from the tab at `current`. `next` and `prev` go around; a number past the last tab
+    /// is `nil`.
+    public func resolve(from current: Int, count: Int) -> Int? {
+        switch self {
+        case .next: (current + 1) % count
+        case .prev: (current + count - 1) % count
+        case .number(let n): n <= count ? n - 1 : nil
+        }
+    }
+}
+
 /// Layout commands. An engine ignores (returns `false` for) the commands that do not apply to it.
 public enum LayoutCommand: Sendable, Equatable {
     /// Swap the focused window with its neighbour in that direction (reorder, or move into the neighbour's slot).
@@ -238,12 +266,15 @@ public enum LayoutCommand: Sendable, Equatable {
     case columnWidth(ColumnWidth)
     /// scrolling: join the focused window into the column on that side (a stack), at the bottom. In the vertical strip
     /// `.left` and `.up` mean the row before, `.right` and `.down` the row after.
+    /// tiling: the focused window becomes a tab of the tile on that side.
     case stack(Direction)
     /// scrolling: pull the focused window out of its stack into its own column on that side of the stack.
+    /// tiling: the focused tab gets its own tile on that side of its tab group.
     case unstack(Direction)
     /// scrolling: move the focused window's column to this place in its strip.
     case moveColumn(LaneIndex)
     /// scrolling: toggle tabbed display of the focused column's stack.
+    /// tiling: the focused tile and the tiles that share its split become one tab group; a tab group becomes tiles again.
     case toggleTabs
     /// scrolling: the focused window keeps its place in the strip and grows to the whole zone (the column gets the full
     /// width, a stack shows it at the full height). The same command again restores the old size.
@@ -301,6 +332,15 @@ public protocol LayoutEngine: Sendable {
     /// All managed windows in layout order.
     var windows: [WindowID] { get }
 
+    /// One window for each tile, in layout order: `windows` without the tabs that wait under another one in a tab group of tiling.
+    var tiles: [WindowID] { get }
+
+    /// The window of `tiles` that shows in the tile of `window`: the window itself, unless it waits under another tab.
+    func tile(of window: WindowID) -> WindowID
+
+    /// The windows that share one place on the screen with `window` as tabs, in order. `nil` when it is not in tabs.
+    func tabs(of window: WindowID) -> [WindowID]?
+
     /// Everything that `makeEngine(restoring:settings:)` needs to build the same layout again.
     var state: LayoutState { get }
 
@@ -326,9 +366,17 @@ public protocol LayoutEngine: Sendable {
     /// Puts other windows into the same slots without changing any geometry: the window `old` is replaced by
     /// `mapping[old]`. Windows missing from `mapping` stay. This is how `rotate` is applied.
     mutating func relabel(_ mapping: [WindowID: WindowID])
+
+    /// The tiles of two windows change places. A tab group goes with all its tabs, where `relabel` moves one window.
+    mutating func swapTiles(_ a: WindowID, _ b: WindowID)
 }
 
 public extension LayoutEngine {
+    var tiles: [WindowID] { windows }
+    func tile(of window: WindowID) -> WindowID { window }
+    func tabs(of window: WindowID) -> [WindowID]? { nil }
+    mutating func swapTiles(_ a: WindowID, _ b: WindowID) { relabel([a: b, b: a]) }
+
     /// Default: what `frames` returns, and the whole viewport as the on-screen part.
     func overview(in context: LayoutContext, focused: WindowID?) -> LayoutOverview {
         var copy = self

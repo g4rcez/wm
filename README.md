@@ -61,7 +61,7 @@ that macOS does not use itself.
 | Feature | What it does |
 |---|---|
 | Scrolling | Columns on a strip. A new window opens beside the focused one and never resizes the others. A column holds a stack or tabs. A second, vertical strip can sit at one side. The strip can also run vertically. |
-| Tiling | A binary tree. A new window splits the focused one. It has preselect, split ratio, flip, pseudo-tiling, and smart split under the pointer. |
+| Tiling | A binary tree. A new window splits the focused one. It has preselect, split ratio, flip, pseudo-tiling, smart split under the pointer, and tab groups: several windows in one tile. |
 | Master-stack | A master area and a stack, with `left`, `right`, `top`, `bottom` and `center` orientations. |
 | Monocle | One window fills the workspace. `focus next` and `focus prev` walk through the others, which wait out of sight. |
 | Tile templates | Ready-made arrangements (`2`, `3`, `2+1`, `2/3`, `center`, and more) with a picker. You can write your own. |
