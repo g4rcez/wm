@@ -5,6 +5,8 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+## 1.5.0 - 2026-12-22
+
 ### Added
 
 - **Tab groups in the tiling layout**: several windows share one tile, and one shows. `layout stack join <side>` makes the window a
