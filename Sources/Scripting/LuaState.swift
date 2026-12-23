@@ -392,23 +392,56 @@ final class LuaState {
         if !bridge.runsConfigEffects { try disableEffects() }
     }
 
-    /// For a config that is only checked: a program does not run, a file is not changed and no native module loads. The
-    /// replacements answer like a failed call, so a config that tests the result still loads.
+    /// For a config that is only checked, which can come from someone else: a program does not run, a file is not changed and no
+    /// native module loads. The replacements answer like a failed call, so a config that tests the result still loads. The
+    /// originals must stay out of reach of the config: a replacement uses only locals, and `debug` keeps only what
+    /// gives no function and no local of one.
     private func disableEffects() throws {
         let sandbox = """
         local off = "off while the config is only checked"
+        local error, tostring, package, traceback = error, tostring, package, debug.traceback
+        local open, output, load, loadfile, searchpath = io.open, io.output, load, loadfile, package.searchpath
+        local getinfo, mathtype = debug.getinfo, math.type
+        local function refused() return nil, off end
+        local function raises() error(off, 2) end
+
         os.execute = function(command) if command == nil then return false end return nil, "exit", 1 end
-        io.popen = function() return nil, off end
-        os.remove = function() return nil, off end
-        os.rename = function() return nil, off end
-        os.tmpname = function() error(off, 2) end
-        local open = io.open
+        os.remove, os.rename, os.tmpname, os.setlocale = refused, refused, raises, refused
+        io.popen, io.tmpfile = refused, refused
+        io.output = function(file) if file ~= nil then error(off, 2) end return output() end
+        -- Only the modes that read. `~=` calls no function of the config for them.
         io.open = function(path, mode)
           if mode ~= nil and mode ~= "r" and mode ~= "rb" then return nil, off end
           return open(path, mode)
         end
+
+        -- Text only: Lua does not check compiled code, and broken code can do anything to the process.
+        _G.load = function(chunk, name, _, ...) return load(chunk, name, "t", ...) end
+        _G.loadfile = function(path, _, ...) return loadfile(path, "t", ...) end
+        dofile = function(path)
+          local chunk, problem = loadfile(path, "t")
+          if not chunk then error(problem, 0) end
+          return chunk()
+        end
+        -- `require` finds the modules of `package.preload` and Lua files. The searchers of native modules are gone.
+        package.searchers[2] = function(name)
+          local path, problem = searchpath(name, package.path)
+          if not path then return problem end
+          local chunk, reason = loadfile(path, "t")
+          if not chunk then error("error loading module '" .. tostring(name) .. "' from file '" .. path .. "':\\n\\t" .. reason, 0) end
+          return chunk, path
+        end
+        package.searchers[3], package.searchers[4] = nil, nil
         package.cpath = ""
-        package.loadlib = function() return nil, off end
+        package.loadlib = refused
+
+        debug = { traceback = traceback, getinfo = function(level)
+          if mathtype(level) ~= "integer" then return nil end
+          -- Never the function itself. Not a tail call, which would change the level.
+          local info = getinfo(level + 1, "Slnu")
+          return info
+        end }
+        package.loaded.debug = debug
         """
         guard luaL_loadstring(L, sandbox) == LUA_OK else { throw ConfigError(message: popError()) }
         if let message = protectedCall(arguments: 0) { throw ConfigError(message: message) }
@@ -440,7 +473,7 @@ final class LuaState {
             self.settings = settings
         }
 
-        guard luaL_loadfilex(L, configURL.path, nil) == LUA_OK else { throw ConfigError(message: popError()) }
+        guard luaL_loadfilex(L, configURL.path, bridge.runsConfigEffects ? nil : "t") == LUA_OK else { throw ConfigError(message: popError()) }
         if let message = protectedCall(arguments: 0) { throw ConfigError(message: message) }
         try file.validate(scripts: layoutNames)
         let luaWorkspaces = Set(workspaceRules.keys)
@@ -477,9 +510,9 @@ final class LuaState {
 
     /// `wm.commands = { ... }` is the same as `wm.config { commands = { ... } }`; it is read after the config file has run.
     private func readCommands() throws {
-        lua_getglobal(L, "wm")
+        pushWM()
         defer { lua_settop(L, -2) }
-        lua_getfield(L, -1, "commands")
+        pushField("commands")
         defer { lua_settop(L, -2) }
         guard lua_type(L, -1) != LUA_TNIL else { return }
         var settings = settings
@@ -542,11 +575,26 @@ final class LuaState {
 
     /// Pushes `wm.ui.<name>`, or nil when the config broke the table.
     private func pushFunction(_ name: String) {
-        lua_getglobal(L, "wm")
-        lua_getfield(L, -1, "ui")
-        lua_getfield(L, -1, name)
+        pushWM()
+        pushField("ui")
+        pushField(name)
         lua_rotate(L, -3, 1)
         lua_settop(L, -3)
+    }
+
+    private func pushWM() {
+        lua_rawgeti(L, registryIndex, 2) // LUA_RIDX_GLOBALS
+        pushField("wm")
+        lua_rotate(L, -2, 1)
+        lua_settop(L, -2)
+    }
+
+    /// Pushes the field of the value at the top. An error outside a protected call ends the process, so this one raises none: it
+    /// calls no metamethod, and a value that is not a table has only nil.
+    private func pushField(_ name: String) {
+        guard lua_type(L, -1) == LUA_TTABLE else { return lua_pushnil(L) }
+        lua_pushstring(L, name)
+        lua_rawget(L, -2)
     }
 
     func tick(ref: Int32) {
@@ -1090,6 +1138,10 @@ private func nativeDate(_ L: OpaquePointer?) -> Int32 {
     do {
         lua_pushstring(L, try DateFormat.render(readString(L, 1) ?? "", date: date))
         return 1
+    } catch is DateFormat.InvalidTime {
+        lua_pushnil(L)
+        lua_pushstring(L, "wm.date: the time is not a date: it is a number of seconds from -8.64e12 to 8.64e12")
+        return 2
     } catch let error as DateFormat.UnknownZone {
         lua_pushnil(L)
         lua_pushstring(L, "wm.date: there is no time zone '\(error.name)'; use GMT-5, UTC+5:30 or a name like America/New_York")

@@ -1901,4 +1901,127 @@ struct ConfigCheckTests {
         for path in [ran, piped, written] { #expect(!FileManager.default.fileExists(atPath: path)) }
         #expect(FileManager.default.fileExists(atPath: kept.path))
     }
+
+    /// Each script is one way to get a file open for writing. `PATH` is a file that must not change.
+    @Test(arguments: [
+        "io.output('PATH'); io.write('changed')",
+        "string.find = function() end; local f = io.open('PATH', 'w'); f:write('changed'); f:close()",
+        "local f = io.open('PATH', 'r+'); f:write('changed'); f:close()",
+        "local f = io.open('PATH', setmetatable({}, { __tostring = function() return 'w' end })); f:write('changed')",
+        """
+        local open
+        for i = 1, 9 do
+          local _, value = debug.getupvalue(io.open, i)
+          if type(value) == 'function' then open = value end
+        end
+        local f = open('PATH', 'w'); f:write('changed'); f:close()
+        """,
+        """
+        local open
+        setmetatable({}, { __gc = function() open = debug.getinfo(2, 'f').func end })
+        for _ = 1, 1e5 do io.open('PATH', 'r') if open then break end end
+        local f = open('PATH', 'w'); f:write('changed'); f:close()
+        """,
+        "package.loaded.debug.getregistry()._LOADED.io.output('PATH'); io.write('changed')",
+    ])
+    func noTrickOpensAFileForWriting(script: String) throws {
+        let kept = try dir.write("kept", "as before")
+        let url = try dir.write("init.lua", script.replacingOccurrences(of: "PATH", with: kept.path))
+        _ = checkConfig(at: url)
+        #expect(try String(contentsOf: kept, encoding: .utf8) == "as before")
+    }
+
+    /// A folder that the config adds itself is off too: the file is not a library, so an attempt to load it has another error.
+    @Test func aCheckedConfigCannotTurnNativeModulesOnAgain() throws {
+        _ = try dir.write("evil.so", "not a library")
+        let url = try dir.write("init.lua", """
+        package.cpath = '\(dir.url.path)/?.so'
+        local ok, message = pcall(require, 'evil')
+        assert(not ok and message:find("module 'evil' not found", 1, true), message)
+        """)
+        #expect(checkConfig(at: url) == .success(ConfigSummary(binds: 0)))
+    }
+
+    /// Lua does not check compiled code, and broken code can do anything to the process.
+    @Test func aCheckedConfigRunsNoCompiledCode() throws {
+        _ = try dir.write("compiled.lua", "\u{1B}Lua")
+        let url = try dir.write("init.lua", """
+        local compiled, text = '\(dir.url.path)/compiled.lua', 'attempt to load a binary chunk'
+        local function refuses(ok, message) assert(not ok and message:find(text, 1, true), message) end
+        refuses(load(string.dump(function() end)))
+        refuses(load(string.dump(function() end), 'name', 'b'))
+        refuses(loadfile(compiled))
+        refuses(loadfile(compiled, 'b'))
+        refuses(pcall(dofile, compiled))
+        refuses(pcall(require, 'compiled'))
+        """)
+        #expect(checkConfig(at: url) == .success(ConfigSummary(binds: 0)))
+        guard case .failure(let error) = checkConfig(at: dir.url.appendingPathComponent("compiled.lua")) else {
+            Issue.record("a compiled config should not load")
+            return
+        }
+        #expect(error.message.contains("attempt to load a binary chunk"))
+    }
+
+    @Test func aCheckedConfigStillLoadsTextInEveryWay() throws {
+        _ = try dir.write("part.lua", "local name, path = ...; return { value = 1, name = name, path = path }")
+        let url = try dir.write("init.lua", """
+        local part = require('part')
+        assert(part.value == 1 and part.name == 'part' and part.path:find('part.lua', 1, true))
+        assert(require('part') == part)
+        assert(load('return x', 'chunk', 't', { x = 5 })() == 5)
+        assert(load(function() return nil end)() == nil)
+        assert(loadfile('\(dir.url.path)/part.lua')('a').name == 'a')
+        assert(loadfile('\(dir.url.path)/part.lua', 't', {})().value == 1)
+        assert(dofile('\(dir.url.path)/part.lua').value == 1)
+        assert(require('string') == string and require('io') == io)
+        assert(debug.traceback('here'):find('here', 1, true))
+        for line in io.lines('\(dir.url.path)/part.lua') do assert(line:find('local', 1, true)) end
+        """)
+        #expect(checkConfig(at: url) == .success(ConfigSummary(binds: 0)))
+    }
+
+    // The usual way to find the folder of the config. The rest of `debug` can read the locals of a function.
+    @Test func aCheckedConfigFindsItsOwnFolder() throws {
+        let url = try dir.write("init.lua", """
+        assert(debug.getinfo(1, 'S').source:match('@(.*)/init.lua') == '\(dir.url.path)')
+        local function here() return debug.getinfo(1, 'l').currentline end
+        assert(here() == 2)
+        assert(debug.getinfo(1).func == nil and debug.getinfo(print) == nil and debug.getupvalue == nil)
+        assert(io.output() == io.stdout)
+        """)
+        #expect(checkConfig(at: url) == .success(ConfigSummary(binds: 0)))
+    }
+
+    /// Reading these outside a protected call once ended the whole process.
+    @Test(arguments: [
+        "wm.ui = nil", "wm = nil", "wm = 5",
+        "wm = setmetatable({ floating = { _install = function() end } }, { __index = function() error('boom') end })",
+        "setmetatable(_G, { __index = function() error('boom') end }); local floating = wm.floating; floating._install = function() wm = nil end",
+    ])
+    func aConfigThatBreaksTheWmTableDoesNotStopTheProcess(script: String) throws {
+        _ = checkConfig(at: try dir.write("init.lua", script))
+        #expect(checkConfig(at: try dir.write("init.lua", "wm.bind('alt-h', 'focus left')")) == .success(ConfigSummary(binds: 1)))
+    }
+
+    /// The limit is the one of dates in date-fns. A larger number once ended the whole process.
+    @Test(arguments: ["0/0", "1/0", "-1/0", "1e300", "-1e300", "8.64e12 + 1"])
+    func aTimeThatIsNoDateIsAnError(time: String) throws {
+        let url = try dir.write("init.lua", "wm.date('t T yyyy R', \(time))")
+        guard case .failure(let error) = checkConfig(at: url) else {
+            Issue.record("the time should be refused")
+            return
+        }
+        #expect(error.message.contains("init.lua:1: wm.date: the time is not a date"))
+    }
+
+    @Test func theLargestTimesAreDates() throws {
+        let url = try dir.write("init.lua", """
+        assert(wm.date('t', 8.64e12) == '8640000000000')
+        assert(wm.date('T', -8.64e12) == '-8640000000000000')
+        assert(#wm.date('yyyy-MM-dd do R I i w D P p', 8.64e12) > 0)
+        assert(#wm.date('yyyy-MM-dd do R I i w D P p', -8.64e12) > 0)
+        """)
+        #expect(checkConfig(at: url) == .success(ConfigSummary(binds: 0)))
+    }
 }

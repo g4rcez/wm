@@ -71,13 +71,13 @@ public struct MonocleEngine: LayoutEngine {
         let area = context.gaps.tile(context.gaps.tilingArea(context.viewport))
         let corner = context.hiddenCorner ?? CGPoint(x: context.viewport.maxX - 1, y: context.viewport.maxY - 1)
         let parked = CGRect(origin: corner, size: area.size)
-        return Dictionary(uniqueKeysWithValues: order.map { ($0, $0 == current ? area : parked) })
+        return Dictionary(order.map { ($0, $0 == current ? area : parked) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Every window at the same place, so the miniature of the switcher shows what monocle does: one window per screen.
     public func overview(in context: LayoutContext, focused: WindowID?) -> LayoutOverview {
         let area = context.gaps.tile(context.gaps.tilingArea(context.viewport))
-        return LayoutOverview(frames: Dictionary(uniqueKeysWithValues: order.map { ($0, area) }), viewports: [context.viewport])
+        return LayoutOverview(frames: Dictionary(order.map { ($0, area) }, uniquingKeysWith: { first, _ in first }), viewports: [context.viewport])
     }
 
     /// The window before (left, up) or after (right, down) `window`, going around at the ends with `wrap`.

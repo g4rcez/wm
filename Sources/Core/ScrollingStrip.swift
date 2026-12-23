@@ -33,7 +33,7 @@ extension ScrollingEngine {
 
         mutating func relabel(_ mapping: [WindowID: WindowID]) {
             windows = windows.map { mapping[$0] ?? $0 }
-            shares = Dictionary(uniqueKeysWithValues: shares.map { (mapping[$0.key] ?? $0.key, $0.value) })
+            shares = Dictionary(shares.map { (mapping[$0.key] ?? $0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
             for index in (parts ?? []).indices { parts?[index].relabel(mapping) }
         }
 
@@ -161,7 +161,7 @@ extension ScrollingEngine {
         /// Stores the cross fractions of a lane, rounded so that a clamped share is exactly 0.1 and not 0.09999999999999998.
         private mutating func setShares(of lane: Int, _ fractions: [Double]) {
             let rounded = fractions.map { ($0 * 1e9).rounded() / 1e9 }
-            lanes[lane].shares = Dictionary(uniqueKeysWithValues: zip(lanes[lane].windows, rounded))
+            lanes[lane].shares = Dictionary(zip(lanes[lane].windows, rounded), uniquingKeysWith: { first, _ in first })
         }
 
         /// Moves `delta` (a fraction of the cross length) from the neighbour after the window, or before it for the

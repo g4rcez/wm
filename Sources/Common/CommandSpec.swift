@@ -540,7 +540,7 @@ public let commandSections: [CommandSection] = [
             example: "wm doctor fix --dry-run"),
         CommandSpec(
             "config check", "[path]", "", "Load the config without applying it.",
-            details: "Runs the config file (default: the config path, see ENVIRONMENT) in a new Lua state. Nothing is applied and nothing\nstarts: wm.exec and wm.dispatch do nothing, and wm.query finds nothing. os.execute, io.popen, file writes and native\nmodules are off too, so a config from someone else is safe to check. A script that needs a query result at load time\nfails here. It prints the error with the file and the line, and exits with 1. It works without the daemon.",
+            details: "Runs the config file (default: the config path, see ENVIRONMENT) in a new Lua state. Nothing is applied and nothing\nstarts: wm.exec and wm.dispatch do nothing, and wm.query finds nothing. os.execute, io.popen, file writes, native\nmodules and compiled Lua are off too, so a config from someone else is safe to check. A script that needs a query result at load time\nfails here. It prints the error with the file and the line, and exits with 1. It works without the daemon.",
             example: "wm config check ~/dotfiles/wm/init.lua"),
         CommandSpec(
             "lsp", "", "[--write] [--force]", "Set up autocomplete for the config in your editor.",

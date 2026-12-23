@@ -102,7 +102,7 @@ public struct MasterEngine: LayoutEngine {
     public mutating func frames(in context: LayoutContext, focused: WindowID?) -> [WindowID: CGRect] {
         let area = context.gaps.tilingArea(context.viewport)
         let cells = Self.cells(windows: order.count, masters: count, ratio: ratio, orientation: orientation, in: area)
-        return Dictionary(uniqueKeysWithValues: zip(order, cells.map { context.gaps.tile($0) }))
+        return Dictionary(zip(order, cells.map { context.gaps.tile($0) }), uniquingKeysWith: { first, _ in first })
     }
 
     // MARK: Geometry

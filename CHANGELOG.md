@@ -24,6 +24,15 @@ refuses to release while `Unreleased` is empty.
   too, and `join`, `leave` and `tabs` fail when there is nothing to join, leave or group.
 - The `omarchy` template binds the group keys with a number to `focus tab`, so they work in its tiling layout.
 
+### Fixed
+
+- **`wm config check` keeps its promise for a config from someone else.** A config could still write files during the check, with
+  `io.output` or through `debug`, and load a native module with its own `package.cpath`. All of it is off now, and so is compiled
+  Lua. If you checked a config that you do not trust with an earlier version, look at what it does.
+- **`wm.date` with a number that is no date is an error.** `0/0` or a very large number stopped wm.
+- **A config that breaks the `wm` table no longer stops wm**, as `wm.ui = nil` did.
+- **A damaged state file no longer stops wm at its start** when it names a window twice.
+
 ## 1.4.0 - 2026-12-22
 
 ### Added

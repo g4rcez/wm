@@ -80,7 +80,7 @@ public struct GridEngine: LayoutEngine {
         let area = context.gaps.tilingArea(context.viewport)
         let shape = Self.shape(windows: order.count, in: area, gaps: context.gaps)
         let cells = Self.cells(windows: order.count, columns: shape.columns, rows: shape.rows, in: area)
-        return Dictionary(uniqueKeysWithValues: zip(order, cells.map(context.gaps.tile)))
+        return Dictionary(zip(order, cells.map(context.gaps.tile)), uniquingKeysWith: { first, _ in first })
     }
 
     // MARK: Commands

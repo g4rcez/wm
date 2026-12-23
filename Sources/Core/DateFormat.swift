@@ -10,6 +10,11 @@ public enum DateFormat {
         public var name: String
     }
 
+    public struct InvalidTime: Error, Equatable {}
+
+    /// The seconds before and after 1970 that date-fns takes for a date.
+    static let limit = 8.64e12
+
     enum Piece: Equatable {
         case text(String)
         case token(Character, count: Int, ordinal: Bool)
@@ -18,6 +23,7 @@ public enum DateFormat {
     }
 
     public static func render(_ format: String, date: Date, timeZone: TimeZone = .current, locale: Locale = .current) throws -> String {
+        guard abs(date.timeIntervalSince1970) <= limit else { throw InvalidTime() }
         let zoned = #/(\S+)@(GMT[+-]\d{1,2}(?::\d{2})?|UTC[+-]\d{1,2}(?::\d{2})?|[A-Za-z_]+(?:/[A-Za-z0-9_+\-]+)+|UTC|GMT)/#
         var out = "", rest = format[...]
         while let match = rest.firstMatch(of: zoned) {
