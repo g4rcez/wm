@@ -5,6 +5,8 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+## 1.6.0 - 2026-12-24
+
 ### Added
 
 - **Text expansion.** Type a trigger and wm puts text in its place, in any app. `wm.expand(";mail", "me@example.com")` in Lua takes
