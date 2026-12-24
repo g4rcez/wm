@@ -142,11 +142,18 @@ public struct ScrollingEngine: LayoutEngine {
     private var newLaneTabbed: Bool { settings.scrolling.defaultColumnDisplay == .tabbed }
 
     /// The window tabs of its column: all windows of the column, when it shows tabs and has more than one. The
-    /// column's windows share one frame, and the focused one is on top.
+    /// column's windows share one frame, and the focused one is on top. A maximized column always shows tabs.
     public func tabs(of window: WindowID) -> [WindowID]? {
         guard let at = locate(window) else { return nil }
         let lane = self[strip: at.strip].lanes[at.lane]
-        return lane.tabbed && lane.windows.count > 1 && lane.zoom == nil ? lane.windows : nil
+        return lane.tabbed && lane.windows.count > 1 ? lane.windows : nil
+    }
+
+    /// Whether the column of the window shows tabs at its own size too, and not only while it is maximized.
+    public func keepsTabs(_ window: WindowID) -> Bool {
+        guard let at = locate(window) else { return false }
+        let lane = self[strip: at.strip].lanes[at.lane]
+        return lane.windows.count > 1 && lane.zoom?.tabbed ?? lane.tabbed
     }
 
     public mutating func insert(_ window: WindowID, after anchor: WindowID?) {
@@ -382,9 +389,7 @@ public struct ScrollingEngine: LayoutEngine {
             return self[strip: strip].moveLane(here.lane, to: index)
 
         case .toggleTabs:
-            guard self[strip: strip].lanes[here.lane].template == nil else { return false }
-            self[strip: strip].lanes[here.lane].tabbed.toggle()
-            return true
+            return self[strip: strip].toggleTabs(lane: here.lane)
 
         case .applyTemplate(let template):
             guard strip == .horizontal else { return false }

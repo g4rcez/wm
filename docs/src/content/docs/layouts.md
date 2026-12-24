@@ -36,10 +36,10 @@ Columns sit on a strip. A column can hold a stack of windows or tabs.
 | `focus column <first\|last\|n>`, `focus stack <first\|last\|n>` | Focus a column, or a window of the current column. |
 | `focus next`, `focus prev` | Walk all windows in layout order, also in tiling. |
 | `layout stack join [side]`, `leave [side]` | Put the window in the column on its left, or take it out. `join right` goes to the bottom of the right column; `leave left` makes a new column on the left. |
-| `layout stack tabs`, `equalize` | Show the column as tabs; even out the heights. |
+| `layout stack tabs`, `equalize` | Show the column as tabs, or as a stack again; even out the heights. A column with one window makes tabs with the column before it, or the next one. |
 | `focus tab <next\|prev\|1-9>` | Focus another tab of a tabbed column. `next` and `prev` go around. |
 | `layout stack height <fraction\|cycle>` | Gives the window a share of the column. |
-| `window maximize` | Grows the column to the whole zone. Again to restore. |
+| `window maximize` | Grows the column to the whole zone. Again to restore. A stack shows as tabs while it is maximized, and maximized windows that you group stay maximized. |
 | `window send workspace <name> --column` | Sends the whole column (also `window send monitor <monitor> --column`). |
 | `window send-tab workspace <name>` | Sends only the active tab of an app with native tabs (it presses "Move Tab to New Window"). `app send <app> workspace <name>` sends every window of an app. Neither changes the view, unless you add `--follow`. |
 | `layout strip orientation <horizontal\|vertical\|auto\|toggle>` | Turns the strip of this workspace. |
@@ -120,6 +120,7 @@ wm.bind("alt-tab", "focus tab next")
 - When the tab that shows closes, the tab that you used before it shows and gets the focus. With one window left, the group is a normal tile again.
 - A tab that is minimized, hidden with its app or in native fullscreen leaves its group, and comes back as a tile of its own.
 - `window send workspace` sends one tab. Another layout ends the groups of the workspace; `layout undo` brings them back.
+- `window maximize` is for the whole group, and maximized windows that you group stay maximized. `layout stack leave` and splitting the group end it.
 - With `window pseudo`, all tabs of the group take the size of the tab that shows.
 - The [`tab_indicator`](/docs/config) shows the tabs of the focused group. A click on it does nothing. The switcher and the overview show the tabs side by side, and `jump` gives a group one number.
 - `layout stack equalize` and `layout stack height` need the scrolling layout.

@@ -142,6 +142,30 @@ extension ScrollingEngine {
             return true
         }
 
+        /// A stack shows as tabs, and tabs as a stack (a maximized one ends its maximize, or the stack would not show). A lane with one
+        /// window makes tabs with the lane before it, else the one after; they are maximized when one of the two was.
+        mutating func toggleTabs(lane: Int) -> Bool {
+            guard lanes[lane].template == nil else { return false }
+            guard lanes[lane].windows.count == 1,
+                  let other = [lane - 1, lane + 1].first(where: { lanes.indices.contains($0) && lanes[$0].template == nil }) else {
+                if lanes[lane].zoom != nil, lanes[lane].windows.count > 1 {
+                    _ = toggleMaximize(lane: lane)
+                    lanes[lane].tabbed = false
+                } else {
+                    lanes[lane].tabbed.toggle()
+                }
+                return true
+            }
+            let maximized = lanes[lane].zoom != nil || lanes[other].zoom != nil
+            if lanes[lane].zoom != nil { _ = toggleMaximize(lane: lane) }
+            lanes[lane].windows = other < lane ? lanes[other].windows + lanes[lane].windows : lanes[lane].windows + lanes[other].windows
+            lanes[lane].shares = [:]
+            lanes[lane].tabbed = true
+            if maximized { _ = toggleMaximize(lane: lane) }
+            lanes.remove(at: other)
+            return true
+        }
+
         mutating func setSize(of lane: Int, to fraction: Double) -> Bool {
             // `fit` can leave a lane under the minimum: a resize does not make it grow back when it is asked to shrink.
             let value = min(max(fraction, min(Self.minSize, lanes[lane].size)), Self.maxSize)
@@ -232,6 +256,8 @@ extension ScrollingEngine {
         mutating func stack(_ window: WindowID, at: Location, toward direction: Direction = .left) -> Bool {
             let target = at.lane + Self.step(direction)
             guard lanes.indices.contains(target), lanes[at.lane].template == nil, lanes[target].template == nil else { return false }
+            // A maximized window stays maximized, with the lane that it joins.
+            if lanes[at.lane].zoom != nil, lanes[target].zoom == nil { _ = toggleMaximize(lane: target) }
             lanes[at.lane].windows.remove(at: at.index)
             lanes[at.lane].shares = [:]
             lanes[target].windows.append(window)

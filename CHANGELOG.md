@@ -13,6 +13,16 @@ refuses to release while `Unreleased` is empty.
 - **`wm migrate espanso`** turns the YAML files of Espanso into `expand.lua`, with packages, imports, global variables and options.
   See [Text expansion](https://wm.garcez.dev/docs/expand#move-from-espanso).
 
+### Changed
+
+- **`layout stack tabs` makes tabs from two columns in the scrolling layout.** On a column with one window it takes in the column
+  before it, or the next one. Before, nothing showed until another window joined the column.
+
+### Fixed
+
+- **Maximized windows can be grouped.** They stay maximized as tabs, in scrolling and in tiling, and maximize is for the whole group.
+  Before, `focus tab` and the tab indicator did not work in a maximized column, and grouping ended the maximize in tiling.
+
 ## 1.5.0 - 2026-12-22
 
 ### Added

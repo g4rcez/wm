@@ -3048,9 +3048,8 @@ final class WindowManager {
             let name = activeWorkspace(of: monitor)
             let space = workspace(name)
             for (id, managed) in windows where managed.workspace == name && !managed.isOutOfLayout {
-                // A tab under another one is not in front, also in the moment before macOS has raised the new one. One that is
-                // maximized covers other tiles too.
-                if space.engine.tile(of: id) != id, !space.maximized.contains(id), space.fullscreen != id { continue }
+                // A tab under another one is not in front, also in the moment before macOS has raised the new one.
+                if space.engine.tile(of: id) != id, space.fullscreen != id { continue }
                 if currentFrame(of: id)?.contains(point) == true { under.append(id) }
             }
         }

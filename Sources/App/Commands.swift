@@ -258,6 +258,8 @@ extension WindowManager {
             return fail("the focused window is not in tabs", 1, hint: "`wm layout stack tabs` makes them, in the tiling and scrolling layouts")
         }
         guard let next = target.resolve(from: current, count: tabs.count) else { return fail("there is no such tab: the last one is \(tabs.count)") }
+        let workspace = workspace(managed.workspace)
+        if workspace.fullscreen == id { workspace.fullscreen = tabs[next] }
         focus(tabs[next])
         return ok()
     }
@@ -805,7 +807,7 @@ extension WindowManager {
         let strip = engine?.strip(of: id) ?? .horizontal
         let column = engine?.lanes(of: strip).first { $0.contains(id) } ?? [id]
         let width = engine?.columnSize(of: id)
-        let tabbed = engine?.tabs(of: id) != nil
+        let tabbed = engine?.keepsTabs(id) == true
         guard let head = column.first else { return }
 
         var anchor: WindowID?
@@ -1165,7 +1167,10 @@ extension WindowManager {
             return fail("\(name) needs the tiling or the scrolling layout", 1, hint: "switch with `wm layout set tiling`")
         }
         guard workspace.engine.perform(command, focused: id, in: layoutContext(forWorkspace: workspace.name)) else { return fail(nothingToDo) }
+        // A group is maximized as a whole: a maximized window that joins one, or gets a new tab, stays maximized with it.
+        let maximized = workspace.maximized
         endMaximize(in: workspace)
+        if let tabs = workspace.engine.tabs(of: id), !maximized.isDisjoint(with: tabs) { workspace.maximized = Set(tabs) }
         relayout()
         return ok()
     }
@@ -1252,8 +1257,10 @@ extension WindowManager {
         guard !managed.isOutOfLayout else { return fail("this window is not in the layout (minimized or in native fullscreen)") }
         if managed.floating { return maximizeFloating(id, managed) }
         let workspace = workspace(managed.workspace)
+        // All tabs of a group in tiling, so that each one covers the screen when it shows.
+        let members = (workspace.engine as? DwindleEngine)?.tabs(of: id) ?? [id]
         if workspace.maximized.contains(id) {
-            workspace.maximized.remove(id)
+            workspace.maximized.subtract(members)
             relayout()
             return ok()
         }
@@ -1263,7 +1270,7 @@ extension WindowManager {
             focus(id)
             return ok()
         }
-        workspace.maximized.insert(id)
+        workspace.maximized.formUnion(members)
         focus(id)
         return ok()
     }

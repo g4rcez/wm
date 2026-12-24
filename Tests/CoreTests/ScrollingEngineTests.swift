@@ -201,6 +201,80 @@ struct ScrollingEngineTests {
         #expect(engine.frames(in: context, focused: 1)[2] == CGRect(x: 0, y: 400, width: 500, height: 400))
     }
 
+    // MARK: Tabs and maximize
+
+    @Test func aSingleColumnMakesTabsWithItsNeighbour() {
+        let engine = engine([1, 2, 3])
+        #expect(engine.perform(.toggleTabs, focused: 2, in: context))
+        #expect(engine.engine.tabs(of: 2) == [1, 2])
+        #expect(engine.engine.windows == [1, 2, 3])
+        #expect(engine.frames(in: context, focused: 2) == [
+            1: CGRect(x: 0, y: 0, width: 500, height: 800),
+            2: CGRect(x: 0, y: 0, width: 500, height: 800),
+            3: CGRect(x: 500, y: 0, width: 500, height: 800),
+        ])
+    }
+
+    @Test func theFirstColumnMakesTabsWithTheNextOne() {
+        let engine = engine([1, 2, 3])
+        #expect(engine.perform(.toggleTabs, focused: 1, in: context))
+        #expect(engine.engine.tabs(of: 1) == [1, 2])
+    }
+
+    @Test func maximizedColumnsStayMaximizedAsTabs() {
+        let engine = engine([1, 2])
+        _ = engine.perform(.maximize, focused: 1, in: context)
+        _ = engine.perform(.maximize, focused: 2, in: context)
+        #expect(engine.perform(.toggleTabs, focused: 2, in: context))
+        #expect(engine.engine.tabs(of: 2) == [1, 2])
+        #expect(engine.engine.isMaximized(1))
+        #expect(engine.frames(in: context, focused: 2) == [
+            1: CGRect(x: 0, y: 0, width: 1000, height: 800),
+            2: CGRect(x: 0, y: 0, width: 1000, height: 800),
+        ])
+        // Back at its old size, the column still has its tabs.
+        _ = engine.perform(.maximize, focused: 1, in: context)
+        #expect(engine.engine.tabs(of: 1) == [1, 2])
+        #expect(engine.frames(in: context, focused: 1)[1]?.width == 500)
+    }
+
+    @Test func aNeighbourThatIsMaximizedMakesTheTabsMaximized() {
+        let engine = engine([1, 2])
+        _ = engine.perform(.maximize, focused: 1, in: context)
+        #expect(engine.perform(.toggleTabs, focused: 2, in: context))
+        #expect(engine.engine.isMaximized(2))
+        #expect(engine.engine.tabs(of: 2) == [1, 2])
+    }
+
+    @Test func aMaximizedWindowStaysMaximizedWhenItJoinsAColumn() {
+        let engine = engine([1, 2])
+        _ = engine.perform(.maximize, focused: 2, in: context)
+        #expect(engine.perform(.stack(.left), focused: 2, in: context))
+        #expect(engine.engine.isMaximized(2))
+        #expect(engine.engine.tabs(of: 2) == [1, 2])
+        #expect(engine.frames(in: context, focused: 2)[1] == CGRect(x: 0, y: 0, width: 1000, height: 800))
+    }
+
+    @Test func aMaximizedStackShowsItsWindowsAsTabsAndIsAStackAgainAfter() {
+        let engine = engine([1, 2])
+        _ = engine.perform(.stack(.left), focused: 2, in: context)
+        _ = engine.perform(.maximize, focused: 2, in: context)
+        #expect(engine.engine.tabs(of: 2) == [1, 2])
+        #expect(engine.engine.keepsTabs(2) == false)
+        _ = engine.perform(.maximize, focused: 2, in: context)
+        #expect(engine.engine.tabs(of: 2) == nil)
+    }
+
+    @Test func takingTheTabsOfAMaximizedColumnAwayShowsTheStack() {
+        let engine = engine([1, 2])
+        _ = engine.perform(.maximize, focused: 1, in: context)
+        _ = engine.perform(.toggleTabs, focused: 1, in: context)
+        #expect(engine.perform(.toggleTabs, focused: 1, in: context))
+        #expect(engine.engine.tabs(of: 1) == nil)
+        #expect(!engine.engine.isMaximized(1))
+        #expect(engine.frames(in: context, focused: 1)[2]?.height == 400)
+    }
+
     // MARK: Maximize
 
     @Test func maximizeKeepsTheColumnInTheStripAndGivesItTheFullZone() {

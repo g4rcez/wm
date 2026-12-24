@@ -273,7 +273,7 @@ public enum LayoutCommand: Sendable, Equatable {
     case unstack(Direction)
     /// scrolling: move the focused window's column to this place in its strip.
     case moveColumn(LaneIndex)
-    /// scrolling: toggle tabbed display of the focused column's stack.
+    /// scrolling: toggle tabbed display of the focused column's stack. A column with one window makes tabs with its neighbour.
     /// tiling: the focused tile and the tiles that share its split become one tab group; a tab group becomes tiles again.
     case toggleTabs
     /// scrolling: the focused window keeps its place in the strip and grows to the whole zone (the column gets the full
