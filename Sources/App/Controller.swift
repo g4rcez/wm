@@ -60,6 +60,11 @@ final class AppController: HostBridge, @unchecked Sendable {
     @MainActor private var labelLook: LabelLook {
         LabelLook(settings: manager.settings.prefix.label, style: manager.settings.overlayStyle())
     }
+    @MainActor private lazy var expander = ExpandController(manager: manager, call: { [unowned self] function, call in
+        try await withCheckedThrowingContinuation { continuation in
+            host.expand(function: function, call) { continuation.resume(with: $0) }
+        }
+    }, notify: { [unowned self] text in onNotify(text, 3) })
     private let menuReader = MenuReader()
     @MainActor private lazy var menuPopup = MenuPopup()
     private lazy var host = LuaHost(bridge: self)
@@ -135,6 +140,7 @@ final class AppController: HostBridge, @unchecked Sendable {
         input.jump = jump
         input.selector = selector
         input.card = card
+        input.expander = expander
         switcher.chordFlags = { [unowned input = input!] in input.currentFlags }
         idleWatcher = IdleWatcher(emit: { [manager] name, payload in manager.events.emit(name, payload) }, isPaused: { [manager] in manager.isPaused })
         wallpaper = WallpaperSwitcher()
@@ -439,6 +445,8 @@ final class AppController: HostBridge, @unchecked Sendable {
                 picker.show(on: monitor.workArea, templates: manager.templates(of: id), current: manager.template(of: id), allowsGrid: manager.layoutKind(of: id) == .tiling)
                 return ok()
             }
+        case "expand":
+            return onMain { expandCommand(Array(args.dropFirst())) }
         case "cheatsheet":
             return cheatsheetCommand(Array(args.dropFirst()))
         case "list" where args.dropFirst().first == "binds":
@@ -535,6 +543,24 @@ final class AppController: HostBridge, @unchecked Sendable {
         return onMain {
             cheatsheet.toggle(binds: listedBinds().map(CheatBind.init), mode: manager.mode, style: manager.settings.overlayStyle())
             return ok()
+        }
+    }
+
+    /// `expand`, `expand on|off|toggle`, `expand list [--json]`, `expand search` and `expand run <trigger>`.
+    @MainActor private func expandCommand(_ words: [String]) -> ServerAnswer {
+        switch words.first {
+        case nil: return ok(expander.status())
+        case "on" where words.count == 1, "off" where words.count == 1, "toggle" where words.count == 1:
+            let isOn = words[0] == "toggle" ? !manager.settings.expand.options.enabled : words[0] == "on"
+            let answer = setSetting(["expand.enabled", String(isOn)])
+            return answer.exitCode == 0 ? ok("text expansion is \(isOn ? "on" : "off")\n") : answer
+        case "list":
+            if let bad = unknownOption(Set(words.dropFirst()), allowed: ["--json"], usage: "expand list") { return bad }
+            return ok(expander.summary(json: words.contains("--json")))
+        case "search" where words.count == 1: return expander.search().map { fail($0) } ?? ok()
+        case "run" where words.count == 2: return expander.run(trigger: words[1]).map { fail($0) } ?? ok()
+        case "run": return fail("expand run needs a trigger", 2, usage: "expand run", hint: "put it in quotes in a shell: wm expand run ';date'")
+        default: return fail("expand takes on, off, toggle, list, search or run", 2, usage: "expand")
         }
     }
 
@@ -741,6 +767,7 @@ final class AppController: HostBridge, @unchecked Sendable {
             return fail("\(error)")
         }
         manager.apply(settings: next, rules: manager.rules, workspaceLayouts: manager.workspaceLayouts, workspaceRules: manager.workspaceRules)
+        expander.configure()
         input.tap.setPointerTracking(next.focusFollowsMouse.enabled)
         bar.configure(enabled: next.bar.enabled, hideNative: next.menuBar.hideNative)
         sidebar.configure()
@@ -1096,6 +1123,7 @@ final class AppController: HostBridge, @unchecked Sendable {
             workspaceRules: loaded.workspaceRules)
         bar.configure(enabled: loaded.settings.bar.enabled, hideNative: loaded.settings.menuBar.hideNative)
         sidebar.configure()
+        expander.configure(loaded.expansions)
         MenuBarSpacing.apply(loaded.settings.menuBar.compact)
         applySystemShortcuts()
         input.tap.setPointerTracking(loaded.settings.focusFollowsMouse.enabled)

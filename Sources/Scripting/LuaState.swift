@@ -122,6 +122,24 @@ function wm.layout(name, fn)
   done(native.layout(name, fn))
 end
 
+-- Types `replace` in place of `trigger`: `wm.expand(";mail", "me@example.com")`. `replace` can be a function, which gets
+-- { trigger = ..., vars = ... } and returns the text. A table takes every key of a match.
+function wm.expand(trigger, replace, options)
+  local spec = {}
+  if type(trigger) == "table" then
+    expect(replace == nil and options == nil, "wm.expand takes one table, or a trigger, a replacement and options")
+    for key, value in pairs(trigger) do spec[key] = value end
+  else
+    expect(type(trigger) == "string", "wm.expand expects a trigger like ';mail', or a table")
+    expect(options == nil or type(options) == "table", "wm.expand: the options must be a table like { word = true }")
+    for key, value in pairs(options or {}) do spec[key] = value end
+    spec.trigger, spec.replace = trigger, replace
+  end
+  local fn
+  if type(spec.replace) == "function" then fn, spec.replace = spec.replace, nil end
+  done(native.expand(spec, fn))
+end
+
 function wm.on(event, filter, handler)
   if handler == nil then filter, handler = nil, filter end
   expect(type(event) == "string" and event ~= "", "wm.on expects an event name")
@@ -367,6 +385,7 @@ final class LuaState {
     fileprivate var workspaceRules: [String: WorkspaceRule] = [:]
     /// What `wm.config` set while `init.lua` ran, merged.
     fileprivate var luaConfig: [String: LuaValue] = [:]
+    fileprivate var expansions: [ExpandMatch] = []
     private var handlers: [Handler] = []
     /// The `seconds` of the handlers of the `idle` event.
     fileprivate var idleThresholds: [Double] = []
@@ -374,7 +393,7 @@ final class LuaState {
     /// The function of each running `wm.every` timer, by its id.
     fileprivate var timerRefs: [Int: Int32] = [:]
     fileprivate var lastTimer = 0
-    /// `wm.config`, `wm.bind`, `wm.mode`, `wm.rule`, `wm.workspace` and `wm.layout` work only while the config file runs.
+    /// `wm.config`, `wm.bind`, `wm.mode`, `wm.rule`, `wm.workspace`, `wm.layout` and `wm.expand` work only while the config file runs.
     fileprivate var loading = true
     /// True while the function of a `wm.layout` runs: it only computes.
     fileprivate var inLayout = false
@@ -505,6 +524,7 @@ final class LuaState {
             gestures: gestures, modeOptions: modeOptions, longPressTimeouts: longPressTimeouts,
             overrides: overrides, shortcutsImported: shortcutsImported, idleThresholds: idleThresholds.sorted())
         loaded.provenance = provenance
+        loaded.expansions = expansions
         return loaded
     }
 
@@ -545,6 +565,37 @@ final class LuaState {
             return .cells(try parseLayoutCells(readCells(L, count: request.count), count: request.count))
         } catch {
             return .failed("layout '\(request.name)': \(error)")
+        }
+    }
+
+    /// What the function of a `wm.expand` returned: text, a table with one of `text`, `html`, `markdown` and `image_path`, or nothing.
+    func expand(ref: Int32, _ call: ExpandCall) -> Result<ExpandContent?, ExpandError> {
+        let top = lua_gettop(L)
+        defer {
+            lua_settop(L, top)
+            flushBars()
+        }
+        lua_rawgeti(L, registryIndex, lua_Integer(ref))
+        let vars = call.values.mapValues { value -> LuaValue in
+            switch value {
+            case .text(let text): .string(text)
+            case .fields(let fields): .table(fields.mapValues(LuaValue.string))
+            }
+        }
+        pushValue(L, .table(["trigger": .string(call.trigger), "vars": .table(vars)]))
+        if let message = protectedCall(arguments: 1, results: 1) { return .failure(ExpandError(message)) }
+        do {
+            let value = try readValue(L, -1)
+            if value == .nil { return .success(nil) }
+            if let text = value.scalarText { return .success(.text(text)) }
+            let fields = try Fields(value, owner: "the result of the function", allowed: ["text", "html", "markdown", "image_path"])
+            let contents = [try fields.string("text").map(ExpandContent.text), try fields.string("html").map(ExpandContent.html),
+                            try fields.string("markdown").map(ExpandContent.markdown), try fields.string("image_path").map(ExpandContent.image)]
+                .compactMap(\.self)
+            guard contents.count == 1 else { throw ConfigError(message: "the function must return text, or a table with one of text, html, markdown and image_path") }
+            return .success(contents[0])
+        } catch {
+            return .failure(ExpandError("\(error)"))
         }
     }
 
@@ -651,7 +702,7 @@ final class LuaState {
         guard luaL_loadstring(L, prelude + "\n" + barPrelude + "\n" + barWidgets) == LUA_OK else { throw ConfigError(message: popError()) }
         let functions: [(String, lua_CFunction)] = [
             ("config", nativeConfig), ("bind", nativeBind), ("shortcuts", nativeShortcuts), ("gesture", nativeGesture), ("reset_mode", nativeResetMode), ("rule", nativeRule), ("workspace", nativeWorkspace),
-            ("layout", nativeLayout), ("in_layout", nativeInLayout),
+            ("layout", nativeLayout), ("expand", nativeExpand), ("in_layout", nativeInLayout),
             ("on", nativeOn), ("dispatch", nativeDispatch), ("query", nativeQuery), ("exec", nativeExec), ("log", nativeLog),
             ("every", nativeEvery), ("cancel", nativeCancel), ("spawn", nativeSpawn),
             ("bar_check", nativeBarCheck), ("bar_commit", nativeBarCommit), ("date", nativeDate),
@@ -1015,6 +1066,18 @@ private func nativeLayout(_ L: OpaquePointer?) -> Int32 {
         guard state.settings.scriptLayouts[name] == nil else { throw ConfigError(message: "wm.layout '\(name)' is already defined") }
         lua_pushvalue(L, 2)
         state.settings.scriptLayouts[name] = state.functionID(ref: luaL_ref(L, registryIndex))
+    }
+}
+
+private func nativeExpand(_ L: OpaquePointer?) -> Int32 {
+    reply(L, loadingOnly: "wm.expand") { state in
+        let spec = try readValue(L, 1)
+        var function: Int?
+        if lua_type(L, 2) == LUA_TFUNCTION {
+            lua_pushvalue(L, 2)
+            function = state.functionID(ref: luaL_ref(L, registryIndex))
+        }
+        state.expansions.append(try parseExpandMatch(spec, function: function))
     }
 }
 

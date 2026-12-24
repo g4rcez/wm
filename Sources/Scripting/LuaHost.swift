@@ -60,6 +60,14 @@ public final class LuaHost: @unchecked Sendable {
         }
     }
 
+    /// Runs the function of a `wm.expand` later on the Lua thread, and gives what it returned to `completion` on that thread.
+    public func expand(function id: Int, _ call: ExpandCall, completion: @escaping @Sendable (Result<ExpandContent?, ExpandError>) -> Void) {
+        queue.async { [self] in
+            guard let state = current, id >> 32 == state.generation else { return completion(.failure(ExpandError("the config was reloaded"))) }
+            completion(state.expand(ref: Int32(truncatingIfNeeded: id), call))
+        }
+    }
+
     /// Calls the `wm.on` handlers of `event` later on the Lua thread.
     public func fire(event: String, payload: [String: LuaValue]) {
         queue.async { [self] in

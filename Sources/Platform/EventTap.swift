@@ -32,7 +32,14 @@ public final class EventTap: @unchecked Sendable {
     /// Events that this process posts carry this tag, so the tap lets them through.
     public static let ownEventTag: Int64 = 0x574D
 
+    /// The tag of the fence, see `postFence`.
+    private static let fenceTag: Int64 = 0x574E
+    /// F20. Its key up alone does nothing in an app, when the tap is off. macOS drops the events of a code that is no key.
+    private static let fenceKeyCode = 90
+
     public var onKey: KeyHandler?
+    /// The fence came back: every event that was posted before `postFence` has gone through the tap.
+    public var onFence: (@MainActor () -> Void)?
     /// A key came up. Return `true` when its key down was used, so apps do not see a lone key up.
     public var onKeyUp: KeyUpHandler?
     public var onScroll: ScrollHandler?
@@ -73,6 +80,26 @@ public final class EventTap: @unchecked Sendable {
         event.setIntegerValueField(.eventSourceUserData, value: ownEventTag)
         if isRepeat { event.setIntegerValueField(.keyboardEventAutorepeat, value: 1) }
         event.post(tap: .cghidEventTap)
+    }
+
+    /// Posts an event that only this tap sees. Events keep their order, so it comes after the keys that were on their way.
+    public static func postFence() {
+        guard let event = makeKeyEvent(keyCode: fenceKeyCode, down: false) else { return }
+        event.setIntegerValueField(.eventSourceUserData, value: fenceTag)
+        event.post(tap: .cghidEventTap)
+    }
+
+    /// Types text that no key has to have: `text` is at most 20 UTF-16 units.
+    public static func post(text: String) {
+        let units = Array(text.utf16)
+        for down in [true, false] {
+            // The space bar: some apps drop an event whose key is the one of code 0.
+            guard let event = makeKeyEvent(keyCode: 49, down: down) else { return }
+            event.flags = []
+            event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+            event.setIntegerValueField(.eventSourceUserData, value: ownEventTag)
+            event.post(tap: .cghidEventTap)
+        }
     }
 
     /// One half of a press of a media key (`NX_KEYTYPE_*`): volume, brightness, play. Macs get these as system events, not as keys.
@@ -239,6 +266,10 @@ public final class EventTap: @unchecked Sendable {
             let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
             return onKey?(code, event.flags, isRepeat) == true ? nil : pass
         case .keyUp:
+            if event.getIntegerValueField(.eventSourceUserData) == Self.fenceTag {
+                onFence?()
+                return nil
+            }
             guard event.getIntegerValueField(.eventSourceUserData) != Self.ownEventTag else { return pass }
             let code = Int(event.getIntegerValueField(.keyboardEventKeycode))
             return onKeyUp?(code, event.flags) == true ? nil : pass

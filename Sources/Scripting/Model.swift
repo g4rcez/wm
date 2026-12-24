@@ -236,6 +236,8 @@ public struct ConfigProvenance: Sendable, Equatable {
 
 public struct LoadedConfig: Sendable {
     public var provenance = ConfigProvenance()
+    /// The matches of `wm.expand`.
+    public var expansions: [ExpandMatch] = []
     public var settings: Settings
     public var binds: [String: [Chord: BindAction]]
     public var sequences: [String: [[Chord]: BindAction]]

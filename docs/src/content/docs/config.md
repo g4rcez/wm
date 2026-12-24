@@ -46,6 +46,7 @@ To start from an example and change it in the browser, use the [Playground](/pla
 | `switcher` | `{ thumbnails = true, delay = 0.12, max_scale = 0.85 }` | |
 | `menubar` | `{ workspaces = "occupied", current = "{mode}:{name}", other = "{name}", separator = " ", modes = { tiling = "T" } }` | Menu bar icon; see [Features](/docs/features#menu-bar). `hide_native` and `compact` are for a [bar](/docs/bar#hide-the-menu-bar-of-macos). |
 | `bar` | `{ enabled = true }` | `enabled = false` turns the [bars](/docs/bar#turn-the-bar-off) off and keeps their config. |
+| `expand` | `{ enabled = true, backend = "auto", apps = {} }` | The options of `wm.expand`. See [Text expansion](/docs/expand#options). |
 | `prefix` | `{ menubar = true, label = { ... } }` | `menubar`: show "..." in the icon while a sequence waits. `label`: the key panel (below). |
 | `trackpad` | see Gestures | |
 | `appearance` | `{ style = "native", theme = "system", density = "comfortable" }` | See Appearance. |

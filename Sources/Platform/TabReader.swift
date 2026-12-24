@@ -12,14 +12,16 @@ public enum Subprocess {
     }
 
     /// What a program printed and how it ended. `status` is 127 when it cannot start; `exited` is `false` then, and when a
-    /// signal (the timeout) ended it.
-    public static func run(_ path: String, _ arguments: [String], timeout: TimeInterval) async -> (output: String, status: Int32, exited: Bool) {
+    /// signal (the timeout) ended it. `environment` is added to the one of wm.
+    public static func run(_ path: String, _ arguments: [String], environment: [String: String] = [:], directory: String? = nil, timeout: TimeInterval) async -> (output: String, status: Int32, exited: Bool) {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()
                 let pipe = Pipe()
                 process.executableURL = URL(fileURLWithPath: path)
                 process.arguments = arguments
+                if !environment.isEmpty { process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 } }
+                if let directory { process.currentDirectoryURL = URL(fileURLWithPath: directory) }
                 process.standardInput = FileHandle.nullDevice
                 process.standardOutput = pipe
                 process.standardError = FileHandle.nullDevice

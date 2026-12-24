@@ -43,6 +43,7 @@
 ---| "window pip" | "window pip on" | "window pip off" | "window pip off --all" | "window pip --corner=top-right"
 ---| "window sticky" | "zen" | "zen on" | "zen off"
 ---| "sidebar" | "sidebar open" | "sidebar close" | "sidebar toggle"
+---| "expand on" | "expand off" | "expand toggle" | "expand search"
 ---| "group remove" | "group focus next" | "group focus prev"
 ---| "window place 2 1" | "window place 2 2" | "window place 2+1 1" | "window place 2+1 2" | "window place 2+1 3" | "window move-to 0 0" | "window move-to 50% 50%"
 ---| "window snap left" | "window snap right" | "window snap top" | "window snap bottom" | "window snap center"
@@ -443,6 +444,29 @@
 ---@field enabled? boolean Keeps its value when missing.
 ---@field only_fully_visible? boolean The pointer focuses only windows that are fully on screen. Default false.
 
+---@class (exact) wm.ExpandConfig
+---@field enabled? boolean Default true. `wm expand toggle` changes it until the next reload.
+---@field backend? "auto"|"inject"|"clipboard" `auto` (default) types short text on one line and pastes the rest.
+---@field clipboard_threshold? integer Longer text is pasted. Default 100.
+---@field preserve_clipboard? boolean Give the clipboard its content back after a paste. Default true.
+---@field undo_backspace? boolean Backspace right after an expansion takes it back. Default true.
+---@field word_separators? string[] The characters that end a word.
+---@field max_regex_buffer_size? integer How many characters a `regex` sees, 1 to 1000. Default 50.
+---@field restore_clipboard_delay? number Milliseconds. Default 300.
+---@field paste_delay? number Milliseconds from a paste to the next key. Default 100.
+---@field pre_paste_delay? number Milliseconds. Default 10.
+---@field inject_delay? number Milliseconds between two pieces of typed text. Default 0.
+---@field key_delay? number Milliseconds between two key presses. Default 0.
+---@field apps? wm.ExpandApp[] Other options for some apps. The first entry that fits wins.
+
+--- Needs `app`, `title` or both.
+---@class (exact) wm.ExpandApp
+---@field app? string A regular expression for the bundle id or the path of the app.
+---@field title? string A regular expression for the title of the window.
+---@field enabled? boolean
+---@field backend? "auto"|"inject"|"clipboard"
+---@field clipboard_threshold? integer
+
 ---@class (exact) wm.WorkspacesConfig
 ---@field mode? wm.WorkspaceMode Default "emulated".
 ---@field max? integer The most workspaces there can be, 1 to 999.
@@ -476,6 +500,7 @@
 ---@field zen? wm.ZenConfig The zen mode: the focused window alone, centered.
 ---@field sidebar? wm.SidebarConfig The sidebar with the workspaces and the window groups (`wm sidebar`).
 ---@field bar? wm.BarConfig The bars of `wm.bar`: whether they show.
+---@field expand? wm.ExpandConfig The options of text expansion (`wm.expand`).
 ---@field floating? wm.FloatingConfig Floating windows: whether they open where the last one closed.
 ---@field keyboards? wm.KeyboardsConfig Which keyboards wm manages: `{ default = true, ["Keyboard name"] = false, ["046d:c52b"] = true }`. See `wm query keyboards`.
 ---@field overview? wm.OverviewConfig The overview (`wm overview`): all workspaces, one under the other.
@@ -926,6 +951,58 @@ function wm.workspace(name, spec) end
 ---@param name string Letters, digits, `-` and `_`, starting with a letter. Not the name of a built-in layout.
 ---@param fn fun(ctx: wm.LayoutContext): number[][]
 function wm.layout(name, fn) end
+
+--- What the function of a `wm.expand` gets.
+---@class wm.ExpandEvent
+---@field trigger string What was typed.
+---@field vars table<string, string|table<string, string>> The named groups of `regex`, and the values of `vars`. A form is a table with its fields.
+
+--- One of the fields.
+---@class (exact) wm.ExpandResult
+---@field text? string
+---@field html? string
+---@field markdown? string
+---@field image_path? string
+
+---@class (exact) wm.ExpandVar
+---@field name string Letters, digits and `_`. `{{name}}` in the text, `$WM_VAR_NAME` in a command.
+---@field type "shell"|"script"|"date"|"clipboard"|"random"|"choice"|"form"|"echo"|"match"|"global"
+---@field params? table See https://wm.garcez.dev/docs/expand#variables
+---@field inject_vars? boolean `false`: `{{name}}` in `params` stays as it is.
+---@field depends_on? string[]
+
+---@class (exact) wm.ExpandOptions
+---@field triggers? string[] Several triggers for one replacement.
+---@field vars? wm.ExpandVar[]
+---@field word? boolean Only as a whole word: `left_word` and `right_word` together.
+---@field left_word? boolean
+---@field right_word? boolean
+---@field propagate_case? boolean `Teh` gives `The` and `TEH` gives `THE`.
+---@field uppercase_style? "uppercase"|"capitalize"|"capitalize_words"
+---@field force_mode? "default"|"clipboard"|"keys" Paste or type, whatever the length.
+---@field force_clipboard? boolean
+---@field label? string The name in `wm expand search`.
+---@field search_terms? string[]
+
+--- One of `trigger`, `triggers` or `regex`, and one of `replace`, `html`, `markdown`, `image_path` or `form`.
+---@class (exact) wm.ExpandSpec : wm.ExpandOptions
+---@field trigger? string
+---@field regex? string Must match the end of what was typed. `(?P<name>...)` makes the variable `name`.
+---@field replace? string|fun(e: wm.ExpandEvent): string|number|wm.ExpandResult|nil
+---@field html? string
+---@field markdown? string
+---@field image_path? string
+---@field form? string The text with `[[field]]` for each field to ask for.
+---@field form_fields? table<string, table>
+
+--- Puts `replace` in the place of `trigger` when you type it, in any app: `wm.expand(";mail", "me@example.com")`. A function runs
+--- at that time and returns the text; without a result nothing is typed. `$|$` is where the cursor goes. A table takes every key.
+--- Only while the config file loads. See https://wm.garcez.dev/docs/expand
+---@overload fun(spec: wm.ExpandSpec)
+---@param trigger string
+---@param replace string|fun(e: wm.ExpandEvent): string|number|wm.ExpandResult|nil
+---@param options? wm.ExpandOptions
+function wm.expand(trigger, replace, options) end
 
 --- Runs `handler` when an event happens. The optional `filter` limits it to events with equal field values.
 ---@overload fun(event: "window_open", handler: fun(e: wm.WindowOpenEvent))

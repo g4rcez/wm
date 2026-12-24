@@ -537,6 +537,7 @@ public struct Settings: Sendable, Equatable {
     public var binds = BindSettings()
     public var zen = ZenSettings()
     public var sidebar = SidebarSettings()
+    public var expand = ExpandSettings()
     public var special = SpecialSettings()
     public var floating = FloatingSettings()
     public var keyboards = KeyboardSettings()

@@ -42,6 +42,7 @@ that macOS does not use itself.
   - [Finding and switching windows](#finding-and-switching-windows)
   - [Keyboard clicking, scrolling and text selection](#keyboard-clicking-scrolling-and-text-selection)
   - [Window tools](#window-tools)
+  - [Text expansion](#text-expansion)
   - [Scripting and automation](#scripting-and-automation)
   - [Reliability](#reliability)
   - [Editor and shell support](#editor-and-shell-support)
@@ -178,6 +179,11 @@ See [Features](https://wm.garcez.dev/docs/features).
 - **Window swallowing:** a program that you start in a terminal takes the place of the terminal window, and the terminal comes back when it closes.
 
 See [Layouts](https://wm.garcez.dev/docs/layouts) and [Features](https://wm.garcez.dev/docs/features).
+
+### Text expansion
+
+- **Expand what you type:** `wm.expand(";mail", "me@example.com")` in Lua, with functions, regular expressions, shell commands and
+  forms. See [Text expansion](https://wm.garcez.dev/docs/expand).
 
 ### Scripting and automation
 

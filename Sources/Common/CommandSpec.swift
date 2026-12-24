@@ -389,6 +389,19 @@ public let commandSections: [CommandSection] = [
             details: "A level above 0 also unmutes. A device without a volume of its own (an HDMI display, for one) cannot be set.",
             example: "wm volume 40"),
         CommandSpec(
+            "expand", "[on|off|toggle]", "", "Show the state of text expansion, or switch it.",
+            details: "Text expansion puts text in the place of a trigger that you type: the matches of `wm.expand` in the config. on, off and\ntoggle last until the next reload.",
+            example: "wm expand toggle"),
+        CommandSpec("expand list", "", "[--json]", "List the triggers of text expansion.", example: "wm expand list --json"),
+        CommandSpec(
+            "expand search", "", "", "Search the text expansions, and insert one.",
+            details: "A list with a filter over the labels, the triggers and the search terms. Return inserts the match in the app in front.",
+            example: "wm expand search"),
+        CommandSpec(
+            "expand run", "<trigger>", "", "Insert the replacement of a trigger.",
+            details: "It goes in the app in front, as if the trigger had just been typed. A text that matches a `regex` works too. In a shell, put\nthe trigger in quotes.",
+            example: "wm expand run ';date'"),
+        CommandSpec(
             "theme", "[list | set <name|none> | pick]", "", "Show, list, set or pick the color theme.",
             details: "A theme gives the colors of the bar, the overlays, the window border, the tab indicator and the hints\nthat the config does not set. `pick` opens the picker; `none` goes back to the colors of the config alone.\nThe choice is kept in $XDG_STATE_HOME/wm/theme and survives a restart.",
             example: "wm theme set catppuccin-mocha"),

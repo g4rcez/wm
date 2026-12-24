@@ -64,6 +64,8 @@ final class InputRouter {
     var jump: JumpController?
     var selector: SelectController?
     var card: CardController?
+    /// Set by the app: text expansion sees the keys that go to the app in front, and takes them all while its form or list is open.
+    var expander: ExpandController?
     /// While set (the Shortcuts window records a shortcut), every key press goes to this closure and nothing else: no bind, remap
     /// or sequence runs, and the app under the window does not see the key. The hyper key counts, as in any chord.
     var capture: ((Chord) -> Void)?
@@ -92,7 +94,13 @@ final class InputRouter {
     func start() -> Bool {
         tap.onKey = { [unowned self] code, flags, isRepeat in
             if !isRepeat { card?.keyDown() }
-            let used = handleKey(code, flags, isRepeat: isRepeat)
+            var used = handleKey(code, flags, isRepeat: isRepeat)
+            if used || overlayIsOpen {
+                expander?.reset()
+            } else if expander?.keyDown(code, flags) == true {
+                overlayHeld.insert(code)
+                used = true
+            }
             // Only the keys that a bind or a remap used, never the other keys: this is not a key logger. It shows whether wm sees the keys.
             if used, !isRepeat, Self.logsUsedKeys {
                 Log.write(.debug, "key \(code) with flags \(flags.rawValue) was used by a bind or a remap (tap at \(tap.level.rawValue))", source: "input")
@@ -116,6 +124,7 @@ final class InputRouter {
         }
         // The key ups of the hyper key are lost while the tap is off, and a hyper key that stays down would eat every key.
         tap.onReenabled = { [unowned self] in resetHeldKeys() }
+        tap.onFence = { [unowned self] in expander?.fencePassed() }
         tap.onButton = { [unowned self] isDown in manager.mouseButton(isDown: isDown) }
         tap.onMouse = { [unowned self] event in
             if let pick = pickDone, event.kind == .down {
@@ -129,6 +138,7 @@ final class InputRouter {
                 return true
             }
             if event.kind == .down {
+                expander?.reset()
                 switcher?.pointerPressed(at: event.location)
                 hints?.pointerPressed()
                 scroller?.pointerPressed()
@@ -226,7 +236,7 @@ final class InputRouter {
 
     private var overlayIsOpen: Bool {
         hints?.isOpen == true || scroller?.isOpen == true || jump?.isOpen == true || selector?.isOpen == true || card?.isOpen == true
-            || palette?.isOpen == true || switcher?.isOpen == true || picker?.isOpen == true || cheatsheet?.isOpen == true
+            || expander?.isOpen == true || palette?.isOpen == true || switcher?.isOpen == true || picker?.isOpen == true || cheatsheet?.isOpen == true
     }
 
     /// The open panel (hints, scroll, select, palette, switcher, template picker) takes the key. `nil` when no panel is open.
@@ -236,6 +246,7 @@ final class InputRouter {
         if let jump, jump.isOpen { return jump.handleKey(key, flags: flags) }
         if let selector, selector.isOpen { return selector.handleKey(key, flags: flags) }
         if let card, card.isOpen { return card.handleKey(key, flags: flags) }
+        if let expander, expander.isOpen { return false }
         if let palette, palette.isOpen { return palette.handleKey(key, flags: flags) }
         if let switcher, switcher.isOpen { return switcher.handleKey(key, flags: flags) }
         if let picker, picker.isOpen { return picker.handleKey(key) }
@@ -555,6 +566,7 @@ final class InputRouter {
     private func resetHeldKeys() {
         hyperDown = false
         overlayHeld = []
+        expander?.reset()
         tracker.reset()
         for timer in longPressTimers.values { timer.invalidate() }
         longPressTimers = [:]

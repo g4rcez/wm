@@ -1,0 +1,140 @@
+---
+title: "Text expansion"
+description: "Type a trigger and wm puts text in its place: text, a Lua function, a command or a form."
+group: Features
+order: 3
+---
+Type `;mail`, and wm puts your address in its place, in any app. The matches are in the Lua config.
+
+```lua
+wm.expand(";mail", "me@example.com")
+wm.expand("teh", "the", { word = true, propagate_case = true })
+wm.expand(";up", function() return wm.date("yyyy-MM-dd") end)
+```
+
+- A trigger works as soon as its last character is typed. The text is then deleted and the replacement goes in.
+- Keys that you type while the replacement goes in come after it. For a slow command they wait up to 1 second.
+- Backspace right after an expansion takes it back and gives you the trigger again.
+- `$|$` in a replacement is where the cursor goes: `"[$|$](https://)"`.
+- While a password field has the keyboard (Secure Input), wm sees no keys and expands nothing.
+- wm keeps only the last characters you typed, in memory. It never writes what you type to the log.
+
+## Lua functions
+
+`replace` can be a function. It runs when the trigger matches, and what it returns goes in the app.
+
+```lua
+-- ;d[3] is the date in 3 days.
+wm.expand {
+  regex = ";d\\[(?P<days>-?\\d+)\\]",
+  label = "Date in N days",
+  replace = function(e)
+    return wm.date("dd/MM/yyyy", os.time() + tonumber(e.vars.days) * 86400)
+  end,
+}
+
+-- Without a result the trigger goes away and nothing is typed: a trigger can be a command.
+wm.expand(";tile", function() wm.dispatch("layout set tiling") end)
+```
+
+- `e.trigger` is what was typed. `e.vars` has the named groups of the regex and the [variables](#variables); a form is a table: `e.vars.form.name`.
+- Return text, or a table with one of `text`, `html`, `markdown` and `image_path`.
+- A function has 2 seconds. When it fails, the trigger comes back and the error is in `wm logs`.
+
+## Match keys
+
+They work in the table of `wm.expand` and in its options: `wm.expand(trigger, replace, options)`.
+
+| Key | Meaning |
+|---|---|
+| `trigger`, `triggers` | The text to type, or a list of them. |
+| `regex` | A regular expression, in place of a trigger. It must match the end of what was typed (the last 50 characters). `(?P<name>...)` makes the variable `name`. |
+| `replace` | The text, or a [function](#lua-functions). |
+| `html`, `markdown`, `image_path` | Rich text or a picture, in place of `replace`. They are pasted. |
+| `form`, `form_fields` | A form whose text is the replacement: `"Dear [[name]],"`. |
+| `vars` | The variables of the text, see below. |
+| `word`, `left_word`, `right_word` | Only as a whole word, or only at its start or its end. The character that ends the word stays. |
+| `propagate_case` | `Teh` gives `The` and `TEH` gives `THE`. |
+| `uppercase_style` | What `TEH` gives: `uppercase`, `capitalize` or `capitalize_words`. |
+| `force_mode` | `clipboard` pastes, `keys` types. Paste code: an app with smart quotes changes `"` in typed text. `force_clipboard = true` pastes too. |
+| `label`, `search_terms` | The name in the list of `wm expand search`, and more words to find it. |
+
+When several matches have the same trigger, wm shows a list to choose from.
+
+## Variables
+
+A variable gets its value when the trigger matches. `{{name}}` puts it in the text, and in the parameters of the variables after it.
+
+```lua
+wm.expand {
+  trigger = ";url",
+  replace = "{{clean}}",
+  vars = {
+    { name = "clipboard", type = "clipboard" },
+    { name = "clean", type = "shell", params = { cmd = 'my-cleaner "$WM_VAR_CLIPBOARD"' } },
+  },
+}
+```
+
+| Type | `params` |
+|---|---|
+| `shell` | `cmd`, `shell` (`sh`, `bash`, `zsh`, `fish`, `nu`, `pwsh`; default your login shell), `trim` |
+| `script` | `args`: the program and its arguments; `trim` |
+| `date` | `format` (as in `strftime`: `%d/%m/%Y`), `offset` in seconds, `locale`, `tz` |
+| `clipboard` | |
+| `random` | `choices` |
+| `choice` | `values`: text, or `{ id, label }`. A list opens. |
+| `form` | `layout` with `[[field]]`, and `fields`: `{ type = "choice", values = { ... } }`, `{ multiline = true }`, `default` |
+| `echo` | `echo` |
+| `match` | `trigger`: the text of another match |
+
+- A command gets every variable before it in its environment: `$WM_VAR_CLIPBOARD`, `$WM_VAR_N` for a group `N`, `$WM_VAR_FORM_NAME` for a field of a form. The names of Espanso (`$ESPANSO_N`) work too, for scripts that use them.
+- **Use these in a command, in double quotes, and not `{{clipboard}}`.** `{{...}}` becomes part of the command itself, so a copied text such as `$(rm -rf ~)` would run.
+- A command runs with the `PATH` of your login shell (`.zprofile`, not `.zshrc`), in your home folder, and is stopped after 30 seconds.
+- When a command fails, or you cancel a form, the trigger comes back.
+- Starting a program takes 50 ms or more, and a Lua function takes none. For a date, a UUID or a small change to the text, use a [function](#lua-functions). `wm logs` says how long each text took (source `expand`, at debug level).
+
+## Commands
+
+| Command | Effect |
+|---|---|
+| `wm expand` | Whether it is on, and how many matches there are. |
+| `wm expand on`, `off`, `toggle` | Turns text expansion on or off until the next reload. |
+| `wm expand list [--json]` | Every match. |
+| `wm expand search` | A list to search; Return inserts the match in the app in front. |
+| `wm expand run ';mail'` | Inserts the replacement of a trigger. |
+
+```lua
+wm.bind("hyper-e", "expand search")
+wm.bind("hyper-shift-e", "expand toggle")
+wm.bind("hyper-u", "expand run ;uuid")
+```
+
+A `wm://` URL cannot run `expand`, because a match can run a command.
+## Options
+
+```lua
+wm.config {
+  expand = {
+    backend = "auto",
+    apps = {
+      { app = "com.apple.Terminal", backend = "inject" },
+      { title = "Vault", enabled = false },
+    },
+  },
+}
+```
+
+| Key of `expand` | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | `false` turns text expansion off. |
+| `backend` | `"auto"` | `auto` types text on one line of up to `clipboard_threshold` characters, and pastes the rest. `inject` always types and `clipboard` always pastes. |
+| `clipboard_threshold` | `100` | |
+| `preserve_clipboard` | `true` | After a paste, the clipboard gets its content back. |
+| `undo_backspace` | `true` | Backspace right after an expansion takes it back. |
+| `word_separators` | space, tab, Return, `,` `.` `?` `!` | The characters that end a word. |
+| `max_regex_buffer_size` | `50` | How many characters a `regex` sees. |
+| `paste_delay` | `100` | Milliseconds from a paste to the next key. A web page pastes a moment after Cmd-V, and a key that comes too soon would go before the text. |
+| `restore_clipboard_delay` | `300` | Milliseconds from a paste to the moment that the clipboard gets its content back. Your keys do not wait for it. |
+| `pre_paste_delay`, `inject_delay`, `key_delay` | `10`, `0`, `0` | Milliseconds before a paste, between two pieces of typed text and between two key presses. Raise them for an app that loses keys. |
+| `apps` | `{}` | Other options for some apps: `enabled`, `backend` and `clipboard_threshold`. `app` is a regular expression for the bundle id or the path, `title` one for the window title. The first entry that fits wins. |

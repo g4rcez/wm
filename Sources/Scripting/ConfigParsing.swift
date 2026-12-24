@@ -206,7 +206,7 @@ let topLevelConfigKeys = [
     "layout", "workspaces", "gaps", "animations", "border", "dim", "pip", "hud", "card", "focus_follows_mouse", "mouse_follows_focus",
     "start_at_login", "pause_on_builtin_display", "wrap_focus", "mouse", "trackpad", "workspace_back_and_forth", "tiling", "scrolling", "switcher", "prefix", "url",
     "tab_indicator", "binds", "zen", "special", "overview", "hints", "select", "keyboards", "floating", "master",
-    "commands", "menubar", "swallow", "urgent", "appearance", "sidebar", "bar",
+    "commands", "menubar", "swallow", "urgent", "appearance", "sidebar", "bar", "expand",
 ]
 
 private let appearanceKeys = [
@@ -594,6 +594,8 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
         if let side = try sidebar.choice("side", SidebarSettings.Side.self) { settings.sidebar.side = side }
         if let width = try sidebar.number("width", min: SidebarSettings.minWidth, max: SidebarSettings.maxWidth) { settings.sidebar.width = width }
     }
+
+    if let expand = try top.table("expand", allowed: expandConfigKeys) { try parseExpandSettings(expand, into: &settings.expand) }
 
     if let url = try top.table("url", allowed: ["allow"]), let allow = try url.strings("allow") {
         settings.urlAllow = allow
