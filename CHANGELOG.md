@@ -12,6 +12,7 @@ refuses to release while `Unreleased` is empty.
 - **Text expansion.** Type a trigger and wm puts text in its place, in any app. `wm.expand(";mail", "me@example.com")` in Lua takes
   text or a function. A trigger can be a regular expression, and a match can run shell commands and scripts, ask with a form or a
   list, and use dates and the clipboard. New commands: `wm expand`, `expand list`, `expand search` and `expand run`.
+  See [Text expansion](https://wm.garcez.dev/docs/expand).
 - **`wm migrate espanso`** turns the YAML files of Espanso into `expand.lua`, with packages, imports, global variables and options.
   See [Text expansion](https://wm.garcez.dev/docs/expand#move-from-espanso).
 
@@ -19,11 +20,13 @@ refuses to release while `Unreleased` is empty.
 
 - **`layout stack tabs` makes tabs from two columns in the scrolling layout.** On a column with one window it takes in the column
   before it, or the next one. Before, nothing showed until another window joined the column.
+  See [Tab groups](https://wm.garcez.dev/docs/layouts#tab-groups).
 
 ### Fixed
 
 - **Maximized windows can be grouped.** They stay maximized as tabs, in scrolling and in tiling, and maximize is for the whole group.
   Before, `focus tab` and the tab indicator did not work in a maximized column, and grouping ended the maximize in tiling.
+  See [Tab groups](https://wm.garcez.dev/docs/layouts#tab-groups).
 - **The first window of an app that has just started is always seen.** An app that was slow to answer at its start was asked only
   once, so its windows stayed out of the layout until something else changed.
 
@@ -34,12 +37,14 @@ refuses to release while `Unreleased` is empty.
 - **Tab groups in the tiling layout**: several windows share one tile, and one shows. `layout stack join <side>` makes the window a
   tab of the tile on that side, `layout stack leave <side>` gives it its own tile again, and `layout stack tabs` groups a tile with
   the tiles that share its split, or splits the group. `tab_indicator` shows the tabs. Moving, resizing, rotating, balancing and
-  tile patterns see a group as one tile.
+  tile patterns see a group as one tile. See [Tab groups](https://wm.garcez.dev/docs/layouts#tab-groups).
 - **`focus tab <next|prev|1-9>`** goes to another tab, in a tab group of tiling and in a tabbed column of scrolling.
+  See [Tab groups](https://wm.garcez.dev/docs/layouts#tab-groups).
 - **Layouts written in Lua**: `wm.layout("columns", function(ctx) ... end)` returns one cell for each window, and the name works in
   `wm.config`, `wm.workspace`, `wm.rule`, `layout set` and `exec --layout`. `layout master count` and `ratio` change two numbers that the
   function gets. It runs in the background with a limit of 50 milliseconds, so it never blocks wm. An older wm cannot read a saved
   state that has such a layout: it keeps a copy and starts with a fresh layout.
+  See [Your own layout](https://wm.garcez.dev/docs/layouts#your-own-layout).
 
 ### Changed
 
@@ -62,11 +67,12 @@ refuses to release while `Unreleased` is empty.
 ### Added
 
 - **`hints.scroll_border_width`** sets the width of the border in scroll mode, 1 to 20 points (default 3).
+  See [Hints](https://wm.garcez.dev/docs/features#hints).
 
 ### Changed
 
 - **The border of scroll mode has your accent color**: `appearance.accent`, else the accent of the theme. Before, it took the blue
-  of the theme. `hints.area` still sets another color.
+  of the theme. `hints.area` still sets another color. See [Hints](https://wm.garcez.dev/docs/features#hints).
 - **Scroll mode shows only a border around the active area.** The blue tint over its content is gone, so the text stays easy to
   read.
 
@@ -88,28 +94,36 @@ refuses to release while `Unreleased` is empty.
   line in `init.lua`, and again when you save it. It holds the keys of `wm.config`, `[[rule]]` (a `wm.rule`) and
   `[[workspace]]` (a `wm.workspace`). `init.lua` wins over the file: its `wm.config` keys replace the ones of the file, its
   rules come first and its workspaces are not changed. An error names the file and the line.
+  See [settings.toml](https://wm.garcez.dev/docs/config#settingstoml).
 - **Settings window** (**Settings…** in the wm menu, ⌘, or `wm settings [page]`, `wm://settings/<page>`). It changes the
   settings of `wm.config` with switches, sliders and pickers (General, Layout, Appearance, Animations, Mouse & Trackpad), the
   rules on cards (drag an app onto a workspace or onto Floating), and the monitor, layout and `launch` apps of each workspace.
   Each change is saved at once in `settings.toml`. A setting that `init.lua` sets has a lock.
+  See [The Settings window](https://wm.garcez.dev/docs/config#the-settings-window).
 - **`wm config show|get|set|reset|path`** read and write that file, and check the value like `init.lua` does. They keep the
   comments, and say when `init.lua` sets the same key. `wm set` still lasts until the next reload only.
+  See [settings.toml](https://wm.garcez.dev/docs/config#settingstoml).
 - **`wm rules list|add|remove`** and **`wm workspaces list|assign|launch|clear`** edit the rules and workspaces of the file.
+  See [settings.toml](https://wm.garcez.dev/docs/config#settingstoml).
 - **`wm window card`** dims the window under the pointer and shows a card with the keys that act on it: a digit sends it to a
   workspace, `+` to an empty one, `f` floats it, `s` makes it sticky, `m` maximizes it, `p` shows it as a picture and an arrow
   swaps it. `card = { hold = "alt-shift" }` opens it when you hold those modifiers alone.
+  See [Window card](https://wm.garcez.dev/docs/features#window-card).
 - **Workspace HUD (`hud`).** A card on the monitor that changes workspace, with the name of the workspace and the icons of its
   apps, or a small picture of the layout (`style = "layout"`). Off by default. A right click on an icon floats or tiles the app,
   or makes it always open on that workspace, as a rule in `settings.toml`.
+  See [Workspace HUD](https://wm.garcez.dev/docs/features#workspace-hud).
 - **`wm window send-tab workspace <name>`** moves the active tab of a window (Safari, Finder, Terminal, Ghostty, Chrome and
   other apps with native tabs) to a workspace, as a window of its own. **`wm app send <app> workspace <name>`** moves every
   window of an app. Both keep the view where it is; `--follow` shows the workspace.
+  See [Command line](https://wm.garcez.dev/docs/cli).
 - **`wm pause` and `wm resume`** stop and start tiling. The windows stay where they are, the windows that wm hid come back on
   screen, and `wm resume` puts everything back. The menu bar icon shows `paused`, and its menu has Pause Tiling and Resume
   Tiling. **`pause_on_builtin_display`** pauses wm by itself while only the laptop screen is connected. New events:
-  `tiling_paused` and `tiling_resumed`.
+  `tiling_paused` and `tiling_resumed`. See [Pause](https://wm.garcez.dev/docs/features#pause).
 - **`launch` for a workspace** (`wm.workspace("3", { launch = { "Slack" } })`): the apps that do not run start when wm starts, and
   their first window opens on that workspace without taking the focus.
+  See [Workspace rules](https://wm.garcez.dev/docs/config#workspace-rules).
 
 ## 1.2.7 - 2026-12-15
 
@@ -138,6 +152,7 @@ refuses to release while `Unreleased` is empty.
 - **`wm select` takes `Cmd+V` in the search.** The text of the clipboard goes to the end of the search and the screen is searched for
   it, at once. New lines, tabs and runs of spaces in the pasted text become one space, so a text that was copied from a few lines
   is found across them, and the search is cut at 200 characters. Before, `Cmd+V` ended the mode.
+  See [Hints](https://wm.garcez.dev/docs/features#hints).
 
 ### Fixed
 
@@ -181,7 +196,7 @@ refuses to release while `Unreleased` is empty.
 - **Directional focus reaches floating windows.** `wm focus left|right|up|down` used to walk only the tiled windows, so a dialog
   or a palette could not be reached with the keyboard. Floating windows now come after every tiled window, in a fixed order (by
   window id, because floating windows overlap and move). `right` and `down` go from the last tiled window to the first floating
-  one, `left` and `up` go back, and `--wrap` goes around at the ends.
+  one, `left` and `up` go back, and `--wrap` goes around at the ends. See [Floating](https://wm.garcez.dev/docs/layouts#floating).
 
 ### Fixed
 
@@ -199,11 +214,12 @@ refuses to release while `Unreleased` is empty.
   one that the tag points to, so you can check that an installed wm is the release you meant (`git rev-parse v1.2.2`). A build with
   changes that are not committed says `-dirty`. `wm daemon status` shows the commit of the running daemon too, so you can tell an
   old daemon from the new build before `wm daemon reload`. A release now stops unless the packed app and the Homebrew formula
-  name exactly the new version.
+  name exactly the new version. See [Releases and signing](https://wm.garcez.dev/docs/development#releases-and-signing).
 
 - **`wm window center-all` brings every window back to the middle of the screen.** Every window of every workspace comes to the
   workspace of the focused monitor, floats, keeps its size and goes to the middle of that monitor. It works with no window in
   focus, so it is the way back when windows went missing. `wm workspace float-all off` tiles them again.
+  See [Floating](https://wm.garcez.dev/docs/layouts#floating).
 
 ### Fixed
 
@@ -243,11 +259,13 @@ refuses to release while `Unreleased` is empty.
   3 or 4 finger swipe that macOS also uses (Mission Control, App Exposé, switching Spaces) does nothing in wm now, instead of
   both acting on it. On a Mac with the default settings that is every built-in swipe. Turn the macOS gesture off in System
   Settings > Trackpad > More Gestures to use it in wm. `wm doctor` and `wm list binds` show which swipes are off.
+  See [Swipes that macOS uses](https://wm.garcez.dev/docs/config#swipes-that-macos-uses).
 - **`wm://` URLs run only the commands that move the view, the focus and the layout.** Any other command, `window close` and
-  `focus app --launch` need `url = { allow = { ... } }` in the config.
+  `focus app --launch` need `url = { allow = { ... } }` in the config. See [URL scheme](https://wm.garcez.dev/docs/cli#url-scheme).
 - **`layout balance` in the scrolling layout** also gives the windows of a stack the same height and puts the vertical zone
   back to its configured width.
 - **Window titles stay out of the log** unless `WM_LOG_LEVEL=debug` is set on purpose; the log says how long a title is.
+  See [Logs](https://wm.garcez.dev/docs/cli#logs).
 - **`wm config check` runs no program and changes no file**: `os.execute`, `io.popen`, file writes and native modules are
   off while a config is only checked.
 - Tiling a sticky window ends sticky. Minimizing a window ends its fullscreen.
@@ -260,33 +278,46 @@ refuses to release while `Unreleased` is empty.
 
 - **A status bar on any screen edge**, configured in Lua with `wm.bar`: widgets for workspaces, the front app, clock,
   battery, volume, Wi-Fi, the menu bar icons and more, plus your own. `menubar.hide_native` covers the menu bar of macOS.
+  See [Bar](https://wm.garcez.dev/docs/bar).
 - **The bar keeps clear of the notch.** Nothing of a top bar goes under it: the center group joins the right one, and
-  what does not fit right of the notch goes on at its left.
+  what does not fit right of the notch goes on at its left. See [The notch](https://wm.garcez.dev/docs/bar#the-notch).
 - **The tray of the bar shows 5 icons**, and the others are in a dropdown. `bar:tray { limit = n }` sets the number.
+  See [Tray](https://wm.garcez.dev/docs/bar#tray).
 - **`bar = { enabled = false }`** turns the bar off and keeps its config. `wm set bar.enabled` switches it until the next
-  reload.
+  reload. See [Turn the bar off](https://wm.garcez.dev/docs/bar#turn-the-bar-off).
 - **A month calendar** under the clock of the bar (`wm calendar`), with your events and the holidays. Needs Calendar access.
+  See [Calendar](https://wm.garcez.dev/docs/bar#calendar).
 - **Color themes** with a picker: `wm theme pick|list|set`. Colors that your config sets still win.
+  See [Themes](https://wm.garcez.dev/docs/bar#themes).
 - **A sidebar** (`wm sidebar`) with the workspaces and the windows of the focused one, sorted into **named groups**
   (`wm group`). Drag windows onto it to group them or to send them to a workspace.
+  See [Sidebar and window groups](https://wm.garcez.dev/docs/sidebar).
 - **Grid layout**: every window gets the same size, in rows (`wm layout set grid`).
+  See [Grid](https://wm.garcez.dev/docs/layouts#grid).
 - **Scrolling layout strips:** `wm layout strip orientation|side` and `wm focus strip`.
+  See [Two strips](https://wm.garcez.dev/docs/layouts#two-strips).
 - **Native window animations** (`animations.windows.native`, off by default): each app draws its own moves.
+  See [Native moves](https://wm.garcez.dev/docs/config#native-moves).
 - **Lua:** `wm.every`, `wm.cancel`, `wm.spawn`, `wm.date`, `wm.theme`, the `volume` and `tray` queries, and events for apps,
-  wake, volume, the menu bar and window groups.
+  wake, volume, the menu bar and window groups. See [Lua API](https://wm.garcez.dev/docs/lua-api).
 - `wm menu apple` and `wm menu wm` show the Apple menu and the menu of wm.
+  See [Menu anywhere](https://wm.garcez.dev/docs/features#menu-anywhere).
 - The palette groups its rows into sections and shows the selected action in a bottom bar.
+  See [Palette](https://wm.garcez.dev/docs/features#palette).
 - **Smooth window moves with pictures** (`animations.windows.pictures`, off by default): wm slides pictures of the windows at the
   rate of the display and moves the real windows once, underneath. Needs Screen Recording.
+  See [Smooth moves with pictures](https://wm.garcez.dev/docs/config#smooth-moves-with-pictures).
 - `WM_DEBUG=1` makes `wm daemon status` show how long wm's own work and the relayouts took during the last animation.
+  See [Common problems](https://wm.garcez.dev/docs/troubleshooting#common-problems).
 - **A space opens while a window is dragged.** Drag a tiled window by its title bar (or with `mouse.move_modifier`): its
   neighbours move aside live and a placeholder shows the slot. Near a side of another window it goes beside it, on its middle
   the two swap, at a screen edge it takes that side. Tiling, scrolling and master. `mouse = { move_preview = false }` turns it
-  off.
+  off. See [Mouse](https://wm.garcez.dev/docs/features#mouse).
 - **A dragged window shrinks to a picture** with `mouse.move_modifier`, and springs into its slot on the drop
-  (`mouse.drag_picture`).
+  (`mouse.drag_picture`). See [Mouse](https://wm.garcez.dev/docs/features#mouse).
 - **Floating windows:** a drop beside another floating window lines it up; Cmd on the middle of one makes a group of tabs
   (`wm window group next|prev`, `wm window ungroup`); with the move modifier, screen edges and corners snap it.
+  See [Mouse](https://wm.garcez.dev/docs/features#mouse).
 
 ### Fixed
 
@@ -312,3 +343,36 @@ refuses to release while `Unreleased` is empty.
 - With focus-follows-mouse, the window in front gets the focus where windows overlap (a floating window over a tile).
 - The floating windows of a hidden workspace move along when it shows on another monitor, and a workspace switch that moves
   them is no step of `layout undo`.
+
+## 1.1.0 - 2026-11-25
+
+### Added
+
+- **`wm doctor fix` repairs known problems.** It starts or restarts wm, sets the login item, ejects a disk image that holds a wm with
+  another signature and removes a stale Accessibility entry before it asks again. `--dry-run` only says what it would do. It never
+  edits your config. See [wm doctor fix](https://wm.garcez.dev/docs/troubleshooting#wm-doctor-fix).
+- **Doctor in a window**, for use without a terminal: **Doctor…** in the wm menu or `wm doctor show` shows the same checks, with a
+  Fix Problems button. See [Without a terminal](https://wm.garcez.dev/docs/troubleshooting#without-a-terminal).
+- `wm doctor` also warns about a hidden menu bar icon, another copy of wm.app with another signature and another window manager.
+  See [Troubleshooting](https://wm.garcez.dev/docs/troubleshooting).
+
+### Fixed
+
+- **`wm daemon stop` waits until wm has quit.** A start or a reload right after it could fail and leave wm stopped.
+
+## 1.0.0 - 2026-11-25
+
+### Added
+
+- **wm starts to listen for keys as soon as you grant Accessibility**, without a restart, and stops when you remove the permission.
+  See [Permissions](https://wm.garcez.dev/docs/getting-started#permissions).
+
+### Changed
+
+- **Releases are signed with a Developer ID and notarized by Apple.** An upgrade from 0.5.1 or older asks for the permissions once
+  more. See [Signing](https://wm.garcez.dev/docs/getting-started#signing).
+
+### Fixed
+
+- **`layout balance` writes the size and the position of every tiled window again**, also when the layout was balanced already, so
+  a window that you or its app resized goes back in its place.
