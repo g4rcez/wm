@@ -42,6 +42,7 @@ SESSIONS         session save <name> | open <name> [--no-launch] | list [--json]
 DAEMON           daemon start | stop | status | reload | version
 EDITOR           lsp [--write] [--force]
 CONFIG           init [template] [--mod=<alt|cmd|ctrl|hyper>] [--lua] [--force]
+                 migrate espanso [folder] [--dry-run] [--force]
                  config check [path] | config show [--json] | config get <key> [--json] | config set <key> <value> | config reset <key> | config path
                  rules list [--json] | rules add --app <app> [--title <re>] [--workspace <w>] [--float] [--tile] ... | rules remove <number> | rules remove --app <app>
                  workspaces list [--json] | workspaces assign <name> <monitor> | workspaces launch <name> <app>... [--clear] | workspaces clear <name>
@@ -69,7 +70,8 @@ Options for every command:
 - `wm skills` prints a `SKILL.md` that teaches an AI agent to use wm, built from the same table as `wm help`: `mkdir -p ~/.claude/skills/wm && wm skills > ~/.claude/skills/wm/SKILL.md`.
 - `wm daemon reload` loads the config again. When the running wm is another build than this `wm`, it stops it and starts the new one instead, then prints `wm restarted: <old> -> <new>`. Versions after 1.2.5 do this by themselves after `brew upgrade wm`: the daemon sees that its files were replaced and restarts from the new build, so the command is only for loading the config. The upgrade from 1.2.5 or older stops the old wm instead (it cannot restart itself): `wm daemon start` once. The release is signed with the same certificate, so the permissions stay. `wm daemon start` on a stale wm says so and points to `reload`.
 - `wm daemon stop` returns when wm has quit, after it has put the windows back, so `wm daemon stop && wm daemon start` restarts it. It fails when wm does not quit within 10 seconds. `wm daemon start` tries again for a few seconds when macOS cannot open wm yet.
-- `doctor`, `config`, `rules`, `workspaces list|assign|launch|clear`, `lsp`, `init`, `skills` and `completion` need no daemon.
+- `wm migrate espanso` makes `expand.lua` from the YAML files of Espanso. See [Text expansion](/docs/expand#move-from-espanso).
+- `doctor`, `config`, `migrate`, `rules`, `workspaces list|assign|launch|clear`, `lsp`, `init`, `skills` and `completion` need no daemon.
 
 ## Output
 

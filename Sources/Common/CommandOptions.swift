@@ -70,6 +70,10 @@ public let commandOptions: [String: [CommandOption]] = [
         CommandOption("-o, --output=<otel|json>", "Text in the OpenTelemetry log model (default), or one JSON object per line."),
     ],
     "daemon status": [CommandOption("--json", "Print JSON for scripts.")],
+    "migrate espanso": [
+        CommandOption("--dry-run", "Print the Lua, and change nothing."),
+        CommandOption("--force", "Replace an expand.lua that is there already."),
+    ],
     "expand list": [CommandOption("--json", "Print the matches as JSON for scripts.")],
     "animations": [CommandOption("--json", "Print the animations and their state as JSON for scripts.")],
     "doctor": [CommandOption("--json", "Print the checks as JSON for scripts.")],

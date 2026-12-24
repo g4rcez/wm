@@ -1,10 +1,10 @@
 ---
 title: "Text expansion"
-description: "Type a trigger and wm puts text in its place: text, a Lua function, a command or a form."
+description: "Type a trigger and wm puts text in its place: text, a Lua function, a command or a form. With a migration from Espanso."
 group: Features
 order: 3
 ---
-Type `;mail`, and wm puts your address in its place, in any app. The matches are in the Lua config.
+Type `;mail`, and wm puts your address in its place, in any app. The matches are in the Lua config; `wm migrate espanso` [makes them from your Espanso files](#move-from-espanso).
 
 ```lua
 wm.expand(";mail", "me@example.com")
@@ -40,6 +40,23 @@ wm.expand(";tile", function() wm.dispatch("layout set tiling") end)
 - `e.trigger` is what was typed. `e.vars` has the named groups of the regex and the [variables](#variables); a form is a table: `e.vars.form.name`.
 - Return text, or a table with one of `text`, `html`, `markdown` and `image_path`.
 - A function has 2 seconds. When it fails, the trigger comes back and the error is in `wm logs`.
+
+## Move from Espanso
+
+`wm migrate espanso` turns the YAML files of [Espanso](https://espanso.org) into Lua, once. After that the config of wm is the one that counts.
+
+```sh
+wm migrate espanso --dry-run    # prints the Lua and changes nothing
+wm migrate espanso              # writes it
+espanso stop && espanso service unregister
+```
+
+- It writes `expand.lua` next to `init.lua` and adds a line to `init.lua` that loads it. The two files are yours to edit.
+- It reads the folder that Espanso uses (`$ESPANSO_CONFIG_DIR`, `~/.config/espanso` or `~/Library/Application Support/espanso`), with packages, imports, global variables and options. `wm migrate espanso <folder>` reads another one. The YAML files stay as they are.
+- A YAML file that is imported from outside that folder is often private, so its matches stay out of the config folder: `~/.shortcuts.yml` becomes `~/.shortcuts.lua`, and `expand.lua` loads it when it is there. Run `wm daemon reload` after a change in such a file.
+- It says what is not the same: a match with a mistake, a toggle key, a list of matches for one app.
+- When the new config does not load, every file goes back to what it was. A second run needs `--force`, which replaces `expand.lua`.
+- Quit Espanso after it. While both run, each trigger expands twice; `wm expand` warns about that.
 
 ## Match keys
 
@@ -103,6 +120,7 @@ wm.expand {
 | `wm expand list [--json]` | Every match. |
 | `wm expand search` | A list to search; Return inserts the match in the app in front. |
 | `wm expand run ';mail'` | Inserts the replacement of a trigger. |
+| `wm migrate espanso` | Makes `expand.lua` from the config of Espanso. |
 
 ```lua
 wm.bind("hyper-e", "expand search")

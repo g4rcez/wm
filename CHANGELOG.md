@@ -10,7 +10,8 @@ refuses to release while `Unreleased` is empty.
 - **Text expansion.** Type a trigger and wm puts text in its place, in any app. `wm.expand(";mail", "me@example.com")` in Lua takes
   text or a function. A trigger can be a regular expression, and a match can run shell commands and scripts, ask with a form or a
   list, and use dates and the clipboard. New commands: `wm expand`, `expand list`, `expand search` and `expand run`.
-  See [Text expansion](https://wm.garcez.dev/docs/expand).
+- **`wm migrate espanso`** turns the YAML files of Espanso into `expand.lua`, with packages, imports, global variables and options.
+  See [Text expansion](https://wm.garcez.dev/docs/expand#move-from-espanso).
 
 ## 1.5.0 - 2026-12-22
 

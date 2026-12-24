@@ -88,7 +88,7 @@ if arguments == ["version"] || arguments == ["--version"] {
 if let first = arguments.first, !commandNames.contains(first) {
     die("unknown command '\(first)'", hint: unknownCommandHint(first) ?? "run `wm help` to see the commands", code: 2)
 }
-let localCommands = [["daemon", "start"], ["daemon", "stop"], ["daemon", "reload"], ["subscribe"], ["logs"], ["pick"], ["init"], ["config"], ["rules"], ["workspaces", "list"], ["workspaces", "assign"], ["workspaces", "launch"], ["workspaces", "clear"], ["doctor"], ["cheatsheet"], ["skills"]]
+let localCommands = [["daemon", "start"], ["daemon", "stop"], ["daemon", "reload"], ["subscribe"], ["logs"], ["pick"], ["init"], ["config"], ["rules"], ["workspaces", "list"], ["workspaces", "assign"], ["workspaces", "launch"], ["workspaces", "clear"], ["doctor"], ["cheatsheet"], ["skills"], ["migrate"]]
 if windowId != nil || windowSelector != nil, localCommands.contains(where: { Array(arguments.prefix($0.count)) == $0 }) {
     die("--window does not apply to '\(arguments.prefix(2).filter { !$0.hasPrefix("--") }.joined(separator: " "))'", code: 2)
 }
@@ -317,6 +317,8 @@ if arguments.first == "config" {
         die(error.message)
     }
 }
+
+if arguments.first == "migrate" { runMigrateCommand(Array(arguments.dropFirst())) }
 
 if arguments.first == "rules" { runRulesCommand(Array(arguments.dropFirst())) }
 

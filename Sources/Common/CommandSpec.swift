@@ -552,6 +552,10 @@ public let commandSections: [CommandSection] = [
             details: "It starts or restarts wm when it does not run, is another build or does not read the keys; loads the config again when the\nlogin item does not match; and ejects a disk image that holds a wm with another signature. When Accessibility is not\ngranted, it removes the old entry of wm (and of Screen Recording, when that is not granted either), starts wm, opens\nSystem Settings and, on a terminal, waits up to 60 seconds for you to turn the switch on. It does not edit your config,\nchange a setting of macOS or delete a file: it prints what is left for you. It exits with 1 when a check still fails.",
             example: "wm doctor fix --dry-run"),
         CommandSpec(
+            "migrate espanso", "[folder]", "[--dry-run] [--force]", "Turn the config of Espanso into Lua.",
+            details: "It writes the matches and the options of the YAML files to expand.lua, next to init.lua, and adds a line to init.lua that\nloads it. Without a folder it reads the one that Espanso uses. The matches of a file outside that folder go in a Lua file next to\nit, because it is often private. The YAML files stay as they are. When the new config does not load, nothing is changed. Quit\nEspanso after it, or each trigger expands twice.",
+            example: "wm migrate espanso --dry-run"),
+        CommandSpec(
             "config check", "[path]", "", "Load the config without applying it.",
             details: "Runs the config file (default: the config path, see ENVIRONMENT) in a new Lua state. Nothing is applied and nothing\nstarts: wm.exec and wm.dispatch do nothing, and wm.query finds nothing. os.execute, io.popen, file writes, native\nmodules and compiled Lua are off too, so a config from someone else is safe to check. A script that needs a query result at load time\nfails here. It prints the error with the file and the line, and exits with 1. It works without the daemon.",
             example: "wm config check ~/dotfiles/wm/init.lua"),

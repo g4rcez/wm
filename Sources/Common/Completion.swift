@@ -109,6 +109,7 @@ private let groupSummaries: [String: String] = [
     "session": "Save the windows and layouts under a name, and open them again.",
     "daemon": "Start, stop, check or reload the wm daemon.",
     "config": "Check the config, and read or save the settings of settings.toml.",
+    "migrate": "Turn the config of another tool into the one of wm.",
     "rules": "List, add or remove the window rules of settings.toml.",
 ]
 

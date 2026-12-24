@@ -183,7 +183,7 @@ See [Layouts](https://wm.garcez.dev/docs/layouts) and [Features](https://wm.garc
 ### Text expansion
 
 - **Expand what you type:** `wm.expand(";mail", "me@example.com")` in Lua, with functions, regular expressions, shell commands and
-  forms. See [Text expansion](https://wm.garcez.dev/docs/expand).
+  forms. `wm migrate espanso` turns your Espanso files into Lua. See [Text expansion](https://wm.garcez.dev/docs/expand).
 
 ### Scripting and automation
 
