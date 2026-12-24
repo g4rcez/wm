@@ -21,4 +21,8 @@ Say in the final answer which docs you changed. If a feature needs no docs, say 
 
 - Commit and push when asked, in small commits by topic. Run `swift build` and `timeout 600 swift test` first.
 - To release, run `make publish BUMP=patch` (or `minor`, `major`, `X.Y.Z`). It needs a clean `main` and an entry under `## Unreleased` in `CHANGELOG.md`, and it signs, notarizes, tags, publishes the GitHub release, updates the Homebrew tap and upgrades this Mac. Run `make publish DRY_RUN=1` first. Do not run the steps of `scripts/publish.sh` by hand.
+- For every new version, before `make publish`: give each `### Added` entry under `## Unreleased` a link to its docs page
+  (`See [Tab groups](https://wm.garcez.dev/docs/layouts#tab-groups).`), then run `pnpm build` in `docs/`, which fails on a link to a page or
+  heading that does not exist. The site makes `/changelog`, `/changelog/vX.Y.Z` and the versions on the landing page from
+  `CHANGELOG.md`; do not write those pages by hand. After the release, check that `https://wm.garcez.dev/changelog/vX.Y.Z` answers.
 - A fix for a user bug report gets a test that fails before the fix. The same bug came back before (brew update and Accessibility permission, `layout balance`).

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The Unreleased section of CHANGELOG.md, for a release.
-#   scripts/changelog.sh check <file>             fails unless Unreleased has at least one entry
+#   scripts/changelog.sh check <file>             fails unless Unreleased has at least one entry; warns about an Added entry
+#                                                 without a link to the docs
 #   scripts/changelog.sh notes <file>             prints the entries of Unreleased (the release notes)
 #   scripts/changelog.sh stamp <file> <version>   renames Unreleased to the version and today, with a new empty Unreleased above
 #   scripts/changelog.sh draft <file> [--print]   writes entries under Unreleased from the commits since the latest tag (--print
@@ -56,6 +57,14 @@ draft() {
 case "$mode" in
 check)
     notes | grep -q '^- ' || { echo "error: the Unreleased section of $file has no entry: say what changed for users" >&2; exit 1; }
+    # The site makes the page of the version from these entries: a new feature points to its docs. A warning only, because `draft`
+    # cannot know the page.
+    notes | awk '
+        function flush() { if (entry != "" && entry !~ /https:\/\/wm\.garcez\.dev\/docs\//) print "warning: no link to the docs: " entry }
+        /^### / { flush(); entry = ""; added = ($2 == "Added"); next }
+        /^- / { flush(); entry = added ? $0 : ""; next }
+        entry != "" && NF { sub(/^ +/, ""); entry = entry " " $0 }
+        END { flush() }' >&2
     ;;
 notes)
     notes | sed -e '/./,$!d'

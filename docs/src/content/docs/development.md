@@ -64,6 +64,11 @@ Releases are made on the Mac that holds the Developer ID certificate, not in CI.
 shows the draft that a real run would commit, and skips that dry run, which needs the entries. `make publish INSTALL=0` skips step 4.
 `scripts/publish.sh --check X.Y.Z` runs the checks of steps 3 and 4 for a version that is published already and changes nothing.
 
+The site makes the [changelog](/changelog), the page of each version (`/changelog/vX.Y.Z`) and the versions on the landing page from
+`CHANGELOG.md`, when the push of the release deploys it. Give each entry under `### Added` a link to its docs page, such as
+`See [Tab groups](https://wm.garcez.dev/docs/layouts#tab-groups).`: `scripts/changelog.sh check` warns about an entry without one, and
+`pnpm build` in `docs/` fails when a link names a page or a heading that does not exist.
+
 `scripts/release.sh patch|minor|major|X.Y.Z` is the step in the middle, and can be run alone:
 
 1. checks that `main` is clean and in sync, that the certificate and the notarization credentials work, that `gh` is logged in,

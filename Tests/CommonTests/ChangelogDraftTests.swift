@@ -166,4 +166,27 @@ struct ChangelogDraftTests {
         #expect(notes.hasPrefix("### Fixed"))
         #expect(!notes.contains("Older entry"))
     }
+
+    @Test func theCheckWarnsAboutANewFeatureWithoutALinkToItsDocs() throws {
+        let folder = try repository(subjects: [])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try """
+            ## Unreleased
+
+            ### Added
+
+            - **With docs.** It is new.
+              See [Grid](https://wm.garcez.dev/docs/layouts#grid).
+            - **Without docs.** It is new too.
+
+            ### Fixed
+
+            - **A fix.** It needs no link.
+
+            """.write(to: folder.appendingPathComponent("CHANGELOG.md"), atomically: true, encoding: .utf8)
+
+        let check = try run("/bin/bash", [Self.script, "check", "CHANGELOG.md"], in: folder)
+        #expect(check.status == 0)
+        #expect(check.output == "warning: no link to the docs: - **Without docs.** It is new too.\n")
+    }
 }
