@@ -1,0 +1,83 @@
+---
+import { formatDate, type Version } from "../lib/versions";
+
+interface Props {
+  versions: Version[];
+  heading: "h2" | "h3";
+}
+
+const { versions, heading: Heading } = Astro.props;
+const shown = 5;
+---
+
+<ol class="versions">
+  {
+    versions.map(({ id, data }) => (
+      <li>
+        <div class="meta">
+          <Heading>
+            <a href={`/changelog/${id}`}>{id}</a>
+          </Heading>
+          <time datetime={data.date.toISOString().slice(0, 10)}>{formatDate(data.date)}</time>
+        </div>
+        <div class="changes">
+          <p>{data.section}</p>
+          <ul>
+            {data.highlights.slice(0, shown).map((h) => (
+              <li>{h}</li>
+            ))}
+          </ul>
+          {data.highlights.length > shown && (
+            <a href={`/changelog/${id}`}>
+              {data.highlights.length - shown} more<span class="sr-only"> in {id}</span>
+            </a>
+          )}
+        </div>
+      </li>
+    ))
+  }
+</ol>
+
+<style>
+  .versions {
+    list-style: none;
+    margin: 0 0 20px;
+    padding: 0;
+    border-top: 1px solid var(--border);
+  }
+  .versions > li {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 24px;
+    padding: 24px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  h2,
+  h3 {
+    margin: 0;
+    font-size: 1.35rem;
+    line-height: 1.3;
+    letter-spacing: -0.02em;
+  }
+  time,
+  .changes p {
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .changes p {
+    margin: 4px 0 6px;
+  }
+  .changes ul {
+    margin: 0 0 6px;
+    padding-left: 1.2em;
+  }
+  .changes li {
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 600px) {
+    .versions > li {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+  }
+</style>

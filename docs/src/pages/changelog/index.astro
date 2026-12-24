@@ -1,0 +1,36 @@
+---
+import Base from "../../layouts/Base.astro";
+import VersionList from "../../components/VersionList.astro";
+import { getVersions } from "../../lib/versions";
+
+const versions = await getVersions();
+---
+
+<Base title="Changelog" description="Every version of wm: what is new, what changed and what was fixed.">
+  <div class="container page">
+    <h1>Changelog</h1>
+    <p class="lead">Every version of wm: what is new, what changed and what was fixed. Upgrade with <code>brew upgrade wm</code>.</p>
+    <VersionList versions={versions} heading="h2" />
+    <p>
+      Versions before 1.0.0 are in the <a href="https://github.com/g4rcez/wm/tags" rel="noopener">tags on GitHub</a>.
+    </p>
+  </div>
+</Base>
+
+<style>
+  .page {
+    max-width: 880px;
+    padding-top: calc(var(--nav-h) + 48px);
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(2rem, 4vw, 2.6rem);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+  .lead {
+    margin: 10px 0 32px;
+    color: var(--muted);
+    font-size: 1.1rem;
+  }
+</style>

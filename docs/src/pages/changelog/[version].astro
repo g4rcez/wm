@@ -1,0 +1,56 @@
+---
+import { render } from "astro:content";
+import Base from "../../layouts/Base.astro";
+import { checkDocsLinks, formatDate, getVersions } from "../../lib/versions";
+
+export async function getStaticPaths() {
+  const versions = await getVersions();
+  await checkDocsLinks(versions);
+  return versions.map((entry, i) => ({
+    params: { version: entry.id },
+    props: { entry, newer: versions[i - 1], older: versions[i + 1] },
+  }));
+}
+
+const { entry, newer, older } = Astro.props;
+const { Content } = await render(entry);
+const { data, id } = entry;
+---
+
+<Base title={`wm ${data.version}`} description={`${data.section} in wm ${data.version}: ${data.highlights.slice(0, 3).join(", ")}.`}>
+  <article class="container page prose">
+    <p><a href="/changelog">← All versions</a></p>
+    <h1>wm {data.version}</h1>
+    <p class="meta">
+      <time datetime={data.date.toISOString().slice(0, 10)}>{formatDate(data.date)}</time> ·{" "}
+      <a href={`https://github.com/g4rcez/wm/releases/tag/${id}`} rel="noopener">Release on GitHub</a>
+    </p>
+    <Content />
+    <nav class="pager" aria-label="Versions">
+      {newer && <a href={`/changelog/${newer.id}`}>← Newer: {newer.id}</a>}
+      {older && <a class="older" href={`/changelog/${older.id}`}>Older: {older.id} →</a>}
+    </nav>
+  </article>
+</Base>
+
+<style>
+  .page {
+    max-width: 820px;
+    padding-top: calc(var(--nav-h) + 48px);
+  }
+  .page .meta {
+    margin-top: 0;
+    color: var(--muted);
+  }
+  .pager {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 4em;
+    padding-top: 1.4em;
+    border-top: 1px solid var(--border);
+  }
+  .older {
+    margin-left: auto;
+  }
+</style>

@@ -5,6 +5,10 @@ import Demo from "../components/Demo.astro";
 import CopyCommand from "../components/CopyCommand.astro";
 import CodeTabs from "../components/CodeTabs.astro";
 import HeroMosaic from "../components/HeroMosaic.astro";
+import VersionList from "../components/VersionList.astro";
+import { getVersions } from "../lib/versions";
+
+const versions = (await getVersions()).slice(0, 3);
 
 const install = "brew install g4rcez/tap/wm";
 
@@ -274,6 +278,16 @@ const steps = [
       <p><a href="/docs/cli">Read the command line guide →</a></p>
     </header>
     <Code code={cli} lang="sh" themes={{ light: "vitesse-light", dark: "vitesse-dark" }} defaultColor={false} />
+  </section>
+
+  <section class="container section" id="versions">
+    <header class="head">
+      <p class="eyebrow">Versions</p>
+      <h2>What is new</h2>
+      <p>The latest versions of wm, with links to the docs of each feature.</p>
+    </header>
+    <VersionList versions={versions} heading="h3" />
+    <p><a href="/changelog">See all versions →</a></p>
   </section>
 
   <section class="container section" id="install">

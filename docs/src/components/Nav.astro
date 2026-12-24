@@ -3,6 +3,7 @@ const path = Astro.url.pathname;
 const links = [
   { href: "/docs/getting-started", label: "Docs", match: "/docs" },
   { href: "/playground", label: "Playground", match: "/playground", hideOnPhone: true },
+  { href: "/changelog", label: "Changelog", match: "/changelog", hideOnPhone: true },
 ];
 ---
 
@@ -93,7 +94,7 @@ const links = [
     padding: 0 16px;
     font-size: 14px;
   }
-  @media (max-width: 520px) {
+  @media (max-width: 600px) {
     .phone-hide {
       display: none;
     }
