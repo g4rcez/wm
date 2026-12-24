@@ -62,9 +62,22 @@ public final class AppWatcher: @unchecked Sendable {
         guard AXObserverCreate(pid, callback, &created) == .success, let created else { return }
         observer = created
         CFRunLoopAddSource(thread.runLoop, AXObserverGetRunLoopSource(created), .defaultMode)
+        register(ObserverRegistration(Self.appNotifications), late: false)
+    }
+
+    /// `late`: the app did not answer before. It may have opened windows since then, so they are read when it does.
+    private func register(_ registration: ObserverRegistration, late: Bool) {
+        guard let observer, let app else { return }
+        var registration = registration
         let context = Unmanaged.passUnretained(self).toOpaque()
-        for name in Self.appNotifications {
-            AXObserverAddNotification(created, element, name as CFString, context)
+        let before = registration.missing.count
+        let wait = registration.attempt { AXObserverAddNotification(observer, app, $0 as CFString, context) }
+        if late, registration.missing.count < before { onChange(pid) }
+        guard let wait else { return }
+        let next = registration
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self else { return }
+            thread.async { self.register(next, late: true) }
         }
     }
 

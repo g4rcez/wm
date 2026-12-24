@@ -22,6 +22,8 @@ refuses to release while `Unreleased` is empty.
 
 - **Maximized windows can be grouped.** They stay maximized as tabs, in scrolling and in tiling, and maximize is for the whole group.
   Before, `focus tab` and the tab indicator did not work in a maximized column, and grouping ended the maximize in tiling.
+- **The first window of an app that has just started is always seen.** An app that was slow to answer at its start was asked only
+  once, so its windows stayed out of the layout until something else changed.
 
 ## 1.5.0 - 2026-12-22
 
