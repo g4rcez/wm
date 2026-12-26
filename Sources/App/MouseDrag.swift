@@ -87,7 +87,7 @@ extension WindowManager {
            [.tiling, .scrolling, .master].contains(space.kind), space.fullscreen == nil, !space.maximized.contains(id) {
             drag.picture = true
             dragPicture.start(
-                window: id, windowSize: frame.size, pid: managed.info.pid, at: event.location, live: ThumbnailService.hasPermission)
+                window: id, windowSize: frame.size, pid: managed.info.pid, at: event.location, live: ThumbnailService.hasPermission && !managed.isPrivate)
         }
         modifierDrag = drag
         if drag.picture { relayout() }

@@ -121,6 +121,10 @@ public let commandSections: [CommandSection] = [
             details: "The picture floats on every workspace. By default it hides while the window itself is on screen (`pip.hide_when_visible`).\nDrag it to another corner, click it to focus the window, right-click it to close it. `corner` is top-left, top-right,\nbottom-left or bottom-right. It closes with its window. Up to 4 at once. Needs the Screen Recording permission.",
             example: "wm window pip --corner=top-right"),
         CommandSpec(
+            "window private", "[on|off|toggle]", "", "Hide the window from screen sharing and recordings.",
+            details: "You still see the window and work in it; a share or a recording of the whole display shows what is\nbehind it, as if it did not exist. Its menus are hidden too. It does not hide the window when you share that window itself.\nIt stays on until `off`, also when wm restarts. Needs the Screen Recording permission.",
+            example: "wm window private on"),
+        CommandSpec(
             "window snap", "<place>", "", "Float the window into a part of the screen.",
             details: "`place` is left, right, top, bottom, top-left, top-right, bottom-left, bottom-right, top-center, bottom-center or center. A floating window fills that part of the work area inside the gaps. A tiled window\nstays tiled: it moves one slot toward that side (`center` does nothing), like `move`. The same place again goes on to the next size: half, a third, two thirds\n(center: 60%, 80%, 40%).",
             example: "wm window snap left"),

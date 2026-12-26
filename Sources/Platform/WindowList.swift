@@ -1,13 +1,38 @@
 import CoreGraphics
 import Foundation
 import Core
+import PrivateApi
 
 public enum WindowList {
+    public typealias Entry = (id: WindowID, pid: pid_t, layer: Int, frame: CGRect)
+
+    /// The windows that macOS draws out of sight (`LayerSpaces`). Everything here says where they are for their app and the user.
+    nonisolated(unsafe) private static var hidden: Set<WindowID> = []
+    private static let hiddenLock = NSLock()
+
+    static func setHidden(_ id: WindowID, _ on: Bool) {
+        hiddenLock.withLock { if on { hidden.insert(id) } else { hidden.remove(id) } }
+    }
+
+    /// The frame that the app gave the window.
+    public static func ownFrame(of id: WindowID) -> CGRect? {
+        var frame = CGRect.zero
+        return wm_window_frame(id, &frame) ? frame : nil
+    }
+
     /// The windows on screen that are not of this process: its layers, such as the dim ones, let every click through.
     private static func others() -> [[String: Any]] {
         let own = Int(ProcessInfo.processInfo.processIdentifier)
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        return list.filter { ($0[kCGWindowOwnerPID as String] as? Int) != own }
+        let hidden = hiddenLock.withLock { hidden }
+        return list.compactMap { entry in
+            guard (entry[kCGWindowOwnerPID as String] as? Int) != own else { return nil }
+            guard !hidden.isEmpty, let number = entry[kCGWindowNumber as String] as? Int, hidden.contains(WindowID(number)),
+                  let frame = ownFrame(of: WindowID(number)) else { return entry }
+            var moved = entry
+            moved[kCGWindowBounds as String] = frame.dictionaryRepresentation
+            return moved
+        }
     }
 
     /// The window that is in front at `point`, whoever owns it (also windows that wm does not manage), with its owner.
@@ -49,7 +74,19 @@ public enum WindowList {
         }
     }
 
+    /// Every window of other processes that is on screen, whatever its level, from the front to the back.
+    public static func onScreen() -> [Entry] {
+        others().compactMap { entry in
+            guard let layer = entry[kCGWindowLayer as String] as? Int, let number = entry[kCGWindowNumber as String] as? Int,
+                  let owner = entry[kCGWindowOwnerPID as String] as? Int,
+                  let bounds = (entry[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0 as CFDictionary) })
+            else { return nil }
+            return (WindowID(number), pid_t(owner), layer, bounds)
+        }
+    }
+
     public static func bounds(of id: WindowID) -> CGRect? {
+        if hiddenLock.withLock({ hidden.contains(id) }) { return ownFrame(of: id) }
         let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(id)) as? [[String: Any]] ?? []
         guard let entry = list.first(where: { ($0[kCGWindowNumber as String] as? Int) == Int(id) }),
               let bounds = entry[kCGWindowBounds as String] as? NSDictionary else { return nil }

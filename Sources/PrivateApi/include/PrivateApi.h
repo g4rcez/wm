@@ -48,6 +48,14 @@ void wm_layer_add(uint64_t space, uint32_t window_id);
 /// Moves the window from the layer to `desktop`.
 void wm_layer_remove(uint64_t space, uint32_t window_id, uint64_t desktop);
 bool wm_layer_holds(uint64_t space, uint32_t window_id);
+/// Takes the window out of every Space but this one. `true` when there was another.
+bool wm_layer_keep_only(uint64_t space, uint32_t window_id);
+/// macOS draws the windows of the layer this far from their own place, and takes clicks there. Their apps do not know it.
+void wm_layer_shift(uint64_t space, double dx, double dy);
+/// The frame that the app gave the window, whatever the layer does with it.
+bool wm_window_frame(uint32_t window_id, CGRect *frame);
+/// Makes the app the front one, with this window. The Accessibility API does not do it for a window that is on no desktop.
+void wm_bring_to_front(pid_t pid, uint32_t window_id);
 
 bool wm_can_batch_space_swipes(void);
 /// While on, a desktop switch sends a swipe that jumps to the end at a very high velocity, so the Dock plays no slide.

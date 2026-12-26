@@ -252,6 +252,37 @@ wm.bind("alt-space>shift-p", "window pip off --all")
   window that cannot be seen; its picture then holds the last frame.
 - A minimized window has no picture to show.
 
+## Private windows
+
+`window private` hides a window from screen sharing and recordings. You still see it and work in it. The others see what is behind it,
+as if the window did not exist. Use it for notes, a chat or a password manager while you share your display.
+
+```lua
+wm.bind("alt-space>h", "window private", { description = "Hide from screen sharing" })
+```
+
+`wm window private [on|off|toggle]` acts on the focused window, or on `--window`. Turn it on before you share. It stays on until you
+turn it off or the window closes, also when wm restarts.
+
+macOS lets an app hide only its own windows. So wm moves the real window out of sight and shows a live picture of it at its place, which
+macOS leaves out of recordings. Clicks and scrolling on the picture go to the real window. Its menus and popups are hidden too, and
+so is the [focus border](/docs/bar) around it.
+
+- **Share the whole display.** When you share that one window, or its app, the others see it.
+- **What is not the window still shows:** the name of the app in the menu bar, its title in the bar, the sidebar and the switcher, and a
+  second window of the same app. Make that one private too.
+- **When wm is not running, nothing is hidden.** After a crash of wm the window shows until wm is back.
+- **You cannot drop a file on a private window.** Turn it off for that.
+- **macOS puts its sharing button over the window buttons**, because wm captures the window. The same shows in the menu bar.
+- A private window cannot have a [layer](/docs/layouts#windows-on-top), and `window pip` refuses it. The switcher, the overview and the
+  palette show its icon in place of a picture.
+- wm draws the picture up to 60 times a second, so a private window uses some more power.
+
+It needs the Screen Recording permission. When macOS stops the picture, the last one stays and wm tells you: `window private on` starts
+it again.
+
+Before an important call, record a few seconds of your display and look at the result.
+
 ## Dim
 
 Darkens every window that does not have the focus, so the one you work in stands out. It is off until you turn it on.

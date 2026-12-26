@@ -70,6 +70,12 @@ public final class BorderOverlay {
         window.orderFrontRegardless()
     }
 
+    /// Leaves the border out of recordings: around a private window it would show where that is.
+    public func setPrivate(_ on: Bool) {
+        let type: NSWindow.SharingType = on ? .none : .readOnly
+        if window.sharingType != type { window.sharingType = type }
+    }
+
     public func hide() {
         shown = nil
         window.orderOut(nil)

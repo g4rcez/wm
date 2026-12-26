@@ -107,6 +107,9 @@ public actor ThumbnailService {
         }
     }
 
+    /// A window as the display shows it now, at once.
+    public static func picture(of id: WindowID) -> CGImage? { hasPermission ? wm_capture_window(id, true) : nil }
+
     /// The desktop of a display with nothing on it: the wallpaper and the icons. `strip` limits it to that many points at the
     /// top. `nil` without the permission.
     public func backdrop(display id: UInt32, strip: CGFloat? = nil) async -> CGImage? {

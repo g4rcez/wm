@@ -62,6 +62,9 @@ final class PipController {
         guard let managed = manager.windows[id], !managed.minimized, !managed.appHidden else {
             return fail("wm has no such window, or it is minimized or hidden")
         }
+        guard !managed.isPrivate else {
+            return fail("this window is private, and a picture of it would show in a recording", 1, hint: "`wm window private off` ends that")
+        }
         guard items.count < Self.limit else { return fail("there are \(Self.limit) pictures already", 1, hint: "close one with `wm window pip off`") }
         guard ThumbnailService.hasPermission else {
             ThumbnailService.requestOnce()

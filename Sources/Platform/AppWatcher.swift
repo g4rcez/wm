@@ -172,9 +172,11 @@ public final class AppWatcher: @unchecked Sendable {
         for writer in writersLock.withLock({ Array(writers.values) }) { writer.finish() }
     }
 
-    public func raise(_ id: WindowID) {
+    /// `hidden`: macOS has the window out of sight (`LayerSpaces`).
+    public func raise(_ id: WindowID, hidden: Bool = false) {
         thread.async { [self] in
             guard let app, let window = elements[id] else { return }
+            if hidden { wm_bring_to_front(pid, id) }
             AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
             AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
             AXUIElementPerformAction(window, kAXRaiseAction as CFString)

@@ -73,7 +73,10 @@ final class SwitcherController {
     private var closing: WindowID?
 
     /// The last picture of a window, taken while it was on screen. The palette shows it as a preview.
-    func cachedImage(_ id: WindowID) -> CGImage? { images[id] }
+    func cachedImage(_ id: WindowID) -> CGImage? { showsPicture(id) ? images[id] : nil }
+
+    /// The panels show in a recording, so a private window has only its icon there.
+    private func showsPicture(_ id: WindowID) -> Bool { manager.windows[id]?.isPrivate != true }
 
     /// The modifiers of the key press that is being handled right now (empty for commands from the CLI or a URL).
     var chordFlags: () -> CGEventFlags = { [] }
@@ -239,7 +242,7 @@ final class SwitcherController {
                 guard let window = manager.windows[id] else { continue }
                 let icon = NSRunningApplication(processIdentifier: window.info.pid)?.icon
                 cards.append(OverviewOverlay.Card(
-                    id: id, title: window.info.title, appName: window.info.appName, icon: icon, image: images[id], isFloating: floating.contains(id)))
+                    id: id, title: window.info.title, appName: window.info.appName, icon: icon, image: cachedImage(id), isFloating: floating.contains(id)))
                 haystacks[id] = ([window.info.title, window.info.appName, "workspace " + name] + manager.marks(of: id)).joined(separator: " ").lowercased()
             }
         }
@@ -357,7 +360,7 @@ final class SwitcherController {
             let icon = info.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.icon }
             return SwitcherOverlay.Tile(
                 id: id, frame: place(frame), title: info?.title ?? "", appName: info?.appName ?? "",
-                icon: icon, image: images[id], isFloating: floating.contains(id), workspace: manager.windows[id]?.workspace ?? ""
+                icon: icon, image: cachedImage(id), isFloating: floating.contains(id), workspace: manager.windows[id]?.workspace ?? ""
             )
         }
         var next = Session(
@@ -526,7 +529,7 @@ final class SwitcherController {
             for (id, image) in captured {
                 images[id] = image
                 capturedAt[id] = Date()
-                if let current = session {
+                if showsPicture(id), let current = session {
                     if current.isOverview { overviewOverlay.setImage(image, for: id) } else { overlay.setImage(image, for: id) }
                 }
             }

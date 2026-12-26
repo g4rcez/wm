@@ -396,8 +396,8 @@ final class PaletteController {
             return
         }
         let app = icon(pid: window.info.pid)
-        panel.setPreview(previews[id] ?? cachedImage(id), placeholder: app)
-        guard !window.isOutOfLayout else { return }
+        panel.setPreview(window.isPrivate ? nil : previews[id] ?? cachedImage(id), placeholder: app)
+        guard !window.isOutOfLayout, !window.isPrivate else { return }
         previewTask = Task { [thumbnails] in
             let captured = await thumbnails.capture([id], maxPixel: 1000)
             guard !Task.isCancelled, isOpen, let image = captured[id] else { return }

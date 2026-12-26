@@ -84,6 +84,8 @@ that macOS does not use itself.
 - Gaps, animated moves and resizes, and a focus border. See the [Configuration](https://wm.garcez.dev/docs/config).
 - **Picture in picture:** `window pip` keeps a small live copy of a window on every workspace.
   See [Features](https://wm.garcez.dev/docs/features#picture-in-picture).
+- **Private windows:** `window private` hides a window from the others while you share or record your display.
+  See [Features](https://wm.garcez.dev/docs/features#private-windows).
 - **Dim** (opt in): the windows without the focus are darkened. See [Features](https://wm.garcez.dev/docs/features#dim).
 
 ### Keys, modes and the key panel

@@ -14,6 +14,8 @@ struct SavedWindow: Codable {
     var sticky: Bool?
     var stickyMonitor: UInt32?
     var layer: Int?
+    /// Kept only within one boot, like `swallowedBy`.
+    var isPrivate: Bool? = nil
     /// The program window that swallowed this terminal. Kept only within one boot, where window ids stay the same.
     var swallowedBy: WindowID?
 }

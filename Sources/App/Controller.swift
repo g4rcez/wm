@@ -133,6 +133,9 @@ final class AppController: HostBridge, @unchecked Sendable {
             run: { [unowned self] words in run(words) },
             notify: { [unowned self] text in onNotify(text, 3) })
         input.palette = palette
+        manager.privacy.onActive = { [unowned self] on in input.tap.setRedirecting(on) }
+        input.tap.onRedirect = { [unowned manager] point, kind in manager.privacy.redirect(point, kind) }
+        manager.privacy.onProblem = { [unowned self] text in onNotify(text, 8) }
         input.cheatsheet = cheatsheet
         input.picker = picker
         input.hints = hints

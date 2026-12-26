@@ -27,6 +27,11 @@ typedef int64_t (*AsyncBridgedOperationFn)(void *operation);
 typedef uint64_t (*SpaceCreateFn)(int cid, int options, CFDictionaryRef values);
 typedef int (*SpaceSetLevelFn)(int cid, uint64_t sid, int level);
 typedef int (*ShowSpacesFn)(int cid, CFArrayRef spaces);
+typedef int (*SpaceSetTransformFn)(int cid, uint64_t sid, CGAffineTransform transform, uint32_t options);
+typedef struct { uint32_t high, low; } ProcessNumber;
+typedef int32_t (*ProcessForPIDFn)(pid_t pid, ProcessNumber *process);
+typedef CGError (*SetFrontProcessFn)(ProcessNumber *process, uint32_t window, uint32_t options);
+typedef CGError (*WindowBoundsFn)(int cid, uint32_t window, CGRect *bounds);
 
 typedef id (*SyncBridgedOperationFn)(id operation);
 
@@ -40,6 +45,10 @@ static AsyncBridgedOperationFn asyncBridgedOperation;
 static SpaceCreateFn spaceCreate;
 static SpaceSetLevelFn spaceSetLevel;
 static ShowSpacesFn showSpaces;
+static SpaceSetTransformFn spaceSetTransform;
+static WindowBoundsFn windowBounds;
+static ProcessForPIDFn processForPID;
+static SetFrontProcessFn setFrontProcess;
 static dispatch_once_t loaded;
 
 static void *skylight_symbol(const char *mangled) {
@@ -90,6 +99,10 @@ static void load(void *unused) {
     spaceCreate = (SpaceCreateFn)dlsym(library, "SLSSpaceCreate");
     spaceSetLevel = (SpaceSetLevelFn)dlsym(library, "SLSSpaceSetAbsoluteLevel");
     showSpaces = (ShowSpacesFn)dlsym(library, "SLSShowSpaces");
+    spaceSetTransform = (SpaceSetTransformFn)dlsym(library, "SLSSpaceSetTransform");
+    windowBounds = (WindowBoundsFn)dlsym(library, "SLSGetWindowBounds");
+    processForPID = (ProcessForPIDFn)dlsym(RTLD_DEFAULT, "GetProcessForPID");
+    setFrontProcess = (SetFrontProcessFn)dlsym(library, "_SLPSSetFrontProcessWithOptions");
     syncBridgedOperation = (SyncBridgedOperationFn)skylight_symbol(
         "__ZL54_SLSPerformSynchronousBridgedWindowManagementOperationP46SLSSynchronousBridgedWindowManagementOperation");
     asyncBridgedOperation = (AsyncBridgedOperationFn)skylight_symbol(
@@ -110,6 +123,7 @@ int32_t wm_spaces_support(void) {
     if (mainConnection && copySpacesForWindows && asyncBridgedOperation && spaceCreate && spaceSetLevel && showSpaces
         && objc_getClass("SLSBridgedSpaceAddWindowsAndRemoveFromSpacesOperation")
         && objc_getClass("SLSBridgedRemoveWindowsFromSpacesOperation")) bits |= 8;
+    if ((bits & 8) && spaceSetTransform && windowBounds && processForPID && setFrontProcess) bits |= 16;
     return bits;
 }
 
@@ -289,6 +303,24 @@ void wm_layer_set_level(uint64_t space, int32_t level) {
     if (space != 0) spaceSetLevel(mainConnection(), space, level);
 }
 
+void wm_layer_shift(uint64_t space, double dx, double dy) {
+    // The transform goes from the screen to the window, so it is the other way around.
+    if (space != 0 && spaceSetTransform) spaceSetTransform(mainConnection(), space, CGAffineTransformMakeTranslation(-dx, -dy), 0);
+}
+
+bool wm_window_frame(uint32_t window_id, CGRect *frame) {
+    dispatch_once_f(&loaded, NULL, load);
+    return mainConnection && windowBounds && windowBounds(mainConnection(), window_id, frame) == kCGErrorSuccess;
+}
+
+void wm_bring_to_front(pid_t pid, uint32_t window_id) {
+    dispatch_once_f(&loaded, NULL, load);
+    ProcessNumber process;
+    if (!processForPID || !setFrontProcess || processForPID(pid, &process) != 0) return;
+    // 0x200: as if the user did it, so macOS does not refuse it while another app is in use.
+    setFrontProcess(&process, window_id, 0x200);
+}
+
 // A plain SLSSpaceAddWindows is ignored for the windows of other apps. The bridged operations are not.
 void wm_layer_add(uint64_t space, uint32_t window_id) {
     if (space == 0) return;
@@ -319,6 +351,23 @@ void wm_layer_remove(uint64_t space, uint32_t window_id, uint64_t desktop) {
     // First the desktop: a minimized window that is in no Space for a moment never shows again.
     wm_layer_add(desktop, window_id);
     remove_from_space(space, window_id);
+}
+
+bool wm_layer_keep_only(uint64_t space, uint32_t window_id) {
+    if (space == 0) return false;
+    CFArrayRef windows = array_of(window_id);
+    CFArrayRef spaces = copySpacesForWindows(mainConnection(), 0xffff, windows);
+    CFRelease(windows);
+    if (!spaces) return false;
+    bool other = false;
+    for (CFIndex i = 0; i < CFArrayGetCount(spaces); i++) {
+        uint64_t found = number_u64(CFArrayGetValueAtIndex(spaces, i));
+        if (found == space) continue;
+        remove_from_space(found, window_id);
+        other = true;
+    }
+    CFRelease(spaces);
+    return other;
 }
 
 bool wm_layer_holds(uint64_t space, uint32_t window_id) {

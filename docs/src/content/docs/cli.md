@@ -20,6 +20,7 @@ WINDOWS          window close | float [on|off] | center | fullscreen | native-fu
                  window mark <name> | unmark [name] | remember [--title] | forget [--title]
                  window on-top [on|off] | layer <n|none>
                  window pip [on|off|toggle] [--corner=<corner>] [--all]
+                 window private [on|off|toggle]
                  window send workspace <name> | monitor <monitor> | strip <horizontal|vertical>
                  window card [open|close|toggle]
                  window send-tab workspace <name> [--follow] | app send <app> workspace <name> [--follow]

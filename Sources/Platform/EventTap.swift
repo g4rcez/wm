@@ -27,6 +27,10 @@ public final class EventTap: @unchecked Sendable {
     public typealias ButtonHandler = @MainActor (_ isDown: Bool) -> Void
     /// Return `true` to swallow the event. The left button also goes to `onButton`, unless this swallows it.
     public typealias MouseHandler = @MainActor (_ event: MouseEvent) -> Bool
+    /// `move`: the pointer moved, with a button down or not.
+    public enum PointerKind: Sendable { case down, up, move, scroll }
+    /// Where the event goes instead. `nil` leaves it alone.
+    public typealias RedirectHandler = @MainActor (_ location: CGPoint, _ kind: PointerKind) -> CGPoint?
     public typealias FlagsHandler = @MainActor (_ flags: CGEventFlags) -> Void
 
     /// Events that this process posts carry this tag, so the tap lets them through.
@@ -47,6 +51,8 @@ public final class EventTap: @unchecked Sendable {
     /// Left mouse button pressed or released. The event is never swallowed.
     public var onButton: ButtonHandler?
     public var onMouse: MouseHandler?
+    /// Asked last, for every mouse event that goes on to an app, also the ones that wm posts. Turn it on with `setRedirecting`.
+    public var onRedirect: RedirectHandler?
     /// A modifier key changed. The event is never swallowed: apps would be left with stuck modifiers.
     public var onFlags: FlagsHandler?
     /// macOS turned the tap off and it is on again. Key ups that came in the meantime are lost.
@@ -60,7 +66,9 @@ public final class EventTap: @unchecked Sendable {
     /// A separate tap for pointer movement. It stays disabled unless something needs the pointer, so mouse moves do not
     /// wait for this process. It is a normal tap, not listen-only: that kind could need Input Monitoring permission.
     private var pointerPort: CFMachPort?
-    private var pointerWanted = false
+    private var pointerWanted: Bool { followsPointer || redirecting }
+    private var followsPointer = false
+    private var redirecting = false
     private var sources: [CFRunLoopSource] = []
     /// The taps that are installed, for `suspendFromAnyThread()`: the only part of this class that another thread reads.
     private let liveLock = NSLock()
@@ -182,7 +190,7 @@ public final class EventTap: @unchecked Sendable {
         let callback: CGEventTapCallBack = { _, type, event, context in
             guard let context else { return Unmanaged.passUnretained(event) }
             let tap = Unmanaged<EventTap>.fromOpaque(context).takeUnretainedValue()
-            return MainActor.assumeIsolated { tap.handle(type, event) }
+            return MainActor.assumeIsolated { tap.redirect(type, tap.handle(type, event)) }
         }
         func create(_ events: CGEventMask, at location: CGEventTapLocation) -> CFMachPort? {
             guard let created = CGEvent.tapCreate(
@@ -211,9 +219,11 @@ public final class EventTap: @unchecked Sendable {
         level = location == .cghidEventTap ? .hid : .session
         port = created
         CGEvent.tapEnable(tap: created, enable: true)
-        pointerPort = create(1 << CGEventType.mouseMoved.rawValue, at: location)
+        pointerPort = create(
+            (1 << CGEventType.mouseMoved.rawValue) | (1 << CGEventType.otherMouseDown.rawValue)
+                | (1 << CGEventType.otherMouseUp.rawValue) | (1 << CGEventType.otherMouseDragged.rawValue), at: location)
         liveLock.withLock { live = [created, pointerPort].compactMap { $0 } }
-        setPointerTracking(pointerWanted)
+        updatePointerPort()
         return true
     }
 
@@ -241,8 +251,32 @@ public final class EventTap: @unchecked Sendable {
 
     /// Turns the delivery of pointer movement on or off. Safe to call before `start()`.
     @MainActor public func setPointerTracking(_ enabled: Bool) {
-        pointerWanted = enabled
-        if let pointerPort { CGEvent.tapEnable(tap: pointerPort, enable: enabled) }
+        followsPointer = enabled
+        updatePointerPort()
+    }
+
+    /// Asks `onRedirect` for every mouse event. Safe to call before `start()`.
+    @MainActor public func setRedirecting(_ enabled: Bool) {
+        redirecting = enabled
+        updatePointerPort()
+    }
+
+    @MainActor private func updatePointerPort() {
+        if let pointerPort { CGEvent.tapEnable(tap: pointerPort, enable: pointerWanted) }
+    }
+
+    @MainActor private func redirect(_ type: CGEventType, _ result: Unmanaged<CGEvent>?) -> Unmanaged<CGEvent>? {
+        guard redirecting, let event = result?.takeUnretainedValue() else { return result }
+        let kind: PointerKind
+        switch type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown: kind = .down
+        case .leftMouseUp, .rightMouseUp, .otherMouseUp: kind = .up
+        case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged: kind = .move
+        case .scrollWheel: kind = .scroll
+        default: return result
+        }
+        if let location = onRedirect?(event.location, kind) { event.location = location }
+        return result
     }
 
     @MainActor private func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {

@@ -76,6 +76,7 @@ private let extraValues: [String: [String]] = [
     "window pip": ["on", "off", "toggle"],
     "window on-top": ["on", "off"],
     "window layer": ["0", "1", "2", "none"],
+    "window private": ["on", "off", "toggle"],
     "window snap": ["left", "right", "top", "bottom", "top-left", "top-right", "bottom-left", "bottom-right", "top-center", "bottom-center", "center"],
     "workspace": ["next", "prev", "empty"],
     "workspaces": ["balance"],

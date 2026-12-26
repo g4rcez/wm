@@ -12,7 +12,7 @@ extension WindowManager {
                 continue
             }
             let settings = settings(forWorkspace: managed.workspace).dim
-            if !(managed.dim ?? settings.enabled) || settings.amount <= 0 || managed.isOutOfLayout || managed.layer != nil
+            if !(managed.dim ?? settings.enabled) || settings.amount <= 0 || managed.isOutOfLayout || managed.layer != nil || managed.isPrivate
                 || SpecialWorkspace.isSpecial(managed.workspace) || workspaces[managed.workspace]?.zen == true {
                 exempt.insert(id)
             }

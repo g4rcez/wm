@@ -382,6 +382,7 @@ It is `window sticky` and `window layer 0` in one. `window layer <n>` alone give
 - A window with a layer is never dimmed. It also covers the Dock, Spotlight, the menus of the other apps and apps in full screen, where they overlap.
 - A menu or a sheet of the window opens above it. A second window of the same app does not: give it a layer too.
 - `wm zen` hides it, like every other window.
+- A window with `window private` cannot have a layer.
 
 ## Sticky and zen
 

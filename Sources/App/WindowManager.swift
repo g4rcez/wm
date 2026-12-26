@@ -19,6 +19,8 @@ struct ManagedWindow {
     var floatRestore: CGRect?
     var sticky = false
     var stickyMonitor: UInt32?
+    /// Left out of screen sharing (`window private`).
+    var isPrivate = false
     /// `window layer`: 0 is the front. `nil`: the focus decides what is in front, as macOS does.
     var layer: Int?
     var borderColors: [Color]?
@@ -181,6 +183,7 @@ final class WindowManager {
     private let dimOverlay = DimOverlay()
     private var dimSettle: DispatchWorkItem?
     lazy var pip = PipController(manager: self)
+    lazy var privacy = PrivacyController(manager: self)
     /// Whether the window shows on a monitor now: not on a hidden workspace, parked, minimized, hidden with its app or swallowed.
     func isOnScreen(_ id: WindowID) -> Bool { lastVisible.contains(id) && !lastParked.contains(id) }
     private let tabIndicator = TabIndicatorOverlay()
@@ -236,6 +239,7 @@ final class WindowManager {
         tracker = AppTracker { [weak self] in self?.scheduleRefresh() }
         updateTitleWatching()
         applier.watcher = { [weak self] pid in self?.tracker?.watcher(for: pid) }
+        applier.willMove = { [weak self] id, frame in self?.keepOutOfView(id, movingTo: frame) }
         scheduleRefresh()
     }
 
@@ -634,6 +638,7 @@ final class WindowManager {
     }
 
     private func detect(_ info: WindowInfo) {
+        guard !LayerSpaces.isPartOfHidden(info.id) else { return }
         guard info.kind != .ignored else {
             if didFirstScan, skippedWindows.insert(info.id).inserted {
                 let app = info.bundleID.isEmpty ? "(no bundle id)" : info.bundleID
@@ -967,6 +972,10 @@ final class WindowManager {
             layer: saved.floating ? saved.layer : nil)
         for name in saved.marks ?? [] { marks[name] = info.id }
         windows[info.id]?.swallowedBy = saved.swallowedBy
+        if saved.isPrivate == true {
+            windows[info.id]?.isPrivate = true
+            updateLayers()
+        }
         _ = workspace(saved.workspace)
         adopted.insert(info.id)
         animator.seed(info.id, at: info.frame)
@@ -1021,7 +1030,7 @@ final class WindowManager {
                     id: $0.key, bundleID: $0.value.info.bundleID, workspace: $0.value.workspace, floating: $0.value.floating,
                     floatFrame: $0.value.floatFrame, marks: marks(of: $0.key), title: $0.value.info.title, order: order[$0.key],
                     sticky: $0.value.sticky ? true : nil, stickyMonitor: $0.value.sticky ? $0.value.stickyMonitor : nil, layer: $0.value.layer,
-                    swallowedBy: $0.value.swallowedBy)
+                    isPrivate: $0.value.isPrivate ? true : nil, swallowedBy: $0.value.swallowedBy)
             },
             workspaces: workspaces.mapValues {
                 SavedWorkspace(
@@ -1630,7 +1639,7 @@ final class WindowManager {
             return
         }
         didFocus(id)
-        applier.watcher(managed.info.pid)?.raise(id)
+        applier.watcher(managed.info.pid)?.raise(id, hidden: LayerSpaces.shift(of: id) != nil)
         relayout()
         if warpMouse, settings.mouseFollowsFocus, let frame = currentFrame(of: id) {
             warpAfterWait = scriptWait != nil && MonitorGeometry.isParked(frame, corner: hiddenCorner()) ? id : nil
@@ -1817,6 +1826,12 @@ final class WindowManager {
         guard let managed = windows[id] else { return }
         windows[id]?.sticky = on
         windows[id]?.stickyMonitor = on ? (monitor(showing: managed.workspace) ?? focusedMonitor)?.id : nil
+    }
+
+    func setPrivate(_ id: WindowID, _ on: Bool) {
+        windows[id]?.isPrivate = on
+        updateLayers()
+        saveState()
     }
 
     func setLayer(_ id: WindowID, _ layer: Int?) { windows[id]?.layer = layer }
@@ -2142,14 +2157,38 @@ final class WindowManager {
         _ = done.wait(timeout: .now() + 1)
     }
 
+    /// Raises a window that macOS stopped drawing, when it can be on screen.
+    func showAgain(_ id: WindowID) {
+        guard let managed = windows[id], !managed.isOutOfLayout else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            MainActor.assumeIsolated { self?.watcher(for: managed.info.pid)?.raiseBehind(id) }
+        }
+    }
+
+    /// Keeps a private window out of view where it is now, and on the way to the frame that wm sent last.
+    func keepOutOfView(_ id: WindowID, at origin: CGPoint) {
+        let next = applier.isBusy(id) || applier.isGliding(id) ? applier.sentFrame(id)?.origin : nil
+        LayerSpaces.shift(id, by: PrivateShift.distance(from: origin, next: next, corner: PrivateShift.corner(of: monitors.map(\.frame))))
+    }
+
+    /// Before the app gets the new frame: done after it, a recording could see a part of the window.
+    private func keepOutOfView(_ id: WindowID, movingTo frame: CGRect) {
+        guard LayerSpaces.shift(of: id) != nil, let origin = WindowList.ownFrame(of: id)?.origin else { return }
+        LayerSpaces.shift(id, by: PrivateShift.distance(from: origin, next: frame.origin, corner: PrivateShift.corner(of: monitors.map(\.frame))))
+    }
+
     private func updateLayers() {
         var layers: [WindowID: Int] = [:]
-        for (id, managed) in windows where !managed.isOutOfLayout {
+        // A minimized or hidden private window stays out of sight, or it would show for a moment when it comes back.
+        let hidden = windows.filter { $0.value.isPrivate && !$0.value.nativeFullscreen }.keys.sorted()
+        privacy.prepare(hidden)
+        for (id, managed) in windows where !managed.isOutOfLayout && !managed.isPrivate {
             // A layer shows on every desktop, so with native workspaces a window is in it only while its workspace shows.
             guard let layer = managed.layer, managed.sticky || !isNative || lastVisible.contains(id) else { continue }
             layers[id] = layer
         }
-        let left = LayerSpaces.show(layers)
+        let left = LayerSpaces.show(layers, hidden: hidden)
+        if !hidden.isEmpty || !left.isEmpty { privacy.update() }
         if !left.isEmpty {
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.layerExit) { [weak self] in
                 MainActor.assumeIsolated { self?.showAfterLayer(left) }
@@ -2343,6 +2382,7 @@ final class WindowManager {
         let animations = settings.animations
         let pictures = animations.enabled && animations.windows.enabled && animations.windows.pictures && !snapAll && slides.isEmpty
             && modifierDrag == nil && dragDrop == nil && visible == lastVisible && parkedNow == lastParked && pictureSlides.isAllowed()
+            && !windows.values.contains(where: \.isPrivate)
         if pictures { snap.formUnion(targets.keys) }
         let from = animator.frames
         lastVisible = visible
@@ -2530,6 +2570,7 @@ final class WindowManager {
             style.active = first
             style.gradient = colors.count >= 2 ? colors : []
         }
+        border.setPrivate(managed.isPrivate)
         border.show(around: frame, style)
     }
 
@@ -2626,6 +2667,7 @@ final class WindowManager {
             )
             let inside = MonitorGeometry.clamped(frame, in: area)
             group.enter()
+            keepOutOfView(id, movingTo: inside)
             watcher(for: managed.info.pid)?.setFrame(id, inside.integral) { _ in group.leave() }
         }
         _ = group.wait(timeout: .now() + 3)

@@ -8,6 +8,8 @@ import Platform
 @MainActor
 final class FrameApplier {
     var watcher: (pid_t) -> AppWatcher? = { _ in nil }
+    /// Called right before a window gets its frame.
+    var willMove: (WindowID, CGRect) -> Void = { _, _ in }
     private var last: [WindowID: CGRect] = [:]
     private var inFlight: Set<WindowID> = []
     private var pending: [WindowID: (frame: CGRect, glideFrom: CGRect?)] = [:]
@@ -60,6 +62,7 @@ final class FrameApplier {
 
     private func dispatch(_ id: WindowID, pid: pid_t, _ frame: CGRect, glideFrom: CGRect?, app: String) {
         guard let watcher = watcher(pid) else { return }
+        willMove(id, frame)
         inFlight.insert(id)
         stats.written()
         // Set before the write: the app reports places on the way while the call still runs.

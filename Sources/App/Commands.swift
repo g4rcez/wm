@@ -205,6 +205,9 @@ extension WindowManager {
             return fail("this window is not in the layout (minimized or in native fullscreen)")
         }
         if layer != nil {
+            guard !managed.isPrivate else {
+                return fail("a private window cannot have a layer", 1, hint: "`wm window private off` ends that")
+            }
             guard LayerSpaces.isSupported else { return fail("this version of macOS does not let wm keep a window on top") }
             setFloating(id, true)
         }
@@ -518,6 +521,8 @@ extension WindowManager {
             return toggleSticky(id)
         case "layer": return layer(id, Array(words.dropFirst()))
         case "on-top": return onTop(id, Array(words.dropFirst()))
+        case "private":
+            return privacy.command(Array(words.dropFirst()), id)
         case "snap":
             guard let place = words.dropFirst().first.flatMap(SnapPlace.init(rawValue:)) else {
                 return fail("window snap needs a place", 2, usage: "window snap", hint: "one of " + SnapPlace.allCases.map(\.rawValue).joined(separator: ", "))
@@ -1645,6 +1650,7 @@ extension WindowManager {
         if managed.floating { state.append("floating") }
         if managed.sticky { state.append("sticky") }
         if let layer = managed.layer { state.append("layer:\(layer)") }
+        if managed.isPrivate { state.append("private") }
         if isMaximized(id) { state.append("maximized") }
         if managed.minimized { state.append("minimized") }
         if managed.appHidden { state.append("hidden") }
@@ -1704,6 +1710,7 @@ extension WindowManager {
             "floating": .bool(managed.floating),
             "sticky": .bool(managed.sticky),
             "layer": managed.layer.map { .number(Double($0)) } ?? .nil,
+            "is_private": .bool(managed.isPrivate),
             "maximized": .bool(isMaximized(id)),
             "focused": .bool(id == focused),
             "marks": .array(marks(of: id).map { .string($0) }),
