@@ -40,11 +40,13 @@ public struct MemorizedWindow: Codable, Equatable, Sendable {
     public var marks: [String]
     /// The window shows on every workspace of its monitor (`window sticky`). Missing in an entry that an older wm saved.
     public var sticky: Bool?
+    /// The layer of `window layer`. Missing when the window has none.
+    public var layer: Int?
 
     public init(
         app: String, appName: String, title: String? = nil, workspace: String, monitor: String? = nil, floating: Bool = false,
         frame: RelativeFrame? = nil, maximized: Bool = false, pseudo: CGSize? = nil, columnWidth: Double? = nil,
-        strip: Orientation? = nil, marks: [String] = [], sticky: Bool? = nil
+        strip: Orientation? = nil, marks: [String] = [], sticky: Bool? = nil, layer: Int? = nil
     ) {
         self.app = app
         self.appName = appName
@@ -59,6 +61,7 @@ public struct MemorizedWindow: Codable, Equatable, Sendable {
         self.strip = strip
         self.marks = marks
         self.sticky = sticky
+        self.layer = layer
     }
 }
 
@@ -89,6 +92,7 @@ extension MemorizedWindow {
         if let columnWidth { parts.append("column \(Int((columnWidth * 100).rounded()))%") }
         if strip == .vertical { parts.append("vertical strip") }
         if sticky == true { parts.append("sticky") }
+        if let layer { parts.append("layer \(layer)") }
         if !marks.isEmpty { parts.append("marks: " + marks.joined(separator: ", ")) }
         return "\(appName): " + parts.joined(separator: ", ")
     }

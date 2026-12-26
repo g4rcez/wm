@@ -214,6 +214,7 @@ public final class SwitcherOverlay {
 
         applySelection(selected, animated: false)
         panel.orderFrontRegardless()
+        LayerSpaces.lift(panel)
     }
 
     /// Shows only the hints that start with the keys typed so far.

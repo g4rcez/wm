@@ -1,6 +1,6 @@
 ---
 title: "Layouts"
-description: "Scrolling, tiling, master, monocle, grid and floating layouts, layouts in Lua, templates, special workspaces, sticky and zen."
+description: "Scrolling, tiling, master, monocle, grid and floating layouts, layouts in Lua, templates, special workspaces, sticky windows, windows on top and zen."
 group: Layouts
 order: 1
 ---
@@ -358,6 +358,30 @@ The workspaces are 1 to `count`, or 1 to the `workspaces` limit of the config wh
 an error. With `workspaces = "native"` they are the first desktops instead. `wm workspaces balance 4` with six windows on workspace 1
 leaves 2, 2, 1, 1. A `count` above the limit is an error. Windows on workspaces with a name (`web`) are outside the set, so they move
 into it.
+
+## Windows on top
+
+`window on-top` keeps a window above all others, on every workspace of its monitor, at the same place. A tiled window floats first.
+Use it for a call, a timer or notes. Run it again to end it; tiling the window ends it too.
+
+```lua
+wm.bind("alt-space>t", "window on-top", { description = "Always on top" })
+wm.rule { app = "com.apple.calculator", run = "window on-top on" }
+```
+
+It is `window sticky` and `window layer 0` in one. `window layer <n>` alone gives a floating window a layer on its own workspace:
+
+| Layer | Place |
+| --- | --- |
+| `0` | the front, above every other window |
+| `1`, `2` ... `2147483647` | behind the layers with a lower number, above every window without a layer |
+| `none` (the default) | the window with the focus is in front, as macOS does it |
+
+- Two windows in one layer follow the focus: the last one used is in front.
+- `wm list windows` shows the layer, and `window remember`, sessions and a restart of wm keep it. When wm stops, the windows are normal again.
+- A window with a layer is never dimmed. It also covers the Dock, Spotlight, the menus of the other apps and apps in full screen, where they overlap.
+- A menu or a sheet of the window opens above it. A second window of the same app does not: give it a layer too.
+- `wm zen` hides it, like every other window.
 
 ## Sticky and zen
 

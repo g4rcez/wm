@@ -99,6 +99,7 @@ public final class ExpandFormPanel: NSObject, NSTextFieldDelegate, NSTextViewDel
         return await withCheckedContinuation { continuation in
             answer = continuation
             panel.makeKeyAndOrderFront(nil)
+            LayerSpaces.lift(panel)
             panel.makeFirstResponder(targets.first)
         }
     }

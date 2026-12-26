@@ -75,6 +75,7 @@ public final class WindowCardPanel: NSObject {
         rect.origin.y = min(max(rect.minY, area.minY + 8), max(area.minY + 8, area.maxY - size.height - 8))
         panel.setFrame(Displays.cocoaRect(rect), display: true)
         panel.orderFrontRegardless()
+        LayerSpaces.lift(panel)
         panel.invalidateShadow()
     }
 

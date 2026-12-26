@@ -41,6 +41,7 @@
 ---| "workspace move monitor left" | "workspace move monitor right" | "workspace move monitor up" | "workspace move monitor down" | "workspace move monitor next" | "workspace move monitor prev" | "workspace move monitor last"
 ---| "window close" | "window float" | "window float on" | "window float off" | "window center" | "window fullscreen" | "window maximize" | "window native-fullscreen"
 ---| "window pip" | "window pip on" | "window pip off" | "window pip off --all" | "window pip --corner=top-right"
+---| "window on-top" | "window on-top on" | "window on-top off" | "window layer 0" | "window layer 1" | "window layer 2" | "window layer none"
 ---| "window sticky" | "zen" | "zen on" | "zen off"
 ---| "sidebar" | "sidebar open" | "sidebar close" | "sidebar toggle"
 ---| "expand on" | "expand off" | "expand toggle" | "expand search"
@@ -792,6 +793,7 @@
 ---@field workspace string
 ---@field floating boolean
 ---@field sticky boolean Shown on every workspace of its monitor (`window sticky`).
+---@field layer? integer The layer of `window layer`: 0 is the front. `nil` without one.
 ---@field maximized boolean
 ---@field focused boolean
 ---@field marks string[] Names given with `window mark`.
@@ -830,6 +832,7 @@
 ---@field column_width? number Scrolling layout: fraction of the zone.
 ---@field strip? wm.Orientation
 ---@field marks string[]
+---@field layer? integer
 ---@field sticky? boolean
 
 -- API ------------------------------------------------------------------------------------------------------------

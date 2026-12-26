@@ -157,6 +157,7 @@ extension WindowManager {
             setFloating(id, entry.floating)
             if entry.floating, let frame = entry.floatFrame { setFloatFrame(id, frame) }
             if entry.sticky == true { setSticky(id, true) }
+            setLayer(id, entry.floating ? entry.layer : nil)
             for mark in entry.marks ?? [] { setMark(mark, on: id) }
         }
         for (workspaceName, savedSpace) in saved.workspaces { arrange(workspaceName, as: savedSpace, mapping: mapping) }

@@ -39,6 +39,16 @@ uint64_t wm_space_of_window(uint32_t window_id);
 
 bool wm_move_windows_to_space(const uint32_t *window_ids, int count, uint64_t space);
 
+/// A Space of this process that shows on every desktop, over the ones with a lower level. The desktops have level 0. macOS removes
+/// it when the process ends, and its windows go back to a desktop. 0 when this macOS cannot do it (`wm_spaces_support` & 8).
+uint64_t wm_layer_create(void);
+void wm_layer_set_level(uint64_t space, int32_t level);
+/// Moves the window out of every other Space.
+void wm_layer_add(uint64_t space, uint32_t window_id);
+/// Moves the window from the layer to `desktop`.
+void wm_layer_remove(uint64_t space, uint32_t window_id, uint64_t desktop);
+bool wm_layer_holds(uint64_t space, uint32_t window_id);
+
 bool wm_can_batch_space_swipes(void);
 /// While on, a desktop switch sends a swipe that jumps to the end at a very high velocity, so the Dock plays no slide.
 void wm_set_instant_space_switch(bool on);

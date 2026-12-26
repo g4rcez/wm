@@ -137,6 +137,7 @@ public final class TemplatePicker {
         panel.setFrame(Displays.cocoaRect(rect), display: true)
         view.frame = CGRect(origin: .zero, size: size)
         panel.orderFrontRegardless()
+        LayerSpaces.lift(panel)
     }
 
     public func hide() {

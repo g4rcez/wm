@@ -67,6 +67,7 @@ public final class WorkspaceHUDPanel: NSObject {
         panel.setFrame(Displays.cocoaRect(rect), display: true)
         if !wasShown { panel.alphaValue = 0 }
         panel.orderFrontRegardless()
+        LayerSpaces.lift(panel)
         panel.invalidateShadow()
         fade(to: 1)
         scheduleHide()

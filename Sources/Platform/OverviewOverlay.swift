@@ -149,6 +149,7 @@ public final class OverviewOverlay {
         root.layer?.opacity = 1
         let wasShown = panel.isVisible
         panel.orderFrontRegardless()
+        LayerSpaces.lift(panel)
         if animated, !wasShown, theme.duration > 0 { animateOpen() }
     }
 

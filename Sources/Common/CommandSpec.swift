@@ -109,6 +109,14 @@ public let commandSections: [CommandSection] = [
             details: "A tiled window floats first. The window follows the workspace that the monitor shows (also a special workspace). Again\nto end it; the window then stays floating on the workspace that it is on. Tiling the window also ends it. `window remember` keeps it.",
             example: "wm window sticky"),
         CommandSpec(
+            "window on-top", "[on|off]", "", "Keep the window above all others, on every workspace.",
+            details: "A tiled window floats first. It is `window sticky` and `window layer 0` in one: the window keeps its place when the\nworkspace changes, and stays in front when another window has the focus. Without an argument it switches. `off` leaves the\nwindow floating on the workspace that is shown. Tiling the window also ends it. `window remember` keeps it.",
+            example: "wm window on-top"),
+        CommandSpec(
+            "window layer", "<n|none>", "", "Keep the window above the windows without a layer.",
+            details: "0 is the front. A higher number is further back, up to 2147483647, but still above every window without a layer. In one\nlayer, the window that had the focus last is in front. `none` ends it: the focus decides again. A tiled window floats first.",
+            example: "wm window layer 1"),
+        CommandSpec(
             "window pip", "[on|off|toggle]", "[--corner=<corner>] [--all]", "Show a small live picture of the window.",
             details: "The picture floats on every workspace. By default it hides while the window itself is on screen (`pip.hide_when_visible`).\nDrag it to another corner, click it to focus the window, right-click it to close it. `corner` is top-left, top-right,\nbottom-left or bottom-right. It closes with its window. Up to 4 at once. Needs the Screen Recording permission.",
             example: "wm window pip --corner=top-right"),

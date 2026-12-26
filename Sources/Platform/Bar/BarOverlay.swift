@@ -161,6 +161,7 @@ public final class BarOverlay {
             popup.panel.setFrame(frame, display: true)
             popup.panel.alphaValue = 1
             popup.panel.orderFrontRegardless()
+            LayerSpaces.lift(popup.panel)
             popup.panel.blur = blur
             return
         }
@@ -176,6 +177,7 @@ public final class BarOverlay {
         popup.panel.setFrame(start, display: false)
         popup.panel.alphaValue = 0
         popup.panel.orderFrontRegardless()
+        LayerSpaces.lift(popup.panel)
         popup.panel.blur = blur
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.16

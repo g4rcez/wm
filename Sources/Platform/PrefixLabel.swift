@@ -49,6 +49,7 @@ public final class PrefixLabel {
         panel.setFrame(Displays.cocoaRect(rect), display: true)
         pill.needsDisplay = true
         panel.orderFrontRegardless()
+        LayerSpaces.lift(panel)
         panel.invalidateShadow()
     }
 

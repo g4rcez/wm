@@ -24,6 +24,9 @@ typedef uint64_t (*ManagedDisplayCurrentSpaceFn)(int cid, CFStringRef uuid);
 typedef int (*SpaceTypeFn)(int cid, uint64_t sid);
 typedef CFArrayRef (*CopySpacesForWindowsFn)(int cid, int selector, CFArrayRef windows);
 typedef int64_t (*AsyncBridgedOperationFn)(void *operation);
+typedef uint64_t (*SpaceCreateFn)(int cid, int options, CFDictionaryRef values);
+typedef int (*SpaceSetLevelFn)(int cid, uint64_t sid, int level);
+typedef int (*ShowSpacesFn)(int cid, CFArrayRef spaces);
 
 typedef id (*SyncBridgedOperationFn)(id operation);
 
@@ -34,6 +37,9 @@ static ManagedDisplayCurrentSpaceFn managedDisplayCurrentSpace;
 static SpaceTypeFn spaceType;
 static CopySpacesForWindowsFn copySpacesForWindows;
 static AsyncBridgedOperationFn asyncBridgedOperation;
+static SpaceCreateFn spaceCreate;
+static SpaceSetLevelFn spaceSetLevel;
+static ShowSpacesFn showSpaces;
 static dispatch_once_t loaded;
 
 static void *skylight_symbol(const char *mangled) {
@@ -81,6 +87,9 @@ static void load(void *unused) {
     managedDisplayCurrentSpace = (ManagedDisplayCurrentSpaceFn)dlsym(library, "SLSManagedDisplayGetCurrentSpace");
     spaceType = (SpaceTypeFn)dlsym(library, "SLSSpaceGetType");
     copySpacesForWindows = (CopySpacesForWindowsFn)dlsym(library, "SLSCopySpacesForWindows");
+    spaceCreate = (SpaceCreateFn)dlsym(library, "SLSSpaceCreate");
+    spaceSetLevel = (SpaceSetLevelFn)dlsym(library, "SLSSpaceSetAbsoluteLevel");
+    showSpaces = (ShowSpacesFn)dlsym(library, "SLSShowSpaces");
     syncBridgedOperation = (SyncBridgedOperationFn)skylight_symbol(
         "__ZL54_SLSPerformSynchronousBridgedWindowManagementOperationP46SLSSynchronousBridgedWindowManagementOperation");
     asyncBridgedOperation = (AsyncBridgedOperationFn)skylight_symbol(
@@ -98,6 +107,9 @@ int32_t wm_spaces_support(void) {
     if (query_ready()) bits |= 1;
     if (asyncBridgedOperation && objc_getClass("SLSBridgedMoveWindowsToManagedSpaceOperation")) bits |= 2;
     if (major_version() >= 27 && syncBridgedOperation && objc_getClass("SLSBridgedSpaceCreateOperation")) bits |= 4;
+    if (mainConnection && copySpacesForWindows && asyncBridgedOperation && spaceCreate && spaceSetLevel && showSpaces
+        && objc_getClass("SLSBridgedSpaceAddWindowsAndRemoveFromSpacesOperation")
+        && objc_getClass("SLSBridgedRemoveWindowsFromSpacesOperation")) bits |= 8;
     return bits;
 }
 
@@ -253,6 +265,73 @@ bool wm_move_windows_to_space(const uint32_t *window_ids, int count, uint64_t sp
     asyncBridgedOperation((void *)operation);
     ((void (*)(id, SEL))objc_msgSend)(operation, sel_registerName("release"));
     return true;
+}
+
+static CFArrayRef array_of(int64_t value) {
+    CFNumberRef number = CFNumberCreate(NULL, kCFNumberSInt64Type, &value);
+    CFArrayRef array = CFArrayCreate(NULL, (const void **)&number, 1, &kCFTypeArrayCallBacks);
+    CFRelease(number);
+    return array;
+}
+
+uint64_t wm_layer_create(void) {
+    if ((wm_spaces_support() & 8) == 0) return 0;
+    // With 1 the Space belongs to this process. With 0 macOS refuses it.
+    uint64_t space = spaceCreate(mainConnection(), 1, NULL);
+    if (space == 0) return 0;
+    CFArrayRef spaces = array_of((int64_t)space);
+    showSpaces(mainConnection(), spaces);
+    CFRelease(spaces);
+    return space;
+}
+
+void wm_layer_set_level(uint64_t space, int32_t level) {
+    if (space != 0) spaceSetLevel(mainConnection(), space, level);
+}
+
+// A plain SLSSpaceAddWindows is ignored for the windows of other apps. The bridged operations are not.
+void wm_layer_add(uint64_t space, uint32_t window_id) {
+    if (space == 0) return;
+    CFArrayRef windows = array_of(window_id);
+    id allocated = ((id(*)(id, SEL))objc_msgSend)((id)objc_getClass("SLSBridgedSpaceAddWindowsAndRemoveFromSpacesOperation"), sel_registerName("alloc"));
+    id operation = ((id(*)(id, SEL, uint64_t, id, uint32_t))objc_msgSend)(
+        allocated, sel_registerName("initWithSpaceID:windows:options:"), space, (id)windows, 0x7);
+    CFRelease(windows);
+    if (!operation) return;
+    asyncBridgedOperation((void *)operation);
+    ((void (*)(id, SEL))objc_msgSend)(operation, sel_registerName("release"));
+}
+
+static void remove_from_space(uint64_t space, uint32_t window_id) {
+    CFArrayRef windows = array_of(window_id);
+    CFArrayRef spaces = array_of((int64_t)space);
+    id allocated = ((id(*)(id, SEL))objc_msgSend)((id)objc_getClass("SLSBridgedRemoveWindowsFromSpacesOperation"), sel_registerName("alloc"));
+    id operation = ((id(*)(id, SEL, id, id))objc_msgSend)(allocated, sel_registerName("initWithWindows:spaces:"), (id)windows, (id)spaces);
+    CFRelease(windows);
+    CFRelease(spaces);
+    if (!operation) return;
+    asyncBridgedOperation((void *)operation);
+    ((void (*)(id, SEL))objc_msgSend)(operation, sel_registerName("release"));
+}
+
+void wm_layer_remove(uint64_t space, uint32_t window_id, uint64_t desktop) {
+    if (space == 0 || desktop == 0) return;
+    // First the desktop: a minimized window that is in no Space for a moment never shows again.
+    wm_layer_add(desktop, window_id);
+    remove_from_space(space, window_id);
+}
+
+bool wm_layer_holds(uint64_t space, uint32_t window_id) {
+    if (space == 0) return false;
+    CFArrayRef windows = array_of(window_id);
+    // Every kind of Space: the usual mask (0x7) leaves out the ones that a process made.
+    CFArrayRef spaces = copySpacesForWindows(mainConnection(), 0xffff, windows);
+    CFRelease(windows);
+    if (!spaces) return false;
+    bool found = false;
+    for (CFIndex i = 0; i < CFArrayGetCount(spaces) && !found; i++) found = number_u64(CFArrayGetValueAtIndex(spaces, i)) == space;
+    CFRelease(spaces);
+    return found;
 }
 
 enum {

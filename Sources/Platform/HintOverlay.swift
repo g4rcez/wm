@@ -112,6 +112,7 @@ public final class HintOverlay {
             entry.view.content = content
             entry.view.needsDisplay = true
             entry.panel.orderFrontRegardless()
+            LayerSpaces.lift(entry.panel)
         }
         // It is shown even when the which-key label is off: without it the keys of the mode are not known.
         if let note = content.note,

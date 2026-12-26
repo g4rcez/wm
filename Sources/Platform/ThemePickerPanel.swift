@@ -55,6 +55,7 @@ public final class ThemePickerPanel: NSObject, NSTextFieldDelegate, NSWindowDele
             NSRect(x: area.midX - Self.size.width / 2, y: area.maxY - Self.size.height - 12, width: Self.size.width, height: Self.size.height),
             display: true)
         panel.makeKeyAndOrderFront(nil)
+        LayerSpaces.lift(panel)
         panel.makeFirstResponder(field)
     }
 

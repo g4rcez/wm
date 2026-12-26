@@ -175,6 +175,8 @@ See [Features](https://wm.garcez.dev/docs/features).
 ### Window tools
 
 - **Sticky windows:** a floating window that shows on every workspace of its monitor.
+- **Windows on top:** `window on-top` keeps a window above all others on every workspace, and `window layer` stacks several.
+  See [Windows on top](https://wm.garcez.dev/docs/layouts#windows-on-top).
 - **Zen mode:** show only the focused window, centered.
 - **Window swallowing:** a program that you start in a terminal takes the place of the terminal window, and the terminal comes back when it closes.
 

@@ -51,6 +51,7 @@ public final class CalendarPanel: NSObject, NSWindowDelegate {
         view.month = view.selected
         reload()
         panel.makeKeyAndOrderFront(nil)
+        LayerSpaces.lift(panel)
         panel.makeFirstResponder(view)
         if EKEventStore.authorizationStatus(for: .event) == .notDetermined {
             store.requestFullAccessToEvents { [weak self] _, _ in

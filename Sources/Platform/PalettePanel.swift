@@ -214,6 +214,7 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         panel.alphaValue = theme.duration > 0 ? 0 : 1
         panel.onReset = { [unowned self] in resetPosition() }
         panel.makeKeyAndOrderFront(nil)
+        LayerSpaces.lift(panel)
         panel.makeFirstResponder(field)
         if let editor = field.currentEditor() { editor.selectedRange = NSRange(location: editor.string.count, length: 0) }
     }

@@ -174,6 +174,46 @@ extension WindowManager {
         return ok()
     }
 
+    private func layer(_ id: WindowID, _ words: [String]) -> ServerAnswer {
+        let layer: Int?
+        if words == ["none"] {
+            layer = nil
+        } else if words.count == 1, let number = Int(words[0]), WindowLayer.range.contains(number) {
+            layer = number
+        } else {
+            return fail("window layer takes a number from 0 (the front) to \(WindowLayer.range.upperBound), or none", 2, usage: "window layer")
+        }
+        return putInLayer(id, layer, sticky: nil)
+    }
+
+    private func onTop(_ id: WindowID, _ words: [String]) -> ServerAnswer {
+        let isOnTop = windows[id].map { $0.sticky && $0.layer == 0 } ?? false
+        let on: Bool
+        switch words {
+        case []: on = !isOnTop
+        case ["on"]: on = true
+        case ["off"]: on = false
+        default: return fail("window on-top takes on or off", 2, usage: "window on-top")
+        }
+        if !on, !isOnTop { return ok() }
+        return putInLayer(id, on ? 0 : nil, sticky: on)
+    }
+
+    /// `sticky`: `nil` leaves it as it is.
+    private func putInLayer(_ id: WindowID, _ layer: Int?, sticky: Bool?) -> ServerAnswer {
+        guard let managed = windows[id], !managed.isOutOfLayout else {
+            return fail("this window is not in the layout (minimized or in native fullscreen)")
+        }
+        if layer != nil {
+            guard LayerSpaces.isSupported else { return fail("this version of macOS does not let wm keep a window on top") }
+            setFloating(id, true)
+        }
+        if let sticky, sticky != managed.sticky { setSticky(id, sticky) }
+        setLayer(id, layer)
+        relayout()
+        return ok()
+    }
+
     private func swipe(_ id: WindowID, _ direction: Direction) -> ServerAnswer {
         guard let managed = windows[id] else { return fail("there is no focused window") }
         switch direction {
@@ -476,6 +516,8 @@ extension WindowManager {
         switch sub {
         case "sticky":
             return toggleSticky(id)
+        case "layer": return layer(id, Array(words.dropFirst()))
+        case "on-top": return onTop(id, Array(words.dropFirst()))
         case "snap":
             guard let place = words.dropFirst().first.flatMap(SnapPlace.init(rawValue:)) else {
                 return fail("window snap needs a place", 2, usage: "window snap", hint: "one of " + SnapPlace.allCases.map(\.rawValue).joined(separator: ", "))
@@ -1543,6 +1585,7 @@ extension WindowManager {
                 }
                 if let width = entry.columnWidth { fields["column_width"] = .number(width) }
                 if let strip = entry.strip { fields["strip"] = .string(strip.rawValue) }
+                if let layer = entry.layer { fields["layer"] = .number(Double(layer)) }
                 return .table(fields)
             })
         case "keyboards":
@@ -1601,6 +1644,7 @@ extension WindowManager {
         var state: [String] = []
         if managed.floating { state.append("floating") }
         if managed.sticky { state.append("sticky") }
+        if let layer = managed.layer { state.append("layer:\(layer)") }
         if isMaximized(id) { state.append("maximized") }
         if managed.minimized { state.append("minimized") }
         if managed.appHidden { state.append("hidden") }
@@ -1659,6 +1703,7 @@ extension WindowManager {
             "workspace": .string(managed.workspace),
             "floating": .bool(managed.floating),
             "sticky": .bool(managed.sticky),
+            "layer": managed.layer.map { .number(Double($0)) } ?? .nil,
             "maximized": .bool(isMaximized(id)),
             "focused": .bool(id == focused),
             "marks": .array(marks(of: id).map { .string($0) }),

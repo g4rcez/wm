@@ -246,6 +246,7 @@ final class AppController: HostBridge, @unchecked Sendable {
     @MainActor func stopServer() {
         server?.stop()
         manager.saveState()
+        manager.endLayers()
         manager.restoreAll()
         wallpaper.restore()
     }

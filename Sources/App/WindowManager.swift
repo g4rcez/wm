@@ -19,6 +19,8 @@ struct ManagedWindow {
     var floatRestore: CGRect?
     var sticky = false
     var stickyMonitor: UInt32?
+    /// `window layer`: 0 is the front. `nil`: the focus decides what is in front, as macOS does.
+    var layer: Int?
     var borderColors: [Color]?
     /// Set by a rule; `nil` follows `dim.enabled`.
     var dim: Bool?
@@ -599,7 +601,9 @@ final class WindowManager {
     }
 
     private func reconcileMissing(_ id: WindowID, unread: Set<pid_t>, hidden: Set<pid_t>, inSystemList: Bool) {
-        let place = WindowSpace.place(of: id)
+        // The Space of a layer is not a desktop, so macOS would answer "gone" for a window that is still on screen.
+        let layered = LayerSpaces.holds(id) && WindowList.stacking().contains { $0.id == id }
+        let place = layered ? .elsewhere : WindowSpace.place(of: id)
         let now = ProcessInfo.processInfo.systemUptime
         // The system lists the window, the Accessibility API does not: it may be between two Spaces, or the app left it out for a
         // moment. Either way it gets the grace before wm forgets it and its workspace.
@@ -763,6 +767,7 @@ final class WindowManager {
                 windows[info.id]?.sticky = true
                 windows[info.id]?.stickyMonitor = monitor?.id
             }
+            if floating { windows[info.id]?.layer = remembered.layer }
             for name in remembered.marks { setMark(name, on: info.id) }
             focus(info.id)
         }
@@ -794,7 +799,7 @@ final class WindowManager {
             app: managed.info.bundleID, appName: managed.info.appName, title: withTitle ? managed.info.title : nil,
             workspace: managed.workspace, monitor: shown?.name, floating: managed.floating, frame: frame, maximized: isMaximized(id),
             pseudo: space.pseudo[id], columnWidth: strip == .horizontal ? scrolling?.columnSize(of: id) : nil, strip: strip,
-            marks: marks(of: id), sticky: managed.sticky ? true : nil)
+            marks: marks(of: id), sticky: managed.sticky ? true : nil, layer: managed.layer)
         memory.remember(entry)
         saveMemory()
         return entry
@@ -914,7 +919,8 @@ final class WindowManager {
         windows[info.id] = ManagedWindow(
             info: info, workspace: saved.workspace, floating: saved.floating, minimized: info.isMinimized,
             nativeFullscreen: info.isFullscreen,
-            floatFrame: saved.floatFrame ?? (saved.floating && !info.isFullscreen ? info.frame : nil), sticky: saved.floating && saved.sticky == true, stickyMonitor: saved.stickyMonitor)
+            floatFrame: saved.floatFrame ?? (saved.floating && !info.isFullscreen ? info.frame : nil), sticky: saved.floating && saved.sticky == true, stickyMonitor: saved.stickyMonitor,
+            layer: saved.floating ? saved.layer : nil)
         for name in saved.marks ?? [] { marks[name] = info.id }
         let space = workspace(saved.workspace)
         space.engine.relabel([placeholder: info.id])
@@ -957,7 +963,8 @@ final class WindowManager {
         windows[info.id] = ManagedWindow(
             info: info, workspace: saved.workspace, floating: saved.floating, minimized: info.isMinimized,
             nativeFullscreen: info.isFullscreen,
-            floatFrame: saved.floatFrame ?? (saved.floating && !info.isFullscreen ? info.frame : nil), sticky: saved.floating && saved.sticky == true, stickyMonitor: saved.stickyMonitor)
+            floatFrame: saved.floatFrame ?? (saved.floating && !info.isFullscreen ? info.frame : nil), sticky: saved.floating && saved.sticky == true, stickyMonitor: saved.stickyMonitor,
+            layer: saved.floating ? saved.layer : nil)
         for name in saved.marks ?? [] { marks[name] = info.id }
         windows[info.id]?.swallowedBy = saved.swallowedBy
         _ = workspace(saved.workspace)
@@ -1013,7 +1020,7 @@ final class WindowManager {
                 SavedWindow(
                     id: $0.key, bundleID: $0.value.info.bundleID, workspace: $0.value.workspace, floating: $0.value.floating,
                     floatFrame: $0.value.floatFrame, marks: marks(of: $0.key), title: $0.value.info.title, order: order[$0.key],
-                    sticky: $0.value.sticky ? true : nil, stickyMonitor: $0.value.sticky ? $0.value.stickyMonitor : nil,
+                    sticky: $0.value.sticky ? true : nil, stickyMonitor: $0.value.sticky ? $0.value.stickyMonitor : nil, layer: $0.value.layer,
                     swallowedBy: $0.value.swallowedBy)
             },
             workspaces: workspaces.mapValues {
@@ -1795,10 +1802,11 @@ final class WindowManager {
                 managed.floatFrame = frame
             }
         } else {
-            // Only a floating window can be sticky, or a tab of a float group.
+            // Only a floating window can be sticky, be in a layer, or be a tab of a float group.
             leaveGroup(id, frame: managed.floatFrame)
             managed.sticky = false
             managed.stickyMonitor = nil
+            managed.layer = nil
             if !managed.isOutOfLayout { workspace.engine.insert(id, after: workspace.history.first { $0 != id }) }
         }
         windows[id] = managed
@@ -1810,6 +1818,8 @@ final class WindowManager {
         windows[id]?.sticky = on
         windows[id]?.stickyMonitor = on ? (monitor(showing: managed.workspace) ?? focusedMonitor)?.id : nil
     }
+
+    func setLayer(_ id: WindowID, _ layer: Int?) { windows[id]?.layer = layer }
 
     /// The window that gets the focus when the workspace shows: the last one used that can take it, else the first of the
     /// layout. A minimized or hidden window, or the place of a window that a restore still waits for, cannot.
@@ -2091,7 +2101,7 @@ final class WindowManager {
         guard isNative, NativeSpaces.canMoveWindows else { return }
         let now = ProcessInfo.processInfo.systemUptime
         var batches: [UInt64: [WindowID]] = [:]
-        for (id, managed) in windows where !managed.isOutOfLayout {
+        for (id, managed) in windows where !managed.isOutOfLayout && !LayerSpaces.holds(id) {
             guard let desired = nativeSpace(for: managed) else { continue }
             if let until = movingUntil[id], now < until { continue }
             if placedSpace[id] == nil { placedSpace[id] = NativeSpaces.space(of: id) }
@@ -2103,6 +2113,54 @@ final class WindowManager {
                 placedSpace[id] = space
                 movingUntil[id] = now + 2
             }
+        }
+    }
+
+    /// How long macOS takes to move a window out of its layer.
+    private static let layerExit: TimeInterval = 0.4
+
+    /// macOS can leave a window that comes out of a layer off screen, when it was minimized or hidden before. A raise shows it.
+    private func showAfterLayer(_ ids: [WindowID], raised: @escaping @Sendable () -> Void = {}) {
+        let onScreen = Set(WindowList.stacking().map(\.id))
+        let group = DispatchGroup()
+        for id in ids where !onScreen.contains(id) && !LayerSpaces.holds(id) {
+            guard let managed = windows[id], !managed.isOutOfLayout, !isNative || lastVisible.contains(id),
+                  let watcher = watcher(for: managed.info.pid) else { continue }
+            group.enter()
+            watcher.raiseBehind(id) { group.leave() }
+        }
+        group.notify(queue: .global(), execute: raised)
+    }
+
+    /// For the end of wm: its layers go with it, so the windows leave them first.
+    func endLayers() {
+        let left = LayerSpaces.show([:])
+        guard !left.isEmpty else { return }
+        Thread.sleep(forTimeInterval: Self.layerExit)
+        let done = DispatchSemaphore(value: 0)
+        showAfterLayer(left) { done.signal() }
+        _ = done.wait(timeout: .now() + 1)
+    }
+
+    private func updateLayers() {
+        var layers: [WindowID: Int] = [:]
+        for (id, managed) in windows where !managed.isOutOfLayout {
+            // A layer shows on every desktop, so with native workspaces a window is in it only while its workspace shows.
+            guard let layer = managed.layer, managed.sticky || !isNative || lastVisible.contains(id) else { continue }
+            layers[id] = layer
+        }
+        let left = LayerSpaces.show(layers)
+        if !left.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.layerExit) { [weak self] in
+                MainActor.assumeIsolated { self?.showAfterLayer(left) }
+            }
+        }
+        guard isNative else { return }
+        for id in left {
+            placedSpace[id] = nil
+            guard let managed = windows[id], !managed.isOutOfLayout, let space = nativeSpace(for: managed), NativeSpaces.move([id], to: space) else { continue }
+            placedSpace[id] = space
+            movingUntil[id] = ProcessInfo.processInfo.systemUptime + 2
         }
     }
 
@@ -2301,6 +2359,7 @@ final class WindowManager {
         applier.send(glides.filter { slides[$0.key] != nil }, windows: windows)
         if !pictureSlides.relayout(from: from, eligible: pictures) { applier.send(animator.frames, windows: windows, glides: glides) }
         startClockIfNeeded()
+        updateLayers()
         updateBorder()
         updateDim()
         updateTabIndicator()

@@ -84,6 +84,13 @@ struct WindowMemoryTests {
         #expect(loaded.windows.first?.frame == nil)
     }
 
+    @Test func theLayerOfAWindowIsKept() throws {
+        let entry = MemorizedWindow(app: "chat", appName: "Chat", workspace: "2", floating: true, sticky: true, layer: 0)
+        let data = try JSONEncoder().encode(WindowMemory(windows: [entry]))
+        #expect(try JSONDecoder().decode(WindowMemory.self, from: data).windows.first?.layer == 0)
+        #expect(entry.summary == "Chat: workspace 2, floating, sticky, layer 0")
+    }
+
     @Test func aStickyWindowIsKeptAndAnOldEntryStillLoads() throws {
         let entry = MemorizedWindow(app: "chat", appName: "Chat", workspace: "2", floating: true, sticky: true)
         let data = try JSONEncoder().encode(WindowMemory(windows: [entry]))

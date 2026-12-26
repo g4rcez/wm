@@ -13,6 +13,7 @@ struct SavedWindow: Codable {
     var order: Int?
     var sticky: Bool?
     var stickyMonitor: UInt32?
+    var layer: Int?
     /// The program window that swallowed this terminal. Kept only within one boot, where window ids stay the same.
     var swallowedBy: WindowID?
 }

@@ -52,12 +52,14 @@ final class CheatsheetController: NSObject, NSWindowDelegate {
         if theme.duration > 0 {
             panel.alphaValue = 0
             panel.makeKeyAndOrderFront(nil)
+            LayerSpaces.lift(panel)
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = theme.duration
                 panel.animator().alphaValue = 1
             }
         } else {
             panel.makeKeyAndOrderFront(nil)
+            LayerSpaces.lift(panel)
         }
     }
 

@@ -5,6 +5,11 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+### Added
+
+- **Windows on top.** `window on-top` keeps a window above all others, on every workspace and at the same place. `window layer <n>`
+  stacks several: 0 is the front. See [Windows on top](https://wm.garcez.dev/docs/layouts#windows-on-top).
+
 ## 1.6.0 - 2026-12-24
 
 ### Added
