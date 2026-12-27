@@ -2791,6 +2791,8 @@ final class WindowManager {
 
     private func endGesture() {
         titleBarPress = nil
+        // Without a border nothing followed the window: the next command would use the size from before.
+        if let id = focused, windows[id]?.floating == true, let frame = WindowList.bounds(of: id), frame != currentFrame(of: id) { scheduleRefresh() }
         movePreview.hide()
         if let drag = floatDrag, drag.native {
             finishFloatDrop(from: WindowList.bounds(of: drag.id))

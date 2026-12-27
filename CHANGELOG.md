@@ -7,11 +7,16 @@ refuses to release while `Unreleased` is empty.
 
 ### Added
 
-- **Windows on top.** `window on-top` keeps a window above all others, on every workspace and at the same place. `window layer <n>`
-  stacks several: 0 is the front. See [Windows on top](https://wm.garcez.dev/docs/layouts#windows-on-top).
 - **Private windows.** `window private` hides a window while you share or record your display: you still see it and use it, and the others
   see what is behind it, as if the window did not exist.
   See [Private windows](https://wm.garcez.dev/docs/features#private-windows).
+- **Windows on top.** `window on-top` keeps a window above all others, on every workspace and at the same place. `window layer <n>`
+  stacks several: 0 is the front. See [Windows on top](https://wm.garcez.dev/docs/layouts#windows-on-top).
+
+### Fixed
+
+- **A floating window keeps the size from the mouse.** Without a window border, the next `move` or `resize` command used the size from
+  before the mouse resized it.
 
 ## 1.6.0 - 2026-12-24
 
