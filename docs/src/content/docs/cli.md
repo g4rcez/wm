@@ -13,7 +13,7 @@ FOCUS AND MOVE   focus <dir> | focus back | focus next|prev | focus window <id> 
                  focus column <first|last|n> | focus stack <first|last|n> | focus tab <next|prev|1-9> | focus strip <horizontal|vertical|other>
                  move <dir> [points] [--wrap] | swap <dir> [--wrap] | resize <width|height|smart|left|right|up|down> <+n|-n>
                  resize dir <left|right|up|down> <n>
-WINDOWS          window close | float [on|off] | center | fullscreen | native-fullscreen | maximize | pseudo | raise-floating | rescue | center-all
+WINDOWS          window close | kill | float [on|off] | center | fullscreen | native-fullscreen | maximize | pseudo | raise-floating | rescue | center-all
                  window snap <left|right|top|bottom|top-left|top-right|bottom-left|bottom-right|top-center|bottom-center|center> | sticky
                  window place <pattern> <n> | move-to <x> <y>
                  window minimize | swipe <left|right|up|down> | group <next|prev> | ungroup
@@ -23,7 +23,7 @@ WINDOWS          window close | float [on|off] | center | fullscreen | native-fu
                  window private [on|off|toggle]
                  window send workspace <name> | monitor <monitor> | strip <horizontal|vertical>
                  window card [open|close|toggle]
-                 window send-tab workspace <name> [--follow] | app send <app> workspace <name> [--follow]
+                 window send-tab workspace <name> [--follow] | app send <app> workspace <name> [--follow] | app kill <app>
                  group new <name> | add <name> | remove | rename <old> <new> | delete <name> | focus <name|next|prev>
 WORKSPACES       workspace <name|back|next|prev|empty> | workspace special [name] [--next|--prev] | workspace swap <name>
                  workspace move monitor <monitor> | workspace float-all [off|pattern]
@@ -159,6 +159,16 @@ wm.bind("alt-space>c", "exec sh ~/.config/wm/ssh.sh", { description = "SSH" })
 
 A script that a bind starts has the short `PATH` of macOS, so it must add the folder of `wm`. Use `exec`, not `wm.spawn`, which stops a command after 10 seconds.
 
+### End an app that does not answer
+
+`wm window kill` ends the process of the focused window at once, as `kill -9` does. `wm app kill <app>` ends every process of an app by its name or bundle id, as `killall -9` does, also one without a window.
+
+```lua
+wm.bind("alt-ctrl-shift-q", "window kill", { description = "Force quit" })
+```
+
+The app is not asked and wm does not ask you: what was not saved is lost. All windows of the app close. Use `window close` for an app that answers.
+
 ## URL scheme
 
 Format: `wm://<command>/<arg>...` or `wm://<command>?args=<url-encoded arguments>`.
@@ -171,6 +181,6 @@ open "wm://focus/app/Safari"
 
 Any app or web page can open a `wm://` URL, so a URL may only run commands that act on wm itself.
 
-- A URL runs only the commands that move the view, the focus and the layout: `focus`, `workspace`, `workspaces`, `layout`, `move`, `swap`, `resize`, `window`, `zen`, `overview`, `switcher`, `palette`, `menu`, `hints`, `scroll`, `jump`, `mode`, `cheatsheet`, `pointer`, `list`, `query`, `version`, `noop` and `settings` (it only opens the Settings window: `wm://settings/rules`). `window close`, `window send-tab` and `focus app ... --launch` are blocked too, because they close, start or press a menu of another app.
+- A URL runs only the commands that move the view, the focus and the layout: `focus`, `workspace`, `workspaces`, `layout`, `move`, `swap`, `resize`, `window`, `zen`, `overview`, `switcher`, `palette`, `menu`, `hints`, `scroll`, `jump`, `mode`, `cheatsheet`, `pointer`, `list`, `query`, `version`, `noop` and `settings` (it only opens the Settings window: `wm://settings/rules`). `window close`, `window kill`, `window send-tab` and `focus app ... --launch` are blocked too, because they close, end, start or press a menu of another app.
 - Everything else is blocked, also inside a `batch`: `exec`, `key`, `daemon`, `session`, `set`, `config`, `rules`, `pause`, `resume`, `app`, `memory`, `notify`, `select`, `choose` and any command that a later version adds. To allow one on purpose: `url = { allow = { "exec", "window close" } }`.
 - `?window=` takes an id, `focused`, `app:`, `mark:` or `pid:`. It does not take `title:`: that selector is a regular expression that runs on the main thread. Use `wm --window title:<regex>` on the command line.

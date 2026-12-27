@@ -97,6 +97,10 @@ public let commandSections: [CommandSection] = [
             details: "It presses the close button of the window, so the app can still ask to save. Use --window to close another one.",
             example: "wm --window app:Safari window close"),
         CommandSpec(
+            "window kill", "", "", "End the process of the window at once, as `kill -9`.",
+            details: "For an app that does not answer. The whole app ends, with all its windows, and what it did not save is lost: it is not asked, and wm does not ask you either. `window close` is the polite way.",
+            example: "wm --window app:Safari window kill"),
+        CommandSpec(
             "window float", "[on|off]", "", "Float the window and center it, or tile it again.",
             details: "Without an argument it switches between floating and tiled. `on` and `off` set the state, so running them again\nchanges nothing: the right choice for a script.",
             example: "wm window float on"),
@@ -242,6 +246,10 @@ public let commandSections: [CommandSection] = [
             "app send", "<app> workspace <name>", "[--follow]", "Send every window of an app to a workspace.",
             details: "The app is its name or its bundle id. The windows only join the layout of the workspace. The view stays where it is, unless --follow shows the workspace and focuses the app. Sticky windows stay. `layout undo` takes the move back.",
             example: "wm app send Slack workspace 3"),
+        CommandSpec(
+            "app kill", "<app>", "", "End every process of an app at once, as `killall -9`.",
+            details: "The app is its name or its bundle id, with or without a window: an app of the menu bar works too. What it did not save is lost. The command fails when no such app runs.",
+            example: "wm app kill Slack"),
         CommandSpec(
             "workspaces list", "", "[--json]", "List the workspaces that settings.toml defines.",
             details: "It reads the file, so it works without the daemon. `wm list workspaces` shows the workspaces that exist now.",

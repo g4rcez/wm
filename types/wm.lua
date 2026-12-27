@@ -39,7 +39,7 @@
 ---| "animations" | "animations on" | "animations off" | "animations off overlays" | "animations on overlays"
 ---| "workspaces balance" | "workspaces balance 2" | "workspaces balance 3" | "workspaces balance 4" | "workspaces balance 5" | "workspaces balance 6"
 ---| "workspace move monitor left" | "workspace move monitor right" | "workspace move monitor up" | "workspace move monitor down" | "workspace move monitor next" | "workspace move monitor prev" | "workspace move monitor last"
----| "window close" | "window float" | "window float on" | "window float off" | "window center" | "window fullscreen" | "window maximize" | "window native-fullscreen"
+---| "window close" | "window kill" | "window float" | "window float on" | "window float off" | "window center" | "window fullscreen" | "window maximize" | "window native-fullscreen"
 ---| "window pip" | "window pip on" | "window pip off" | "window pip off --all" | "window pip --corner=top-right"
 ---| "window private" | "window private on" | "window private off" | "window private toggle"
 ---| "window on-top" | "window on-top on" | "window on-top off" | "window on-top toggle" | "window layer 0" | "window layer 1" | "window layer 2" | "window layer none"

@@ -550,6 +550,8 @@ extension WindowManager {
         case "close":
             watcher(for: managed.info.pid)?.close(id)
             return ok()
+        case "kill":
+            return kill([managed.info.pid], name: managed.info.appName)
         case "minimize":
             watcher(for: managed.info.pid)?.minimize(id)
             return ok()
@@ -693,8 +695,31 @@ extension WindowManager {
         }
     }
 
+    /// Ends processes at once, as `kill -9` does: a frozen app cannot refuse, and what it did not save is lost.
+    private func kill(_ pids: [pid_t], name: String) -> ServerAnswer {
+        let apps = pids.compactMap(NSRunningApplication.init(processIdentifier:))
+        guard !apps.contains(where: { $0.processIdentifier == getpid() }) else { return fail("wm does not kill itself", 1, hint: "use `wm daemon stop`") }
+        guard !apps.contains(where: { $0.bundleIdentifier == "com.apple.loginwindow" }) else { return fail("ending loginwindow would log you out") }
+        guard !apps.isEmpty else { return fail("no running app '\(name)'", 1, hint: "use the name of the app or its bundle id") }
+        let refused = apps.filter { !$0.forceTerminate() }
+        guard refused.isEmpty else { return fail("macOS did not let wm end \(name) (process \(refused.map { String($0.processIdentifier) }.joined(separator: ", ")))") }
+        Log.write(.info, "killed \(name) (process \(apps.map { String($0.processIdentifier) }.joined(separator: ", ")))", source: "window")
+        return ok("killed \(name)\n")
+    }
+
+    /// `app kill <app>`: every process of the app, with or without a window.
+    private func killApp(_ words: [String], _ flags: Set<String>) -> ServerAnswer {
+        if let bad = unknownOption(flags, allowed: [], usage: "app kill") { return bad }
+        guard words.count == 1, !words[0].isEmpty else { return fail("app kill needs the name of one app", 2, usage: "app kill", hint: "quote a name with spaces") }
+        let pids = NSWorkspace.shared.runningApplications.filter {
+            appMatches(words[0], bundleID: $0.bundleIdentifier ?? "", appName: $0.localizedName ?? "")
+        }.map(\.processIdentifier)
+        return kill(pids, name: words[0])
+    }
+
     /// `app send <app> workspace <name> [--follow]`: every window of the app goes to the workspace, and the view stays where it is.
     private func appCommand(_ words: [String], _ flags: Set<String>) -> ServerAnswer {
+        if words.first == "kill" { return killApp(Array(words.dropFirst()), flags) }
         let usage = "app send"
         guard words.first == "send", words.count == 4, words[2] == "workspace" else {
             return fail("app needs `send <app> workspace <name>`", 2, usage: usage)

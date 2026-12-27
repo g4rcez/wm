@@ -107,7 +107,7 @@ private let groupSummaries: [String: String] = [
     "window": "Act on a window: close, float, move, send, snap, place.",
     "group": "Sort the windows of a workspace into named groups.",
     "workspaces": "Act on all workspaces at once, or save their monitor and apps.",
-    "app": "Act on every window of an app: send it to a workspace.",
+    "app": "Act on an app: send its windows to a workspace, or end it.",
     "layout": "Change the layout of the workspace and its columns, stacks and splits.",
     "menubar": "Set or reset the text of the menu bar icon.",
     "key": "Send a key to an app, or type one.",

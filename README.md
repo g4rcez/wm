@@ -334,6 +334,7 @@ wm bar set build label=ok                # change a node of your bar; also: bar 
 wm list windows --json                   # windows, workspaces, monitors, keyboards, memory, binds
 wm memory forget com.apple.Notes        # list | forget <app> | clear: what `window remember` kept
 wm --window app:com.apple.Notes window close
+wm app kill Slack                        # end a frozen app; also: window kill
 wm batch 'workspace 2; layout set tiling'
 wm subscribe --snapshot window_focus     # one JSON event per line
 wm logs -f                               # follow the log

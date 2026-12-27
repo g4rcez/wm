@@ -8,10 +8,11 @@ public let urlAllowedCommands: Set<String> = [
     "menu", "hints", "scroll", "jump", "mode", "cheatsheet", "pointer", "list", "query", "version", "noop", "settings",
 ]
 
-/// Forms of allowed commands that act outside wm: closing another app's window and starting an app. `url.allow` can list them
+/// Forms of allowed commands that act outside wm: closing another app's window, ending its process and starting an app. `url.allow` can list them
 /// as they are written here.
 public let urlBlockedForms: [(name: String, matches: @Sendable ([String]) -> Bool)] = [
     ("window close", { $0.first == "window" && $0.dropFirst().first == "close" }),
+    ("window kill", { $0.first == "window" && $0.dropFirst().first == "kill" }),
     ("window send-tab", { $0.first == "window" && $0.dropFirst().first == "send-tab" }),
     ("focus app --launch", { $0.first == "focus" && $0.dropFirst().first == "app" && $0.contains("--launch") }),
 ]

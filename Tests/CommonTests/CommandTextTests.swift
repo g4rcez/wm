@@ -56,6 +56,7 @@ struct CommandTextTests {
         #expect(urlBlockedCommand(in: ["window", "close"], allowed: []) == "window close")
         #expect(urlBlockedCommand(in: ["--verbose", "window", "close"], allowed: []) == "window close")
         #expect(urlBlockedCommand(in: ["window", "close"], allowed: ["window close"]) == nil)
+        #expect(urlBlockedCommand(in: ["window", "kill"], allowed: ["window close"]) == "window kill")
         #expect(urlBlockedCommand(in: ["focus", "app", "Safari", "--launch"], allowed: []) == "focus app --launch")
         #expect(urlBlockedCommand(in: ["focus", "app", "Safari"], allowed: []) == nil)
         #expect(urlBlockedCommand(in: ["batch", "workspace 2; window close"], allowed: []) == "window close")
