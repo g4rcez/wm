@@ -100,3 +100,18 @@ struct RecentlyClosedTests {
         #expect(closed.takeMatch(bundleID: "com.rex", pid: 11, title: "", now: 10)?.sameTitle == false)
     }
 }
+
+struct OpeningWorkspaceTests {
+    @Test func theWorkspaceThatTheUserAskedForWinsOverWhereTheAppWas() {
+        #expect(openingWorkspace(host: nil, sameWindow: nil, asked: "4", reopened: "2", remembered: "3", rule: "5", place: "1") == "4")
+    }
+
+    @Test func aWindowThatIsListedAgainStaysWhereItWas() {
+        #expect(openingWorkspace(host: nil, sameWindow: "2", asked: "4", reopened: nil, remembered: nil, rule: nil, place: "1") == "2")
+    }
+
+    @Test func withoutARequestAnAppThatComesBackGoesWhereItWas() {
+        #expect(openingWorkspace(host: nil, sameWindow: nil, asked: nil, reopened: "2", remembered: "3", rule: "5", place: "1") == "2")
+        #expect(openingWorkspace(host: nil, sameWindow: nil, asked: nil, reopened: nil, remembered: nil, rule: nil, place: nil) == "1")
+    }
+}

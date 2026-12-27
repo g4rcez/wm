@@ -660,7 +660,8 @@ final class WindowManager {
             return
         }
         var rule = matchingRule(info)
-        if let spawn = takeSpawnRule(for: info) { rule = rule.map { $0.merging(spawn) } ?? spawn }
+        let spawn = takeSpawnRule(for: info)
+        if let spawn { rule = rule.map { $0.merging(spawn) } ?? spawn }
         // An app that quit and came back (an update, a crash) restores its windows as new ones: each takes the place of a
         // window that the app had before, not the workspace that shows now.
         // A window that the app left out of its list and lists again has the same id: it goes back where it was.
@@ -682,7 +683,10 @@ final class WindowManager {
         let fromHost: String? = host.flatMap { windows[$0]?.workspace }
         let fromRules: String? = rule?.workspace ?? ruleMonitor.map(activeWorkspace(of:)) ?? lastMonitor.map(activeWorkspace(of:))
         let fromPlace: String? = nativeWorkspace(ofWindow: info.id) ?? home.map(activeWorkspace(of:))
-        let workspaceName: String = fromHost ?? reopened?.workspace ?? remembered?.workspace ?? fromRules ?? fromPlace ?? "1"
+        let asked: String? = spawn?.workspace ?? spawn?.monitor.flatMap(monitor(matching:)).map(activeWorkspace(of:))
+        let workspaceName = openingWorkspace(
+            host: fromHost, sameWindow: sameWindow?.workspace, asked: asked, reopened: byApp?.place.workspace, remembered: remembered?.workspace,
+            rule: fromRules, place: fromPlace)
         let rememberedMonitor = remembered?.monitor.flatMap(monitor(matching:))
         let monitor = monitor(showing: workspaceName) ?? rememberedMonitor ?? focusedMonitor
         let opening = workspace(workspaceName)

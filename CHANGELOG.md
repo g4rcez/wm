@@ -36,6 +36,8 @@ refuses to release while `Unreleased` is empty.
 
 ### Fixed
 
+- **An app opens on the workspace that you ask for.** `wm exec --workspace` and `window send-tab` lost to the workspace where the app
+  had been open less than 5 minutes before, and to `window remember`.
 - **A floating window keeps the size from the mouse.** Without a window border, the next `move` or `resize` command used the size from
   before the mouse resized it.
 

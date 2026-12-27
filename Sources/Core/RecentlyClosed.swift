@@ -1,6 +1,16 @@
 import CoreGraphics
 import Foundation
 
+/// The workspace where a window opens: the first of these that is known. `host` is the terminal that the window swallows and
+/// `sameWindow` where this very window was. `asked` is what the user asked for this one start of the app (`exec --workspace`, the
+/// overview), so it wins over `reopened`, the guess for an app that came back, and over what holds for every start:
+/// `remembered` and `rule`. `place` is where macOS put it.
+public func openingWorkspace(
+    host: String?, sameWindow: String?, asked: String?, reopened: String?, remembered: String?, rule: String?, place: String?
+) -> String {
+    host ?? sameWindow ?? asked ?? reopened ?? remembered ?? rule ?? place ?? "1"
+}
+
 /// Where the windows of an app were when the app quit, for a while. An app that comes back (an update, a crash, a quit and an
 /// open) restores its windows as new windows, with new ids: without this they would open on the workspace that shows then,
 /// which looks like wm moved them. A window of the same app that opens again takes the place of the closed one with its title,
