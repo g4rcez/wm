@@ -23,6 +23,8 @@ The pictures need the Screen Recording permission.
 
 **Overview.** `overview` darkens the screen and shows every workspace as a small copy of its screen, one under the other. `overview open` and `overview close` do only one of the two. Type to dim the cards that do not match. Arrows and `Tab` move the selection (`Ctrl` with `h` `j` `k` `l` or `a` `s` `w` `d` too). `Return` focuses, `Cmd+W` closes the window, `Escape` closes the overview. Drag a card onto another workspace to move the window there.
 
+**Open an app from the overview.** The search also finds the installed apps that have no window, in a strip under the search field. When no window matches, the first app is selected; else `Tab` goes to the apps after the windows. `Left` and `Right` go to another app, `Up` and `Down` choose the workspace where it opens (the last one is a new workspace), and `Return` opens it there. A click on an app opens it on the workspace that has the focus. wm looks in `/Applications`, `/System/Applications`, `~/Applications` and the folders in them.
+
 **Spread.** `overview spread` shows every window of every workspace in one grid, in the order of the workspaces. Each window has a label:
 type it to focus the window. `h` `j` `k` `l`, the arrows and Tab move the selection, `Return` or a click focuses, `Cmd+W` closes the
 window and `Escape` closes the grid.

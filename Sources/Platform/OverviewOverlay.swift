@@ -53,6 +53,8 @@ public final class OverviewOverlay {
     public var onHover: ((WindowID) -> Void)?
     /// A card was dragged and dropped on the slot with this index.
     public var onDrop: ((WindowID, Int) -> Void)?
+    /// A click on the app with this index.
+    public var onApp: ((Int) -> Void)?
     public var isShown: Bool { panel.isVisible && !isHiding }
 
     private static let dragThreshold: CGFloat = 5
@@ -63,6 +65,9 @@ public final class OverviewOverlay {
     /// The column of workspaces: as tall as the geometry says, and moved up and down to scroll.
     private let world = CALayer()
     private let search = SearchLayer()
+    private let apps = AppStripLayer()
+    /// The outline of the workspace where the selected app opens. It is above the cards, which can cover the whole slot.
+    private let appTarget = CALayer()
     private var theme = Theme.placeholder
 
     private var slots: [SlotLayer] = []
@@ -84,6 +89,11 @@ public final class OverviewOverlay {
         root.layer?.addSublayer(backdrop)
         root.layer?.addSublayer(world)
         root.layer?.addSublayer(search)
+        root.layer?.addSublayer(apps)
+        appTarget.zPosition = 500
+        appTarget.borderWidth = 3
+        appTarget.isHidden = true
+        world.addSublayer(appTarget)
 
         root.onDown = { [weak self] point in self?.mouseDown(at: point) }
         root.onDrag = { [weak self] point in self?.mouseDragged(to: point) }
@@ -141,6 +151,9 @@ public final class OverviewOverlay {
         let searchWidth = min(520, screenSize.width * 0.5)
         search.frame = CGRect(x: (screenSize.width - searchWidth) / 2, y: screenSize.height - 28 - SearchLayer.height, width: searchWidth, height: SearchLayer.height)
         search.update(query: query, count: newCards.count)
+        apps.configure(theme: theme, accent: accentColor, scale: scale)
+        appTarget.borderColor = accentColor
+        appTarget.cornerRadius = theme.cornerRadius + 4
         setScroll(geometry.centers.indices.contains(row) ? geometry.centers[row] : 0, animated: false)
         CATransaction.commit()
         select(selected, reveal: false)
@@ -192,6 +205,8 @@ public final class OverviewOverlay {
         CATransaction.setDisableActions(true)
         for layer in slots { layer.removeFromSuperlayer() }
         for layer in cards.values { layer.removeFromSuperlayer() }
+        apps.setApps([], centerX: 0, top: 0)
+        appTarget.isHidden = true
         CATransaction.commit()
         slots = []
         cards = [:]
@@ -219,6 +234,7 @@ public final class OverviewOverlay {
         guard let geometry else { return false }
         let inWorld = worldPoint(point)
         if search.frame.contains(CGPoint(x: point.x, y: screenSize.height - point.y)) { return true }
+        if apps.frame.contains(CGPoint(x: point.x, y: screenSize.height - point.y)) { return true }
         if geometry.card(at: inWorld) != nil { return true }
         return geometry.slots.contains { $0.frame.insetBy(dx: -6, dy: -6).contains(inWorld) }
     }
@@ -268,6 +284,28 @@ public final class OverviewOverlay {
         CATransaction.setDisableActions(true)
         search.update(query: query, count: matches?.count ?? total)
         for (id, layer) in cards { layer.isDimmed = matches.map { !$0.contains(id) } ?? false }
+        CATransaction.commit()
+    }
+
+    /// The apps that the search found, in a strip under the search field.
+    public func setApps(_ found: [(name: String, icon: NSImage)]) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        apps.setApps(found, centerX: search.frame.midX, top: search.frame.minY - 10)
+        CATransaction.commit()
+    }
+
+    /// Highlights an app, and the workspace `row` where it opens, which goes to the middle. `nil` clears both.
+    public func selectApp(_ index: Int?, row: Int) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        apps.selected = index
+        appTarget.isHidden = true
+        if index != nil, let geometry, geometry.slots.indices.contains(row) {
+            appTarget.isHidden = false
+            appTarget.frame = worldRect(geometry.slots[row].frame).insetBy(dx: -4, dy: -4)
+            setScroll(geometry.centers[row], animated: true)
+        }
         CATransaction.commit()
     }
 
@@ -321,6 +359,11 @@ public final class OverviewOverlay {
             onClick?(nil)
             return
         }
+        if apps.frame.contains(raw) {
+            pressed = nil
+            if let index = apps.app(at: raw) { onApp?(index) }
+            return
+        }
         guard let geometry, let id = geometry.card(at: worldPoint(point)), let layer = cards[id] else {
             pressed = nil
             return
@@ -372,7 +415,7 @@ public final class OverviewOverlay {
 
     private func mouseMoved(to raw: CGPoint) {
         guard let geometry else { return }
-        let id = geometry.card(at: worldPoint(screenPoint(raw)))
+        let id = apps.frame.contains(raw) ? nil : geometry.card(at: worldPoint(screenPoint(raw)))
         setHovered(id)
         if let id {
             // The pointer does not scroll the column: a card that is half on screen stays where it is.
@@ -491,6 +534,69 @@ private final class SearchLayer: CALayer {
         text.foregroundColor = theme.ink(query.isEmpty ? 0.42 : 0.95)
         text.frame = CGRect(x: 40, y: (Self.height - 17) / 2, width: max(0, width - 40 - 140), height: 17)
         borderColor = query.isEmpty ? theme.ink(0.12) : accent.copy(alpha: 0.7)
+    }
+}
+
+/// The installed apps that the search found, side by side: an icon with its name under it.
+private final class AppStripLayer: CALayer {
+    private static let tile = CGSize(width: 96, height: 92)
+    private static let padding: CGFloat = 8
+
+    private var tiles: [CALayer] = []
+    private var accent = CGColor(gray: 1, alpha: 1)
+    private var theme = Theme.placeholder
+
+    var selected: Int? {
+        didSet {
+            for (index, tile) in tiles.enumerated() { tile.backgroundColor = index == selected ? accent.copy(alpha: 0.35) : nil }
+        }
+    }
+
+    func configure(theme: Theme, accent: CGColor, scale: CGFloat) {
+        self.theme = theme
+        self.accent = accent
+        contentsScale = scale
+        cornerRadius = theme.cornerRadius
+        borderWidth = 1
+        borderColor = theme.ink(0.12)
+        // The workspaces scroll under it.
+        backgroundColor = theme.scrimCG(0.85)
+    }
+
+    /// `top` is the top edge, with the origin of the layers at the bottom left. The frame is empty without apps.
+    func setApps(_ apps: [(name: String, icon: NSImage)], centerX: CGFloat, top: CGFloat) {
+        for tile in tiles { tile.removeFromSuperlayer() }
+        selected = nil
+        isHidden = apps.isEmpty
+        let width = CGFloat(apps.count) * Self.tile.width + 2 * Self.padding, height = Self.tile.height + 2 * Self.padding
+        frame = apps.isEmpty ? .zero : CGRect(x: (centerX - width / 2).rounded(), y: top - height, width: width, height: height)
+        tiles = apps.enumerated().map { index, app in
+            let tile = CALayer()
+            tile.frame = CGRect(x: Self.padding + CGFloat(index) * Self.tile.width, y: Self.padding, width: Self.tile.width, height: Self.tile.height)
+            tile.cornerRadius = max(0, theme.cornerRadius - Self.padding / 2)
+            let icon = CALayer()
+            icon.contentsScale = contentsScale
+            icon.contents = app.icon.layerContents(forContentsScale: contentsScale)
+            icon.contentsGravity = .resizeAspect
+            icon.frame = CGRect(x: (Self.tile.width - 48) / 2, y: 32, width: 48, height: 48)
+            let name = CATextLayer()
+            name.contentsScale = contentsScale
+            name.string = app.name
+            name.font = theme.font(12)
+            name.fontSize = theme.size(12)
+            name.foregroundColor = theme.ink(0.9)
+            name.alignmentMode = .center
+            name.truncationMode = .end
+            name.frame = CGRect(x: 4, y: 9, width: Self.tile.width - 8, height: 17)
+            tile.addSublayer(icon)
+            tile.addSublayer(name)
+            addSublayer(tile)
+            return tile
+        }
+    }
+
+    func app(at point: CGPoint) -> Int? {
+        tiles.firstIndex { $0.frame.contains(CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)) }
     }
 }
 

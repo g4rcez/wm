@@ -260,3 +260,18 @@ struct WindowHintsTests {
         #expect(model.order == [7, 8, 9])
     }
 }
+
+struct OverviewPickTests {
+    @Test func tabGoesThroughTheWindowsThenTheAppsAndAround() {
+        #expect(OverviewPick.next(after: .window(5), windows: [5, 7], apps: 2, step: 1) == .window(7))
+        #expect(OverviewPick.next(after: .window(7), windows: [5, 7], apps: 2, step: 1) == .app(0))
+        #expect(OverviewPick.next(after: .app(1), windows: [5, 7], apps: 2, step: 1) == .window(5))
+        #expect(OverviewPick.next(after: .window(5), windows: [5, 7], apps: 2, step: -1) == .app(1))
+    }
+
+    @Test func withoutASelectionTabStartsAtAnEnd() {
+        #expect(OverviewPick.next(after: nil, windows: [], apps: 2, step: 1) == .app(0))
+        #expect(OverviewPick.next(after: nil, windows: [], apps: 2, step: -1) == .app(1))
+        #expect(OverviewPick.next(after: nil, windows: [], apps: 0, step: 1) == nil)
+    }
+}

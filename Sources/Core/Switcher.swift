@@ -50,6 +50,19 @@ public struct SwitcherModel: Sendable, Equatable {
     }
 }
 
+/// What Return acts on in the overview: a window, or an app that the search found (its index).
+public enum OverviewPick: Equatable, Sendable {
+    case window(WindowID), app(Int)
+
+    /// Tab in the overview: through the windows, then through the apps, and around.
+    public static func next(after current: OverviewPick?, windows: [WindowID], apps: Int, step: Int) -> OverviewPick? {
+        let all = windows.map(OverviewPick.window) + (0..<apps).map(OverviewPick.app)
+        guard !all.isEmpty else { return nil }
+        guard let index = current.flatMap(all.firstIndex(of:)) else { return step > 0 ? all.first : all.last }
+        return all[((index + step) % all.count + all.count) % all.count]
+    }
+}
+
 public enum Miniature {
     /// Uniform scale and translation that centre the union of `rects` in `bounds` inset by `padding`. The scale
     /// never exceeds `maxScale`, so a small layout is not enlarged beyond it. No rectangles: the identity.

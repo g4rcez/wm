@@ -150,7 +150,7 @@ that macOS does not use itself.
 ### Finding and switching windows
 
 - **Switcher and overview:** an Alt+Tab switcher with a picture of each window, and an overview that shows every workspace as a
-  small copy of its screen. You can drag a card to another workspace. `overview spread` shows all windows in one grid, with a label to type for each. See [Features](https://wm.garcez.dev/docs/features).
+  small copy of its screen. You can drag a card to another workspace, and type the name of an app to open it on the workspace that you choose. `overview spread` shows all windows in one grid, with a label to type for each. See [Features](https://wm.garcez.dev/docs/features).
 - **Command palette:** one panel for windows, apps, browser tabs, tmux windows, wm commands (`>`), menu items (`/`) and copied texts (`;`, opt in). It also does sums, and
   works as a Cmd+Tab switcher. See [Features](https://wm.garcez.dev/docs/features).
 - **List picker for scripts:** `ls | wm choose` shows the lines in the panel of the palette and prints the one that you choose, as `dmenu` does. See [CLI](https://wm.garcez.dev/docs/cli#choose-from-a-list).

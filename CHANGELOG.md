@@ -9,6 +9,8 @@ refuses to release while `Unreleased` is empty.
 
 - **`wm choose`, a list picker for scripts.** `git branch | wm choose` shows the lines in the panel of the palette, and prints the one that
   you choose, as `dmenu` does. See [Choose from a list](https://wm.garcez.dev/docs/cli#choose-from-a-list).
+- **The overview opens apps.** Type the name of an app without a window, choose the workspace with Up and Down, and Return opens it there.
+  The overview now also opens when there are no windows. See [Switcher](https://wm.garcez.dev/docs/features#switcher).
 - **`window kill` and `app kill <app>`** end an app that does not answer, as `kill -9` and `killall -9` do. What was not saved is lost.
   See [End an app that does not answer](https://wm.garcez.dev/docs/cli#end-an-app-that-does-not-answer).
 - **Colors for other apps.** `theme = { apps = { "ghostty", "kitty", "tmux", "neovim" } }` gives them the colors of `wm theme`, and

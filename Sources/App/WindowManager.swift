@@ -1093,6 +1093,20 @@ final class WindowManager {
         }
     }
 
+    /// Shows the workspace `name` and opens the app at `url` there.
+    func launch(_ url: URL, on name: String) {
+        if let problem = workspaceProblem(for: name) { return Log.write(.warn, "cannot open \(url.lastPathComponent): \(problem)", source: "launch") }
+        if SpecialWorkspace.isSpecial(name) {
+            if specials[focusedMonitorID] != name { toggleSpecial(name) }
+        } else {
+            showWorkspace(name, on: focusedMonitorID)
+        }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        // An app can take seconds to open its window, and the user can be on another workspace by then.
+        guard let app = Bundle(url: url)?.bundleIdentifier else { return }
+        expectWindow(from: -1, options: ExecOptions(rule: WindowRule(workspace: name, stop: true), timeout: 30, app: app))
+    }
+
     private func isAppRunning(_ app: String) -> Bool {
         NSWorkspace.shared.runningApplications.contains {
             $0.bundleIdentifier?.caseInsensitiveCompare(app) == .orderedSame || $0.localizedName?.caseInsensitiveCompare(app) == .orderedSame

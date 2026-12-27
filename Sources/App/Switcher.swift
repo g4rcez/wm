@@ -15,6 +15,7 @@ import Scripting
 ///
 /// `overview` shows all workspaces that hold windows as small screens in one column (see `OverviewOverlay`): the arrow keys
 /// move the selection (Ctrl with h j k l or w a s d does the same), typing searches, Return focuses the window and shows its workspace, Escape closes.
+/// The search also finds the installed apps without a window; Return opens one on the workspace that up and down choose.
 @MainActor
 final class SwitcherController {
     private struct Session {
@@ -46,6 +47,12 @@ final class SwitcherController {
         /// What the search looks at in each window, in lower case: the title, the app, the workspace and the marks.
         var haystacks: [WindowID: String]
         var query = ""
+        /// The apps that the search found, the best match first.
+        var apps: [URL] = []
+        /// The app that Return opens. `nil`: Return focuses the selected window.
+        var app: Int?
+        /// The slot of the workspace where the app opens.
+        var appRow = 0
         /// The slot that starts in the middle of the screen: the workspace that has the focus.
         var focusedRow = 0
         /// The overview fades in when it opens. It does not after a drop, because it was there before.
@@ -60,6 +67,8 @@ final class SwitcherController {
     private let overviewOverlay = OverviewOverlay()
     /// The search text that the overview opens with again after a window was closed from it.
     private var pendingQuery = ""
+    /// The installed apps, read again each time that the overview opens. The key is the path.
+    private var installed: [PaletteEntry] = []
     private let thumbnails = ThumbnailService()
     private var images: [WindowID: CGImage] = [:]
     private var session: Session?
@@ -97,7 +106,11 @@ final class SwitcherController {
             if let id { manager.focus(id) }
         }
         overviewOverlay.onClose = { [unowned self] id in closeWindow(id) }
-        overviewOverlay.onHover = { [unowned self] id in if session?.model.selected != id { select(id) } }
+        overviewOverlay.onHover = { [unowned self] id in if session?.overview?.app != nil || session?.model.selected != id { select(id) } }
+        overviewOverlay.onApp = { [unowned self] index in
+            session?.overview?.app = index
+            commit()
+        }
         overviewOverlay.onDrop = { [unowned self] id, row in drop(id, onRow: row) }
         manager.events.add { [unowned self] name, payload in
             switch name {
@@ -277,7 +290,6 @@ final class SwitcherController {
                 haystacks[id] = ([window.info.title, window.info.appName, "workspace " + name] + manager.marks(of: id)).joined(separator: " ").lowercased()
             }
         }
-        guard !cards.isEmpty else { return "no windows to show" }
         // An empty screen at the end: a window dropped there goes to the first workspace that nobody uses.
         let taken = Set(names).union(shownNames)
         let fresh = (1...).lazy.map(String.init).first { !taken.contains($0) }!
@@ -293,6 +305,7 @@ final class SwitcherController {
         let data = OverviewSession(
             geometry: geometry, rows: infos, rowNames: names + [fresh], cards: cards, haystacks: haystacks, query: query,
             focusedRow: focusedRow, animated: animated)
+        loadApps()
         var model = overviewModel(data, matching: matches(in: data))
         if let wanted { model.select(wanted) }
         var next = Session(model: model, hold: [], monitorFrame: monitor.frame, panelSize: monitor.frame.size, tiles: [], viewports: [], overview: data)
@@ -301,6 +314,29 @@ final class SwitcherController {
         startTimers(delay: 0)
         if settings.thumbnails, !ThumbnailService.hasPermission { ThumbnailService.requestOnce() }
         return nil
+    }
+
+    /// Reads the installed apps off the main thread. A search that is already there finds them when they are read.
+    private func loadApps() {
+        Task {
+            let found = await Task.detached { AppLauncher.installed() }.value
+            installed = found.map { app in
+                // An app with a translated name is found by the name of its file too.
+                let file = app.url.deletingPathExtension().lastPathComponent
+                return PaletteEntry(kind: .apps, title: app.name, detail: file == app.name ? "" : file, key: app.url.path)
+            }
+            if let data = session?.overview, !data.query.isEmpty, data.apps.isEmpty { setQuery(data.query) }
+        }
+    }
+
+    /// The first installed apps that the search finds. An app with a window is a card already.
+    private func apps(for query: String) -> [URL] {
+        guard !query.allSatisfy(\.isWhitespace) else { return [] }
+        let open = Set(manager.windows.values.filter { !$0.isOutOfLayout }.compactMap {
+            NSRunningApplication(processIdentifier: $0.info.pid)?.bundleURL?.resolvingSymlinksInPath().path
+        })
+        return rank(installed, query: PaletteQuery(mode: .apps, text: query)).lazy.map { URL(fileURLWithPath: $0.key) }
+            .filter { !open.contains($0.resolvingSymlinksInPath().path) }.prefix(6).map { $0 }
     }
 
     /// The windows whose title, app, workspace or marks hold every word of the search. `nil` without a search.
@@ -328,12 +364,21 @@ final class SwitcherController {
         guard var current = session, var data = current.overview else { return }
         data.query = text
         let found = matches(in: data)
+        data.apps = apps(for: text)
+        data.app = found?.isEmpty == true && !data.apps.isEmpty ? 0 : nil
+        data.appRow = data.focusedRow
         current.overview = data
         current.model = overviewModel(data, matching: found)
         session = current
         guard current.shown else { return }
-        overviewOverlay.setSearch(text, matches: found, total: data.cards.count)
-        overviewOverlay.select(current.model.selected)
+        showSearch(data, matches: found)
+        refreshSelection()
+    }
+
+    private func showSearch(_ data: OverviewSession, matches: Set<WindowID>?) {
+        overviewOverlay.setSearch(data.query, matches: matches, total: data.cards.count)
+        let names = Dictionary(installed.map { ($0.key, $0.title) }, uniquingKeysWith: { first, _ in first })
+        overviewOverlay.setApps(data.apps.map { (names[$0.path] ?? "", NSWorkspace.shared.icon(forFile: $0.path)) })
     }
 
     /// The character that a key adds to the search, or `nil` for a key that is not text.
@@ -418,7 +463,7 @@ final class SwitcherController {
     func handleKey(_ key: String, flags: CGEventFlags) -> Bool {
         guard let session else { return false }
         if key == "w", flags.contains(.maskCommand) {
-            closeSelected()
+            if session.overview?.app == nil { closeSelected() }
             return true
         }
         // Ctrl with a vim or WASD key moves like the arrows. A plain letter is search text in the overview.
@@ -491,29 +536,64 @@ final class SwitcherController {
     // MARK: - Selection
 
     private func step(_ delta: Int) {
+        if let current = session, let data = current.overview, !data.apps.isEmpty {
+            let now = data.app.map(OverviewPick.app) ?? current.model.selected.map(OverviewPick.window)
+            switch OverviewPick.next(after: now, windows: current.model.order, apps: data.apps.count, step: delta) {
+            case .window(let id): select(id)
+            case .app(let index): selectApp(index)
+            case nil: break
+            }
+            return
+        }
         session?.model.step(delta)
         refreshSelection()
     }
 
+    private func selectApp(_ index: Int) {
+        session?.overview?.app = index
+        refreshSelection()
+    }
+
     private func move(_ direction: Direction) {
+        // On an app, left and right go to the next one, up and down choose the workspace where it opens.
+        if let data = session?.overview, let app = data.app {
+            switch direction {
+            case .left: selectApp(max(app - 1, 0))
+            case .right: selectApp(min(app + 1, data.apps.count - 1))
+            case .up, .down:
+                session?.overview?.appRow = min(max(data.appRow + (direction == .up ? -1 : 1), 0), data.rowNames.count - 1)
+                refreshSelection()
+            }
+            return
+        }
         session?.model.move(direction)
         refreshSelection()
     }
 
     private func select(_ id: WindowID) {
+        session?.overview?.app = nil
         session?.model.select(id)
         refreshSelection()
     }
 
     private func refreshSelection() {
         guard let session, session.shown else { return }
-        if session.isOverview { overviewOverlay.select(session.model.selected) } else { overlay.select(session.model.selected) }
+        if let data = session.overview {
+            overviewOverlay.selectApp(data.app, row: data.appRow)
+            overviewOverlay.select(data.app == nil ? session.model.selected : nil)
+        } else {
+            overlay.select(session.model.selected)
+        }
     }
 
     private func commit() {
         guard let session else { return }
         let target = session.model.selected
         close()
+        if let data = session.overview, let app = data.app {
+            manager.launch(data.apps[app], on: data.rowNames[data.appRow])
+            return
+        }
         if let target { manager.focus(target) }
     }
 
@@ -566,7 +646,7 @@ final class SwitcherController {
             overviewOverlay.show(
                 geometry: data.geometry, rows: data.rows, cards: data.cards, row: data.focusedRow, selected: current.model.selected,
                 query: data.query, style: style(), on: current.monitorFrame, animated: data.animated)
-            if !data.query.isEmpty { overviewOverlay.setSearch(data.query, matches: matches(in: data), total: data.cards.count) }
+            if !data.query.isEmpty { setQuery(data.query) }
         } else {
             overlay.show(
                 tiles: current.tiles, viewports: current.viewports, labels: [], panelSize: current.panelSize,

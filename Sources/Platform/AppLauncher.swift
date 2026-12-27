@@ -20,6 +20,21 @@ public enum AppLauncher {
         return nil
     }
 
+    /// The apps of the usual folders and of the folders in them (such as Chrome Apps), by the name that Finder shows.
+    public static func installed() -> [(name: String, url: URL)] {
+        func items(_ folder: URL) -> [URL] {
+            (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        }
+        var seen = Set<String>()
+        return folders.flatMap(items).flatMap { $0.pathExtension == "app" ? [$0] : $0.hasDirectoryPath ? items($0) : [] }
+            .filter { $0.pathExtension == "app" && seen.insert($0.path).inserted }
+            .map { url in
+                // Finder shows the extension when the user asked for it.
+                let shown = FileManager.default.displayName(atPath: url.path)
+                return (shown.hasSuffix(".app") ? String(shown.dropLast(4)) : shown, url)
+            }
+    }
+
     /// Opens the app (an app that runs without a window gets a new one or the focus). `false` when there is no such app.
     @MainActor public static func launch(_ name: String) -> Bool {
         guard let url = locate(name) else { return false }
