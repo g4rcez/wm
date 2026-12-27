@@ -8,11 +8,14 @@ public struct ClientRequest: Codable, Sendable, Equatable {
     /// The window as a selector instead of an id: `focused`, `app:<name>`, `title:<regex>` or `pid:<n>`. The daemon
     /// turns it into an id. Not used together with `windowId`.
     public var windowSelector: String?
+    /// The lines that `wm choose` read from its standard input.
+    public var lines: [String]?
 
-    public init(args: [String], windowId: UInt32? = nil, windowSelector: String? = nil) {
+    public init(args: [String], windowId: UInt32? = nil, windowSelector: String? = nil, lines: [String]? = nil) {
         self.args = args
         self.windowId = windowId
         self.windowSelector = windowSelector
+        self.lines = lines
     }
 }
 
@@ -26,6 +29,12 @@ public struct ServerAnswer: Codable, Sendable, Equatable {
         self.stdout = stdout
         self.stderr = stderr
     }
+}
+
+/// The lines of a text that `wm choose` lists, without the blank ones.
+public func choiceLines(_ data: Data) -> [String] {
+    String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).map(String.init)
+        .filter { !$0.allSatisfy(\.isWhitespace) }
 }
 
 /// The socket lives in the per-user temporary directory (mode 0700), so other users cannot reach or squat it.

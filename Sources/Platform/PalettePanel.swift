@@ -138,6 +138,8 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
     public var cyclesWithTab = true
     /// The panel has room for the picture of the selected window. Set it before `show`.
     public var previewsEnabled = false
+    /// The keys of the other lists (`>`, `/`) show in the header. Set it before `show`.
+    public var showsHints = true
     public var onCancel: (() -> Void)?
 
     private var panel: KeyPanel?
@@ -337,7 +339,7 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
     private func rebuildHints() {
         hints.subviews.forEach { $0.removeFromSuperview() }
         var x: CGFloat = 0
-        for (key, name) in [(">", "Commands"), ("/", "Menu")] {
+        for (key, name) in showsHints ? [(">", "Commands"), ("/", "Menu")] : [] {
             let cap = KeyCap(key, theme: theme)
             cap.frame.origin = NSPoint(x: x, y: 0)
             let label = NSTextField(labelWithString: name)
@@ -349,7 +351,7 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
             hints.addSubview(label)
             x = label.frame.maxX + 14
         }
-        hints.frame.size = NSSize(width: x - 14, height: 22)
+        hints.frame.size = NSSize(width: max(0, x - 14), height: 22)
     }
 
     private func makePanel() -> KeyPanel {

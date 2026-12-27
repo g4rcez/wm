@@ -35,7 +35,7 @@ LAYOUT           layout set <scrolling|tiling|master|monocle|grid|floating|your 
                  layout stack <join|leave|tabs|equalize|height> | column move <first|last|n>
                  layout master <promote|count|ratio|orientation> | layout strip <orientation|side>
 PAUSE            pause [toggle] | resume
-INTERFACE        settings [general|layout|appearance|animations|mouse|rules|workspaces|shortcuts] | sidebar [open|close|toggle] | switcher | overview [open|close|toggle|spread] | palette [windows|apps|tabs|commands|menu|clipboard|reset|clear] | cheatsheet [tui|gui|cli] | menu [apple|wm] | mode <name|back> | pointer <window|monitor> | zen [on|off]
+INTERFACE        settings [general|layout|appearance|animations|mouse|rules|workspaces|shortcuts] | sidebar [open|close|toggle] | switcher | overview [open|close|toggle|spread] | palette [windows|apps|tabs|commands|menu|clipboard|reset|clear] | choose [--prompt=<text>] | cheatsheet [tui|gui|cli] | menu [apple|wm] | mode <name|back> | pointer <window|monitor> | zen [on|off]
                  hints [all|window] [open|close|toggle] [--wait] | scroll [open|close|toggle] | select [open|close|toggle] | jump [open|close|toggle] [--swap] [--close]
                  exec [options] <command> | batch <commands> | set <key> <value> | animations [on|off] [kind] [--json] | expand [on|off|toggle] | expand list [--json] | expand search | expand run <trigger> | menubar set <text> | menubar reset | volume <0-100|mute|unmute|toggle> | theme [list | set <name|none> | pick] | calendar [--at <x> <y> <w> <h>] | bar set <id> <key=value> ... | bar press <id> ... [--at x] [url] | bar trigger <event> [key=value ...] | notify <text> | key send <chord> | key press <chord>
 INSPECT          doctor [--json] | doctor show | doctor fix [--dry-run] [--json] [--show] | pick [--json] | list [windows|workspaces|monitors|keyboards|memory|binds] | query [what] | subscribe [--snapshot] [event ...] | logs [-n count] [-f] [-o otel|json]
@@ -129,6 +129,36 @@ With several matches the focused window wins, then the most recently used one on
 - `wm key send cmd-shift-r --window app:OBS` types a key into an app in the background. Bind a chord to it for a global hotkey for that app.
 - `wm exec --float --center --size 0.5,0.5 -- /path/to/program` makes a rule for the window the program opens. Options: `--float`, `--tile`, `--center`, `--maximize`, `--focus`, `--no-focus`, `--workspace`, `--monitor`, `--width`, `--size`, `--layout`. For `open -a Notes`, or an app that hands the work to a copy that already runs, add `--app Notes`. The options apply to the first window that opens within 15 seconds, or `--timeout <seconds>` (1 to 600). In Lua: `wm.exec(command, { float = true, app = "Notes" })`.
 
+### Choose from a list
+
+`wm choose` is a list picker for scripts, as `dmenu` is. It reads lines, shows them in the panel of the palette, and prints the one that you choose.
+
+```sh
+git branch --format='%(refname:short)' | wm choose --prompt='Switch to' | xargs git switch
+```
+
+- Typing filters the lines; the letters in order are enough (`fl` finds `feature/login`). Up, Down and Tab move, `Return` or a click chooses, `Escape` closes.
+- When no line matches, `Return` prints the text that you typed, so a script can also take a new name.
+- A tab in a line starts a dimmer detail. The whole line is printed, with the tab.
+- The exit code is 1, with no output, when you close the panel without a choice.
+- It takes up to 10,000 lines and 1 MB, and shows the first 1,000 that match. Blank lines are left out. A second `wm choose` closes the first.
+
+To open it with a key, bind a script. This one connects to a host of your SSH config:
+
+```sh
+#!/bin/sh
+# ~/.config/wm/ssh.sh
+PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"   # where `wm` is
+host=$(awk '$1 == "Host" { print $2 }' ~/.ssh/config | wm choose --prompt='SSH to') || exit
+open "ssh://$host"
+```
+
+```lua
+wm.bind("alt-space>c", "exec sh ~/.config/wm/ssh.sh", { description = "SSH" })
+```
+
+A script that a bind starts has the short `PATH` of macOS, so it must add the folder of `wm`. Use `exec`, not `wm.spawn`, which stops a command after 10 seconds.
+
 ## URL scheme
 
 Format: `wm://<command>/<arg>...` or `wm://<command>?args=<url-encoded arguments>`.
@@ -142,5 +172,5 @@ open "wm://focus/app/Safari"
 Any app or web page can open a `wm://` URL, so a URL may only run commands that act on wm itself.
 
 - A URL runs only the commands that move the view, the focus and the layout: `focus`, `workspace`, `workspaces`, `layout`, `move`, `swap`, `resize`, `window`, `zen`, `overview`, `switcher`, `palette`, `menu`, `hints`, `scroll`, `jump`, `mode`, `cheatsheet`, `pointer`, `list`, `query`, `version`, `noop` and `settings` (it only opens the Settings window: `wm://settings/rules`). `window close`, `window send-tab` and `focus app ... --launch` are blocked too, because they close, start or press a menu of another app.
-- Everything else is blocked, also inside a `batch`: `exec`, `key`, `daemon`, `session`, `set`, `config`, `rules`, `pause`, `resume`, `app`, `memory`, `notify`, `select` and any command that a later version adds. To allow one on purpose: `url = { allow = { "exec", "window close" } }`.
+- Everything else is blocked, also inside a `batch`: `exec`, `key`, `daemon`, `session`, `set`, `config`, `rules`, `pause`, `resume`, `app`, `memory`, `notify`, `select`, `choose` and any command that a later version adds. To allow one on purpose: `url = { allow = { "exec", "window close" } }`.
 - `?window=` takes an id, `focused`, `app:`, `mark:` or `pid:`. It does not take `title:`: that selector is a regular expression that runs on the main thread. Use `wm --window title:<regex>` on the command line.

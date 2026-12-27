@@ -7,6 +7,8 @@ refuses to release while `Unreleased` is empty.
 
 ### Added
 
+- **`wm choose`, a list picker for scripts.** `git branch | wm choose` shows the lines in the panel of the palette, and prints the one that
+  you choose, as `dmenu` does. See [Choose from a list](https://wm.garcez.dev/docs/cli#choose-from-a-list).
 - **Colors for other apps.** `theme = { apps = { "ghostty", "kitty", "tmux", "neovim" } }` gives them the colors of `wm theme`, and
   `theme.templates` does it for any other app with a file of yours. See [Colors for other apps](https://wm.garcez.dev/docs/bar#colors-for-other-apps).
 - **Apps that take every key.** No bind or remap runs while an app of `passthrough.apps` is in front, such as a virtual machine, except the

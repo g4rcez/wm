@@ -153,6 +153,7 @@ that macOS does not use itself.
   small copy of its screen. You can drag a card to another workspace. `overview spread` shows all windows in one grid, with a label to type for each. See [Features](https://wm.garcez.dev/docs/features).
 - **Command palette:** one panel for windows, apps, browser tabs, tmux windows, wm commands (`>`), menu items (`/`) and copied texts (`;`, opt in). It also does sums, and
   works as a Cmd+Tab switcher. See [Features](https://wm.garcez.dev/docs/features).
+- **List picker for scripts:** `ls | wm choose` shows the lines in the panel of the palette and prints the one that you choose, as `dmenu` does. See [CLI](https://wm.garcez.dev/docs/cli#choose-from-a-list).
 - **Cheatsheet:** `wm cheatsheet [tui|gui]` lists the keys of your config in sections, with a filter, in the terminal or in a panel. `wm cheatsheet cli` prints the same keys as plain text, one per line, to use with `grep`, `less`, `more` or `cat`.
   See [Features](https://wm.garcez.dev/docs/features).
 - **Appearance:** the overlays (palette, cheatsheet, switcher, overview, template picker, key label) look like macOS by default and follow

@@ -42,7 +42,7 @@ struct CommandTextTests {
         #expect(commandWords(fromURL: URL(string: "wm://")!) == nil)
     }
 
-    @Test(arguments: ["exec", "daemon", "subscribe", "key", "session", "set", "memory", "notify", "menubar", "select", "pick", "animations"])
+    @Test(arguments: ["exec", "daemon", "subscribe", "key", "session", "set", "memory", "notify", "menubar", "select", "pick", "choose", "app", "animations"])
     func commandsThatActOutsideWmAreBlockedForUrls(command: String) {
         #expect(urlBlockedCommand(in: [command, "x"], allowed: []) == command)
         #expect(urlBlockedCommand(in: [command, "x"], allowed: [command]) == nil)

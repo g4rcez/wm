@@ -23,6 +23,8 @@ final class PaletteController {
 
     /// The modifiers that keep the `--cmdtab` palette open. `nil`: the palette is the normal one.
     private var holding: CGEventFlags?
+    /// The lines of `wm choose`, and who waits for the answer. `nil`: the palette shows its own lists.
+    private var choice: (lines: [String], entries: [PaletteEntry], done: (String?) -> Void)?
     private var defaultMode: PaletteMode = .all
     private var input = ""
     private var entries: [PaletteEntry] = []
@@ -97,13 +99,28 @@ final class PaletteController {
             guard words.isEmpty else { return usage }
             mode = .apps
         } else if let word = words.first {
-            guard let named = PaletteMode(rawValue: word), named != .all, named != .answer else { return usage }
+            guard let named = PaletteMode(rawValue: word), ![.all, .answer, .choice].contains(named) else { return usage }
             mode = named
         } else {
             mode = .all
         }
         open(mode, cmdTab: cmdTab, reverse: reverse)
         return nil
+    }
+
+    /// `wm choose`: lists `lines` and calls `done` once, with the line that the user chose, or the typed text when no line matches, or
+    /// `nil` when the palette closes without a choice. An open palette, also of another `wm choose`, closes first.
+    func choose(_ lines: [String], prompt: String, done: @escaping (String?) -> Void) {
+        if isOpen { close() }
+        choice = (lines, choiceEntries(lines), done)
+        defaultMode = .choice
+        input = ""
+        previewsOn = false
+        panel.previewsEnabled = false
+        panel.showsHints = false
+        panel.show(text: "", placeholder: prompt)
+        refresh()
+        panel.present()
     }
 
     // MARK: - Cmd+Tab
@@ -151,6 +168,7 @@ final class PaletteController {
         if manager.settings.switcher.thumbnails, !ThumbnailService.hasPermission { ThumbnailService.requestOnce() }
         previewsOn = manager.settings.switcher.thumbnails && ThumbnailService.hasPermission
         panel.previewsEnabled = previewsOn
+        panel.showsHints = true
         menuPID = manager.focused.flatMap { manager.windows[$0]?.info.pid } ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
         menuEntries = []
         entries = appEntries() + commandEntries()
@@ -176,7 +194,7 @@ final class PaletteController {
         if let pid = menuPID {
             let reader = reader
             Task { @MainActor in
-                guard let tree = await reader.read(pid: pid), isOpen else { return }
+                guard let tree = await reader.read(pid: pid), isOpen, choice == nil else { return }
                 menuEntries = tree.flattened().map { PaletteEntry(kind: .menu, title: $0.path, detail: $0.shortcut ?? "", key: String($0.token)) }
                 refresh()
             }
@@ -226,7 +244,7 @@ final class PaletteController {
         }
         tabs = webTabs + rexTabList + tmuxTabList
         rebuildTabsList()
-        if isOpen { refresh() }
+        if isOpen, choice == nil { refresh() }
         Log.write(.debug, "palette tabs: " + tabCounts(tabs), source: "palette")
     }
 
@@ -297,6 +315,9 @@ final class PaletteController {
         holding = nil
         previewTask?.cancel()
         panel.hide(animated: animated)
+        let waiting = choice
+        choice = nil
+        waiting?.done(nil)
     }
 
     private func paletteWindows() -> [PaletteWindow] {
@@ -350,6 +371,7 @@ final class PaletteController {
             case .windows: flatWindows
             case .tabs: tabsList
             case .clipboard: clipboard.history.entries
+            case .choice: choice?.entries ?? []
             default: entries + tabEntries + menuEntries
             }
             found = rank(source, query: query)
@@ -360,7 +382,7 @@ final class PaletteController {
         // The Cmd+Tab list is the apps only, as in macOS.
         if holding != nil { found = found.filter { $0.kind == .apps } }
         // The tabs of a browser can be many; the list of tabs shows all of them.
-        shown = Array(found.prefix(query.mode == .tabs ? 1000 : query.mode == .clipboard ? ClipboardHistory.limit : 50))
+        shown = Array(found.prefix(query.mode == .tabs || query.mode == .choice ? 1000 : query.mode == .clipboard ? ClipboardHistory.limit : 50))
         let grouped = query.text.isEmpty && (query.mode == .all || query.mode == .apps)
         // Tab completes a command in the commands list; in the other lists Tab and Shift-Tab cycle the rows.
         panel.cyclesWithTab = query.mode != .commands
@@ -378,7 +400,7 @@ final class PaletteController {
             }
             return row
         }
-        panel.setRows(rows, title: barTitle(query), preview: ofWindows, emptyText: typed ? "No Results" : query.mode == .clipboard ? clipboardHint : nil)
+        panel.setRows(rows, title: barTitle(query), preview: ofWindows, emptyText: typed ? (query.mode == .choice ? "Return uses the typed text" : "No Results") : query.mode == .clipboard ? clipboardHint : nil)
     }
 
     private var clipboardHint: String {
@@ -388,7 +410,7 @@ final class PaletteController {
     /// The name of the list, for the bottom bar.
     private func barTitle(_ query: PaletteQuery) -> String {
         switch query.mode {
-        case .commands, .menu, .clipboard: sectionTitle(query)
+        case .commands, .menu, .clipboard, .choice: sectionTitle(query)
         case .windows: "Search Windows"
         case .tabs: "Search Tabs"
         default: holding != nil ? "Switch Apps" : "Search"
@@ -437,6 +459,7 @@ final class PaletteController {
         case .windows: "Windows"
         case .tabs: "Tabs"
         case .clipboard: "Clipboard"
+        case .choice: "Choose"
         default: holding != nil ? "Apps" : "Apps & Windows"
         }
     }
@@ -475,6 +498,8 @@ final class PaletteController {
             return .init(title: entry.title, subtitle: entry.detail, accessory: "Text", icon: symbol("doc.on.clipboard"), action: "Paste")
         case .answer:
             return .init(title: entry.title, subtitle: entry.detail, accessory: "Result", icon: symbol("equal.square"), action: "Copy Result")
+        case .choice:
+            return .init(title: entry.title, subtitle: entry.detail, icon: symbol("text.alignleft"), action: "Choose")
         case .all:
             return .init(title: entry.title)
         }
@@ -517,6 +542,7 @@ final class PaletteController {
         let query = PaletteQuery.parse(input, default: defaultMode)
         guard let row, shown.indices.contains(row) else {
             // Nothing in the list: in the commands list, what was typed is the command.
+            if query.mode == .choice, !query.text.isEmpty { answer(query.text) }
             if query.mode == .commands, !query.text.isEmpty { execute(query.text.split(separator: " ").map(String.init)) }
             return
         }
@@ -555,6 +581,8 @@ final class PaletteController {
                 await TextInjector.wait(0.05)
                 await TextInjector.copyAndPaste(items[index], options: options)
             }
+        case .choice:
+            if let index = Int(entry.key), let line = choice?.lines[index] { answer(line) }
         case .answer:
             close()
             NSPasteboard.general.clearContents()
@@ -563,6 +591,14 @@ final class PaletteController {
         case .all:
             break
         }
+    }
+
+    /// Ends `wm choose` with this text.
+    private func answer(_ text: String) {
+        let waiting = choice
+        choice = nil
+        close()
+        waiting?.done(text)
     }
 
     // MARK: - Tabs

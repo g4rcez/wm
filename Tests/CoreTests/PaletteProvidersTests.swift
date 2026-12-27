@@ -2,6 +2,25 @@ import Core
 import Testing
 
 struct PaletteProvidersTests {
+    @Test func aLineToChooseCanStartWithAPrefixOfThePalette() {
+        #expect(PaletteQuery.parse("> x", default: .choice) == PaletteQuery(mode: .choice, text: "> x"))
+        #expect(PaletteQuery.parse("/etc", default: .choice) == PaletteQuery(mode: .choice, text: "/etc"))
+    }
+
+    @Test func aTabInALineStartsTheDetail() {
+        #expect(choiceEntries(["main", "dev\t2 days\tago"]) == [
+            PaletteEntry(kind: .choice, title: "main", key: "0"),
+            PaletteEntry(kind: .choice, title: "dev", detail: "2 days ago", key: "1"),
+        ])
+    }
+
+    @Test func theLinesKeepTheirOrderUntilTextFiltersThem() {
+        let entries = choiceEntries(["main", "feature/login", "fix/logs"])
+        #expect(rank(entries, query: PaletteQuery(mode: .choice, text: "")).map(\.title) == ["main", "feature/login", "fix/logs"])
+        #expect(rank(entries, query: PaletteQuery(mode: .choice, text: "login")).map(\.title) == ["feature/login"])
+        #expect(rank(entries, query: PaletteQuery(mode: .choice, text: "new")).isEmpty)
+    }
+
     @Test func aPrefixPicksTheClipboard() {
         #expect(PaletteQuery.parse("; mail") == PaletteQuery(mode: .clipboard, text: "mail"))
     }

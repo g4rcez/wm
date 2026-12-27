@@ -1,9 +1,9 @@
 import Foundation
 
 /// What the command palette lists. `all` and `apps` are the running apps with their windows; the others list one kind.
-/// `tabs` are the tabs of browsers and terminals. `answer` is the result of a sum: a row, not a list.
+/// `tabs` are the tabs of browsers and terminals. `answer` is the result of a sum: a row, not a list. `choice` is the list of `wm choose`.
 public enum PaletteMode: String, Sendable, CaseIterable {
-    case all, windows, apps, tabs, commands, menu, clipboard, answer
+    case all, windows, apps, tabs, commands, menu, clipboard, answer, choice
 }
 
 /// What the user typed, split into the list to search and the words to search for.
@@ -18,7 +18,9 @@ public struct PaletteQuery: Equatable, Sendable {
 
     /// `>` at the start picks the commands, `/` the menu items of the frontmost app and `;` what was copied. Without one of them the query
     /// searches the list that `mode` names. The space after the prefix is not part of the text.
+    /// The lines of `wm choose` can start with any of these characters, so there they are text.
     public static func parse(_ input: String, default mode: PaletteMode = .all) -> PaletteQuery {
+        if mode == .choice { return PaletteQuery(mode: .choice, text: input) }
         let trimmed = input.drop { $0 == " " }
         let rest = { (text: Substring) in String(text.dropFirst().drop { $0 == " " }) }
         if trimmed.hasPrefix(">") { return PaletteQuery(mode: .commands, text: rest(trimmed)) }
@@ -42,6 +44,15 @@ public struct PaletteEntry: Sendable, Equatable {
         self.title = title
         self.detail = detail
         self.key = key
+    }
+}
+
+/// The rows of `wm choose`: a tab in a line splits it in a title and a detail. The key is the index of the line.
+public func choiceEntries(_ lines: [String]) -> [PaletteEntry] {
+    lines.enumerated().map { index, line in
+        let parts = line.split(separator: "\t", maxSplits: 1).map(String.init)
+        return PaletteEntry(
+            kind: .choice, title: parts.first ?? line, detail: parts.dropFirst().first?.replacingOccurrences(of: "\t", with: " ") ?? "", key: String(index))
     }
 }
 

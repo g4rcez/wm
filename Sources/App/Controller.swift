@@ -273,6 +273,7 @@ final class AppController: HostBridge, @unchecked Sendable {
             }
             target = id
         }
+        if args.first == "choose", let lines = request.lines { return choose(lines, Array(args.dropFirst())) }
         var answer = run(args, target: target)
         if verbose, answer.exitCode == 0 { answer.stdout += onMain { stateLine() } }
         return answer
@@ -469,6 +470,7 @@ final class AppController: HostBridge, @unchecked Sendable {
                 return fail(error.message, 2, usage: "subscribe", hint: "events: " + subscribableEvents.joined(separator: ", "))
             }
             return ok()
+        case "choose": return fail("choose only works from the command line", 1, hint: "run `ls | wm choose` in a terminal or a script")
         case "pick":
             return pick(Array(args.dropFirst()))
         case "exec":
@@ -502,6 +504,25 @@ final class AppController: HostBridge, @unchecked Sendable {
         default:
             return onMain { manager.execute(args, target: target) }
         }
+    }
+
+    /// Waits, off the main thread, until the user chose one of `lines` or closed the palette.
+    private func choose(_ lines: [String], _ rest: [String]) -> ServerAnswer {
+        var prompt = "Choose…"
+        for word in rest {
+            guard word.hasPrefix("--prompt=") else { return fail("choose takes --prompt=<text>", 2, usage: "choose") }
+            prompt = String(word.dropFirst("--prompt=".count))
+        }
+        let chosen = Slot<String>()
+        let closed = DispatchSemaphore(value: 0)
+        onMain {
+            palette.choose(lines, prompt: prompt) { line in
+                chosen.value = line
+                closed.signal()
+            }
+        }
+        closed.wait()
+        return chosen.value.map { ok($0 + "\n") } ?? ServerAnswer(exitCode: 1)
     }
 
     private func pick(_ rest: [String]) -> ServerAnswer {

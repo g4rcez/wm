@@ -88,7 +88,7 @@ if arguments == ["version"] || arguments == ["--version"] {
 if let first = arguments.first, !commandNames.contains(first) {
     die("unknown command '\(first)'", hint: unknownCommandHint(first) ?? "run `wm help` to see the commands", code: 2)
 }
-let localCommands = [["daemon", "start"], ["daemon", "stop"], ["daemon", "reload"], ["subscribe"], ["logs"], ["pick"], ["init"], ["config"], ["rules"], ["workspaces", "list"], ["workspaces", "assign"], ["workspaces", "launch"], ["workspaces", "clear"], ["doctor"], ["cheatsheet"], ["skills"], ["migrate"]]
+let localCommands = [["daemon", "start"], ["daemon", "stop"], ["daemon", "reload"], ["subscribe"], ["logs"], ["pick"], ["choose"], ["init"], ["config"], ["rules"], ["workspaces", "list"], ["workspaces", "assign"], ["workspaces", "launch"], ["workspaces", "clear"], ["doctor"], ["cheatsheet"], ["skills"], ["migrate"]]
 if windowId != nil || windowSelector != nil, localCommands.contains(where: { Array(arguments.prefix($0.count)) == $0 }) {
     die("--window does not apply to '\(arguments.prefix(2).filter { !$0.hasPrefix("--") }.joined(separator: " "))'", code: 2)
 }
@@ -493,11 +493,21 @@ if arguments.first == "subscribe" {
     }
 }
 
+var choices: [String]?
+if arguments.first == "choose" {
+    guard isatty(STDIN_FILENO) == 0 else { die("choose reads the lines from its standard input", hint: "for example `git branch | wm choose`", code: 2) }
+    let lines = choiceLines(FileHandle.standardInput.readDataToEndOfFile())
+    guard !lines.isEmpty else { die("there is nothing to choose from: the standard input is empty") }
+    // The daemon searches the lines on its main thread at each key.
+    guard lines.count <= 10_000 else { die("choose takes at most 10000 lines, got \(lines.count)") }
+    choices = lines
+}
+
 do {
-    // `pick` waits for a click: the daemon gives up after 30 seconds, so the client waits a little longer.
+    // `choose` waits for the user without a limit. `pick` waits for a click: the daemon gives up after 30 seconds, so the client waits a little longer.
     let answer = try sendRequest(
-        ClientRequest(args: arguments, windowId: windowId, windowSelector: windowSelector),
-        timeoutSeconds: arguments.first == "pick" ? 35 : 5)
+        ClientRequest(args: arguments, windowId: windowId, windowSelector: windowSelector, lines: choices),
+        timeoutSeconds: choices != nil ? 0 : arguments.first == "pick" ? 35 : 5)
     write(answer.stdout, to: .standardOutput)
     // A daemon that started before an upgrade does not know the commands that came after it.
     if answer.exitCode == 2, let first = arguments.first, answer.stderr.contains("unknown command '\(first)'") {
@@ -506,6 +516,8 @@ do {
     }
     printError(answer.stderr)
     exit(answer.exitCode)
+} catch SocketError.frameTooLarge where choices != nil {
+    die("the lines are too long: choose takes at most 1 MB")
 } catch {
     // `daemon status` is how a script asks whether wm runs: answer it without an error.
     if arguments.first == "daemon", arguments.dropFirst().first == "status" {
