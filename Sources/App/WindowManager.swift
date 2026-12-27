@@ -2157,8 +2157,23 @@ final class WindowManager {
         _ = done.wait(timeout: .now() + 1)
     }
 
+    /// Runs while a window is in a layer or private. macOS tells nobody when it moves one to the desktop, so wm has to look.
+    private var layerTimer: Timer?
+
+    private func watchLayers() {
+        guard LayerSpaces.isEmpty == (layerTimer != nil) else { return }
+        layerTimer?.invalidate()
+        layerTimer = nil
+        guard !LayerSpaces.isEmpty else { return }
+        let new = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { for id in LayerSpaces.takeBack() { self?.showAgain(id) } }
+        }
+        RunLoop.main.add(new, forMode: .common)
+        layerTimer = new
+    }
+
     /// Raises a window that macOS stopped drawing, when it can be on screen.
-    func showAgain(_ id: WindowID) {
+    private func showAgain(_ id: WindowID) {
         guard let managed = windows[id], !managed.isOutOfLayout else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             MainActor.assumeIsolated { self?.watcher(for: managed.info.pid)?.raiseBehind(id) }
@@ -2188,6 +2203,7 @@ final class WindowManager {
             layers[id] = layer
         }
         let left = LayerSpaces.show(layers, hidden: hidden)
+        watchLayers()
         if !hidden.isEmpty || !left.isEmpty { privacy.update() }
         if !left.isEmpty {
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.layerExit) { [weak self] in
@@ -2695,6 +2711,7 @@ final class WindowManager {
     func watcher(for pid: pid_t) -> AppWatcher? { tracker?.watcher(for: pid) }
 
     var modifierDrag: ModifierDrag?
+    var titlePress: TitlePress?
     /// A tiled window that is being dragged with a space opened for it: the layout already shows the drop.
     private var dragDrop: DragDrop?
     /// A floating window that is dragged, and where it goes if it is dropped now (`nil`: where it is let go).

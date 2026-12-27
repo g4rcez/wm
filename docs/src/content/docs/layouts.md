@@ -362,7 +362,8 @@ into it.
 ## Windows on top
 
 `window on-top` keeps a window above all others, on every workspace of its monitor, at the same place. A tiled window floats first.
-Use it for a call, a timer or notes. Run it again to end it; tiling the window ends it too.
+Use it for a call, a timer or notes. `window on-top` or `window on-top toggle` again ends it, `on` and `off` set it, and tiling the
+window ends it too. You move, resize and snap the window like any other floating window.
 
 ```lua
 wm.bind("alt-space>t", "window on-top", { description = "Always on top" })

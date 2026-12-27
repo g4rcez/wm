@@ -33,6 +33,13 @@ public final class PrivateMirror {
         }
     }
 
+    /// Only the place: the order stays.
+    public func move(to frame: CGRect) {
+        guard let shown, shown.frame != frame else { return }
+        self.shown = (frame, shown.layer, shown.front)
+        panel.setFrame(Displays.cocoaRect(frame), display: false)
+    }
+
     public func hide() {
         shown = nil
         panel.orderOut(nil)

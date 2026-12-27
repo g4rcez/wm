@@ -109,8 +109,8 @@ public let commandSections: [CommandSection] = [
             details: "A tiled window floats first. The window follows the workspace that the monitor shows (also a special workspace). Again\nto end it; the window then stays floating on the workspace that it is on. Tiling the window also ends it. `window remember` keeps it.",
             example: "wm window sticky"),
         CommandSpec(
-            "window on-top", "[on|off]", "", "Keep the window above all others, on every workspace.",
-            details: "A tiled window floats first. It is `window sticky` and `window layer 0` in one: the window keeps its place when the\nworkspace changes, and stays in front when another window has the focus. Without an argument it switches. `off` leaves the\nwindow floating on the workspace that is shown. Tiling the window also ends it. `window remember` keeps it.",
+            "window on-top", "[on|off|toggle]", "", "Keep the window above all others, on every workspace.",
+            details: "A tiled window floats first. It is `window sticky` and `window layer 0` in one: the window keeps its place when the\nworkspace changes, and stays in front when another window has the focus. `toggle`, or no argument, switches. `off` leaves the\nwindow floating on the workspace that is shown. Tiling the window also ends it. `window remember` keeps it.",
             example: "wm window on-top"),
         CommandSpec(
             "window layer", "<n|none>", "", "Keep the window above the windows without a layer.",

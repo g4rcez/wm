@@ -24,14 +24,14 @@ public enum WindowList {
     private static func others() -> [[String: Any]] {
         let own = Int(ProcessInfo.processInfo.processIdentifier)
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        let hidden = hiddenLock.withLock { hidden }
-        return list.compactMap { entry in
+        let moved = hiddenLock.withLock { Self.hidden }
+        return list.compactMap { entry -> [String: Any]? in
             guard (entry[kCGWindowOwnerPID as String] as? Int) != own else { return nil }
-            guard !hidden.isEmpty, let number = entry[kCGWindowNumber as String] as? Int, hidden.contains(WindowID(number)),
+            guard !moved.isEmpty, let number = entry[kCGWindowNumber as String] as? Int, moved.contains(WindowID(number)),
                   let frame = ownFrame(of: WindowID(number)) else { return entry }
-            var moved = entry
-            moved[kCGWindowBounds as String] = frame.dictionaryRepresentation
-            return moved
+            var own = entry
+            own[kCGWindowBounds as String] = frame.dictionaryRepresentation
+            return own
         }
     }
 

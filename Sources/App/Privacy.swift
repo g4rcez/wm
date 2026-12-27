@@ -13,9 +13,13 @@ final class PrivacyController {
         /// `nil` when macOS stopped the picture.
         var capture: LiveCapture?
         var pixels: CGSize = .zero
+        /// The size at the last look: the capture takes a new size when it stays, as each change stops the picture for a moment.
+        var seen: CGSize = .zero
     }
 
     private static let fps = 60
+    /// How many ticks pass between two looks at all windows. Such a look holds up the window server and this thread.
+    private static let ticksPerLook = 4
     /// The window level of a menu.
     private static let menuLayer = Int(CGWindowLevelForKey(.popUpMenuWindow))
 
@@ -28,6 +32,7 @@ final class PrivacyController {
     private var pressed: WindowID?
     private var timer: Timer?
     private var reading = false
+    private var ticks = 0
     var onProblem: (String) -> Void = { _ in }
     /// There is a private window, or none any more: the mouse has to be followed.
     var onActive: (Bool) -> Void = { _ in }
@@ -98,6 +103,8 @@ final class PrivacyController {
     /// Reads the windows off the main thread: the window server can take some milliseconds to answer, and the keys wait for the
     /// main thread.
     private func follow() {
+        ticks += 1
+        guard ticks % Self.ticksPerLook == 0 else { return followFrames() }
         guard !reading else { return }
         reading = true
         Task { @MainActor in
@@ -107,12 +114,20 @@ final class PrivacyController {
         }
     }
 
+    /// Between two looks: the picture stays on a window that moves.
+    private func followFrames() {
+        for (id, item) in items where owners[id] == id && LayerSpaces.shift(of: id) != nil {
+            guard let frame = WindowList.ownFrame(of: id) else { continue }
+            manager.keepOutOfView(id, at: frame.origin)
+            item.mirror.move(to: frame)
+        }
+    }
+
     private func update(_ stacking: [WindowList.Entry]) {
         let wanted = manager.windows.filter(\.value.isPrivate).keys.filter { LayerSpaces.shift(of: $0) != nil }
         var alive = Set(wanted)
         withMenu = []
         for id in wanted {
-            if LayerSpaces.keepHidden(id) { manager.showAgain(id) }
             guard let window = stacking.first(where: { $0.id == id }) else {
                 items[id]?.mirror.hide()
                 continue
@@ -160,7 +175,9 @@ final class PrivacyController {
             at: window.frame, layer: window.layer, front: front, owner: owners[id].flatMap { $0 == id ? nil : items[$0]?.mirror })
         guard LayerSpaces.shift(of: owners[id] ?? id) != nil else { return }
         let pixels = CGSize(width: window.frame.width * item.mirror.scale, height: window.frame.height * item.mirror.scale)
-        if pixels != item.pixels {
+        let settled = isNew || item.seen == pixels
+        items[id]?.seen = pixels
+        if pixels != item.pixels, settled {
             items[id]?.pixels = pixels
             item.capture?.resize(pixels: pixels, fps: Self.fps)
         }

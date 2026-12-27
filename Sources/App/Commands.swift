@@ -190,10 +190,10 @@ extension WindowManager {
         let isOnTop = windows[id].map { $0.sticky && $0.layer == 0 } ?? false
         let on: Bool
         switch words {
-        case []: on = !isOnTop
+        case [], ["toggle"]: on = !isOnTop
         case ["on"]: on = true
         case ["off"]: on = false
-        default: return fail("window on-top takes on or off", 2, usage: "window on-top")
+        default: return fail("window on-top takes on, off or toggle", 2, usage: "window on-top")
         }
         if !on, !isOnTop { return ok() }
         return putInLayer(id, on ? 0 : nil, sticky: on)

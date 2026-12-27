@@ -18,7 +18,7 @@ WINDOWS          window close | float [on|off] | center | fullscreen | native-fu
                  window place <pattern> <n> | move-to <x> <y>
                  window minimize | swipe <left|right|up|down> | group <next|prev> | ungroup
                  window mark <name> | unmark [name] | remember [--title] | forget [--title]
-                 window on-top [on|off] | layer <n|none>
+                 window on-top [on|off|toggle] | layer <n|none>
                  window pip [on|off|toggle] [--corner=<corner>] [--all]
                  window private [on|off|toggle]
                  window send workspace <name> | monitor <monitor> | strip <horizontal|vertical>

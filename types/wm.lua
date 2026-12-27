@@ -42,7 +42,7 @@
 ---| "window close" | "window float" | "window float on" | "window float off" | "window center" | "window fullscreen" | "window maximize" | "window native-fullscreen"
 ---| "window pip" | "window pip on" | "window pip off" | "window pip off --all" | "window pip --corner=top-right"
 ---| "window private" | "window private on" | "window private off" | "window private toggle"
----| "window on-top" | "window on-top on" | "window on-top off" | "window layer 0" | "window layer 1" | "window layer 2" | "window layer none"
+---| "window on-top" | "window on-top on" | "window on-top off" | "window on-top toggle" | "window layer 0" | "window layer 1" | "window layer 2" | "window layer none"
 ---| "window sticky" | "zen" | "zen on" | "zen off"
 ---| "sidebar" | "sidebar open" | "sidebar close" | "sidebar toggle"
 ---| "expand on" | "expand off" | "expand toggle" | "expand search"

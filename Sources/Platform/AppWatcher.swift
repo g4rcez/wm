@@ -183,6 +183,15 @@ public final class AppWatcher: @unchecked Sendable {
         }
     }
 
+    /// The Accessibility role of what the app has at `point`.
+    public func role(at point: CGPoint) async -> String? {
+        await thread.run(orElse: nil) { [self] in
+            var hit: AXUIElement?
+            guard let app, AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success, let hit else { return nil }
+            return attribute(hit, kAXRoleAttribute)
+        }
+    }
+
     /// Brings a window on screen without the focus: it lands behind the windows of the app in front. `completion` runs on a background queue.
     public func raiseBehind(_ id: WindowID, completion: @escaping @Sendable () -> Void = {}) {
         thread.async { [self] in

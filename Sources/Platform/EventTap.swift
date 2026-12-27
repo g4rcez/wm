@@ -15,6 +15,8 @@ public struct MouseEvent: Sendable {
     public var button: MouseButton
     public var location: CGPoint
     public var flags: CGEventFlags
+    /// 2 for the second press of a double click.
+    public var clicks: Int
 }
 
 /// Session event taps for hotkeys, trackpad scrolling and (when asked for) pointer movement. All handlers run on the main thread.
@@ -119,6 +121,16 @@ public final class EventTap: @unchecked Sendable {
             windowNumber: 0, context: nil, subtype: 8, data1: data, data2: -1)?.cgEvent else { return }
         event.setIntegerValueField(.eventSourceUserData, value: ownEventTag)
         event.post(tap: .cghidEventTap)
+    }
+
+    /// Gives an app a press or a release of the left button that wm held back.
+    public static func post(_ held: MouseEvent, down: Bool) {
+        guard let event = CGEvent(
+            mouseEventSource: nil, mouseType: down ? .leftMouseDown : .leftMouseUp, mouseCursorPosition: held.location, mouseButton: .left) else { return }
+        event.flags = held.flags
+        event.setIntegerValueField(.mouseEventClickState, value: Int64(held.clicks))
+        event.setIntegerValueField(.eventSourceUserData, value: ownEventTag)
+        event.post(tap: .cgSessionEventTap)
     }
 
     /// What the events that wm posts look like. `hid`: they come from the HID system state, as if a keyboard sent them, which a tool
@@ -328,7 +340,8 @@ public final class EventTap: @unchecked Sendable {
             let button: MouseButton = [.leftMouseDown, .leftMouseUp, .leftMouseDragged].contains(type) ? .left : .right
             let kind: MouseEventKind = [.leftMouseDown, .rightMouseDown].contains(type) ? .down
                 : [.leftMouseUp, .rightMouseUp].contains(type) ? .up : .dragged
-            if onMouse?(MouseEvent(kind: kind, button: button, location: event.location, flags: event.flags)) == true { return nil }
+            if onMouse?(MouseEvent(
+                kind: kind, button: button, location: event.location, flags: event.flags, clicks: Int(event.getIntegerValueField(.mouseEventClickState)))) == true { return nil }
             if type == .leftMouseDown || type == .leftMouseUp { onButton?(type == .leftMouseDown) }
             return pass
         case .flagsChanged:

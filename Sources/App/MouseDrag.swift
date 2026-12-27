@@ -20,12 +20,25 @@ struct ModifierDrag {
     /// A tiled resize moves dividers step by step: the pointer of the last step and its time.
     var lastPointer: CGPoint
     var lastStep: TimeInterval = 0
+    /// The directions that a resize by an edge changes. The modifier takes both.
+    var axes = (horizontal: true, vertical: true)
     /// A small picture follows the pointer; the window itself waits out of sight until the drop.
     var picture = false
 
     /// The window itself follows the pointer: a move, or the resize of a floating window. The resize of a tiled window
     /// moves dividers, and the layout decides the frame.
     var followsPointer: Bool { (kind == .move && !picture) || floating }
+}
+
+/// A press on the title bar of a window that macOS does not move (`TitleBarSpace`). wm holds it back until it is clear whether it
+/// is a drag: an app that got the press waits for macOS to move the window, and takes no other click.
+struct TitlePress {
+    var window: WindowID
+    var event: MouseEvent
+    /// The app said that nothing is to click there.
+    var moves = false
+    /// The button came up before the app answered.
+    var released = false
 }
 
 extension WindowManager {
@@ -47,8 +60,17 @@ extension WindowManager {
     /// Returns `true` when the event belongs to a modifier drag, so apps never see it.
     func handleMouse(_ event: MouseEvent) -> Bool {
         switch event.kind {
-        case .down: return beginDrag(event)
+        case .down:
+            if beginDrag(event) { return true }
+            return event.button == .left && pressOwnWindow(event)
         case .dragged:
+            if let press = titlePress, event.button == .left {
+                let start = press.event.location
+                guard press.moves, TitleBarSpace.isDrag(dx: event.location.x - start.x, dy: event.location.y - start.y) else { return true }
+                titlePress = nil
+                focus(press.window, warpMouse: false)
+                startDrag(of: press.window, .move, .left, from: start)
+            }
             guard let drag = modifierDrag, drag.button == event.button else {
                 refreshLiveBorder()
                 nativeDragMoved(to: event.location)
@@ -57,6 +79,11 @@ extension WindowManager {
             continueDrag(drag, to: event.location)
             return true
         case .up:
+            if event.button == .left, titlePress != nil {
+                titlePress?.released = true
+                if titlePress?.moves == true { giveBackPress() }
+                return true
+            }
             guard let drag = modifierDrag, drag.button == event.button else {
                 if event.button == .left { nativeDragEnded(at: event.location) }
                 return false
@@ -66,32 +93,76 @@ extension WindowManager {
         }
     }
 
+    /// A press on a window in a layer or a private one, where macOS or the app cannot move or resize it. `true`: the press is held.
+    private func pressOwnWindow(_ event: MouseEvent) -> Bool {
+        titlePress = nil
+        guard !LayerSpaces.isEmpty else { return false }
+        let point = event.location
+        let candidates = Set(windows.filter { !$0.value.isOutOfLayout && isVisible($0.value.workspace) }.keys)
+        guard let id = WindowList.topmost(at: point, among: candidates), LayerSpaces.holds(id),
+              let managed = windows[id], let frame = currentFrame(of: id) else { return false }
+        let shift = LayerSpaces.shift(of: id)
+        // The app would measure from where macOS has the window, not from where the user sees it.
+        if shift != nil, let axes = TitleBarSpace.resizeAxes(at: point, in: frame) {
+            focus(id, warpMouse: false)
+            startDrag(of: id, .resize, .left, from: point, axes: axes)
+            return modifierDrag != nil
+        }
+        guard point.y < frame.minY + MouseGesture.titleBar else { return false }
+        titlePress = TitlePress(window: id, event: event)
+        let asked = CGPoint(x: point.x + (shift?.dx ?? 0), y: point.y + (shift?.dy ?? 0))
+        Task { @MainActor in
+            let role = await watcher(for: managed.info.pid)?.role(at: asked)
+            guard titlePress?.window == id, titlePress?.event.location == point else { return }
+            titlePress?.moves = TitleBarSpace.moves(role: role)
+            if titlePress?.moves == false || titlePress?.released == true { giveBackPress() }
+        }
+        return true
+    }
+
+    /// It was no drag: the app gets the press, and the release when it came.
+    private func giveBackPress() {
+        guard let press = titlePress else { return }
+        titlePress = nil
+        EventTap.post(press.event, down: true)
+        if press.released { EventTap.post(press.event, down: false) }
+    }
+
     private func beginDrag(_ event: MouseEvent) -> Bool {
         guard modifierDrag == nil else { return false }
         let text = event.button == .left ? settings.mouse.moveModifier : settings.mouse.resizeModifier
         guard let wanted = eventFlags(text), event.flags.intersection(Self.modifierMask) == wanted else { return false }
         let candidates = Set(windows.filter { !$0.value.isOutOfLayout && isVisible($0.value.workspace) }.keys)
         guard let id = WindowList.topmost(at: event.location, among: candidates), let managed = windows[id],
-              workspace(managed.workspace).fullscreen != id, let frame = currentFrame(of: id) else { return false }
+              workspace(managed.workspace).fullscreen != id, currentFrame(of: id) != nil else { return false }
         focus(id, warpMouse: false)
+        startDrag(of: id, event.button == .left ? .move : .resize, event.button, from: event.location)
+        return true
+    }
+
+    private func startDrag(
+        of id: WindowID, _ kind: ModifierDrag.Kind, _ button: MouseButton, from pointer: CGPoint,
+        axes: (horizontal: Bool, vertical: Bool) = (true, true)
+    ) {
+        guard let managed = windows[id], !managed.isOutOfLayout, workspace(managed.workspace).fullscreen != id,
+              let frame = currentFrame(of: id) else { return }
         // The user moves the window: where it ends is its place, even if it just opened.
         openingHold[id] = nil
         // The whole drag is one step for `layout undo`.
         beginLayoutChange()
         var drag = ModifierDrag(
-            kind: event.button == .left ? .move : .resize, button: event.button, window: id, floating: managed.floating,
-            startPointer: event.location, startFrame: frame,
-            edges: MonitorGeometry.nearestEdges(of: frame, to: event.location), frame: frame, lastPointer: event.location)
+            kind: kind, button: button, window: id, floating: managed.floating, startPointer: pointer, startFrame: frame,
+            edges: MonitorGeometry.nearestEdges(of: frame, to: pointer), frame: frame, lastPointer: pointer)
+        drag.axes = axes
         let space = workspace(managed.workspace)
         if drag.kind == .move, !managed.floating, settings.mouse.dragPicture, settings.mouse.movePreview,
            [.tiling, .scrolling, .master].contains(space.kind), space.fullscreen == nil, !space.maximized.contains(id) {
             drag.picture = true
             dragPicture.start(
-                window: id, windowSize: frame.size, pid: managed.info.pid, at: event.location, live: ThumbnailService.hasPermission && !managed.isPrivate)
+                window: id, windowSize: frame.size, pid: managed.info.pid, at: pointer, live: ThumbnailService.hasPermission && !managed.isPrivate)
         }
         modifierDrag = drag
         if drag.picture { relayout() }
-        return true
     }
 
     private func continueDrag(_ start: ModifierDrag, to pointer: CGPoint) {
@@ -113,7 +184,8 @@ extension WindowManager {
             drag.frame = drag.startFrame.offsetBy(dx: delta.x, dy: delta.y)
             if !overSidebar, !drag.floating, !updateDrop(of: drag.window, pointer: pointer, native: false) { showMovePreview(of: drag.window, pointer: pointer) }
         case .resize where drag.floating:
-            drag.frame = MonitorGeometry.resized(drag.startFrame, edges: drag.edges, by: delta, minimum: Self.minimumDragSize)
+            let used = CGPoint(x: drag.axes.horizontal ? delta.x : 0, y: drag.axes.vertical ? delta.y : 0)
+            drag.frame = MonitorGeometry.resized(drag.startFrame, edges: drag.edges, by: used, minimum: Self.minimumDragSize)
         case .resize:
             // Tiled: the dividers follow the pointer, at most once per frame. A skipped step is not lost: the next one
             // measures from the last step that ran.
@@ -123,8 +195,8 @@ extension WindowManager {
             if let managed = windows[drag.window] {
                 let space = workspace(managed.workspace)
                 let context = layoutContext(forWorkspace: managed.workspace)
-                let horizontal = drag.edges.horizontal == .right ? step.x : -step.x
-                let vertical = drag.edges.vertical == .down ? step.y : -step.y
+                let horizontal = !drag.axes.horizontal ? 0 : drag.edges.horizontal == .right ? step.x : -step.x
+                let vertical = !drag.axes.vertical ? 0 : drag.edges.vertical == .down ? step.y : -step.y
                 if horizontal != 0 { _ = space.engine.perform(.resizeEdge(drag.edges.horizontal, horizontal), focused: drag.window, in: context) }
                 if vertical != 0 { _ = space.engine.perform(.resizeEdge(drag.edges.vertical, vertical), focused: drag.window, in: context) }
             }

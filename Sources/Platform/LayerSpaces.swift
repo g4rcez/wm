@@ -39,10 +39,12 @@ public enum LayerSpaces {
         wm_layer_shift(space, distance.dx, distance.dy)
     }
 
-    /// macOS puts a window on the desktop too when its app comes to the front, and then draws it nowhere. Takes it back.
-    /// `true` when it had to.
-    public static func keepHidden(_ id: WindowID) -> Bool {
-        spaces[.hidden(id)].map { wm_layer_keep_only($0, id) } ?? false
+    public static var isEmpty: Bool { held.isEmpty }
+
+    /// macOS puts a window on the desktop too when its app comes to the front, and then draws it nowhere. Takes such windows back
+    /// from the desktop and returns them.
+    public static func takeBack() -> [WindowID] {
+        held.compactMap { id, place in spaces[place].map { wm_layer_keep_only($0, id) } == true ? id : nil }
     }
 
     /// A menu, a popup or the sharing button of macOS, in the Space of a private window.
