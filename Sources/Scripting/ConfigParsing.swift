@@ -206,7 +206,7 @@ let topLevelConfigKeys = [
     "layout", "workspaces", "gaps", "animations", "border", "dim", "pip", "hud", "card", "focus_follows_mouse", "mouse_follows_focus",
     "start_at_login", "pause_on_builtin_display", "wrap_focus", "mouse", "trackpad", "workspace_back_and_forth", "tiling", "scrolling", "switcher", "prefix", "url",
     "tab_indicator", "binds", "zen", "special", "overview", "hints", "select", "keyboards", "floating", "master",
-    "commands", "passthrough", "theme", "menubar", "swallow", "urgent", "appearance", "sidebar", "bar", "expand",
+    "commands", "passthrough", "palette", "theme", "menubar", "swallow", "urgent", "appearance", "sidebar", "bar", "expand",
 ]
 
 private let appearanceKeys = [
@@ -517,6 +517,10 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
         if let seconds = try binds.number("long_press_timeout", min: 0.1, max: 3) { settings.binds.longPressTimeout = seconds }
         if let flag = try binds.bool("disable_system_cmd_tab") { settings.binds.disableSystemCmdTab = flag }
         if let role = try binds.choice("capslock", ["hyper"]) { settings.binds.capsLockHyper = role == "hyper" }
+    }
+
+    if let palette = try top.table("palette", allowed: ["clipboard_history"]) {
+        if let flag = try palette.bool("clipboard_history") { settings.palette.clipboardHistory = flag }
     }
 
     if let theme = try top.table("theme", allowed: ["apps", "templates"]) {

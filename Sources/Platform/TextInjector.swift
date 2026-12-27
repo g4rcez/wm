@@ -96,6 +96,15 @@ public enum TextInjector {
         return true
     }
 
+    /// Copies `text` as the user would, and pastes it: it stays on the clipboard.
+    public static func copyAndPaste(_ text: String, options: ExpandOptions) async {
+        await restore?.value
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        await wait(options.prePasteDelay)
+        EventTap.post(keyCode: KeyTranslator.keyCode(typing: "v") ?? 9, flags: .maskCommand)
+    }
+
     /// The items of a pasteboard are gone when it is cleared, so this copies their data.
     private static func copy(of board: NSPasteboard) -> [NSPasteboardItem] {
         (board.pasteboardItems ?? []).map { item in

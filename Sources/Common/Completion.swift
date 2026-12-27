@@ -67,6 +67,7 @@ private let extraValues: [String: [String]] = [
     "query": ["windows", "workspaces", "monitors", "keyboards", "memory"],
     "zen": ["on", "off"],
     "pause": ["toggle"],
+    "palette": ["windows", "apps", "tabs", "commands", "menu", "clipboard"],
     "settings": ["general", "layout", "appearance", "animations", "mouse", "rules", "workspaces", "shortcuts"],
     "layout set": ["scrolling", "tiling", "master", "monocle", "grid", "floating"],
     "init": ["omarchy", "osx", "windows", "i3", "hyprland", "niri"],

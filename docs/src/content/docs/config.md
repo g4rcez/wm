@@ -40,6 +40,7 @@ To start from an example and change it in the browser, use the [Playground](/pla
 | `commands` | `{ mode = "normal", timeout = 800 }` | Sequences, see Key binds. Same as `wm.commands`. |
 | `keyboards` | every keyboard on | See Key binds. |
 | `passthrough` | `{ apps = {}, keep = {} }` | Apps that get every key themselves. See [Apps that take every key](#apps-that-take-every-key). |
+| `palette` | `{ clipboard_history = false }` | Keep the texts that you copy, for the palette. See [Clipboard history](/docs/features#clipboard-history). |
 | `theme` | `{ apps = {}, templates = {} }` | The colors of the theme for other apps. See [Bar](/docs/bar#colors-for-other-apps). |
 | `urgent` | `{ enabled = true, interval = 2 }` | Reads Dock badges every `interval` seconds, for `focus urgent` and `window_urgent`. |
 | `swallow` | `{ enabled = false, terminals = { "com.mitchellh.ghostty" }, exceptions = {} }` | See [Features](/docs/features). |

@@ -778,6 +778,7 @@ final class AppController: HostBridge, @unchecked Sendable {
             return fail("\(error)")
         }
         manager.apply(settings: next, rules: manager.rules, workspaceLayouts: manager.workspaceLayouts, workspaceRules: manager.workspaceRules)
+        palette.clipboard.configure(enabled: next.palette.clipboardHistory)
         themeFiles.update(next.themeFiles, theme: StateStore.theme)
         expander.configure()
         input.tap.setPointerTracking(next.focusFollowsMouse.enabled)
@@ -1133,6 +1134,7 @@ final class AppController: HostBridge, @unchecked Sendable {
         manager.apply(
             settings: loaded.settings, rules: loaded.rules, workspaceLayouts: loaded.workspaceLayouts,
             workspaceRules: loaded.workspaceRules)
+        palette.clipboard.configure(enabled: loaded.settings.palette.clipboardHistory)
         themeFiles.update(loaded.settings.themeFiles, theme: StateStore.theme)
         bar.configure(enabled: loaded.settings.bar.enabled, hideNative: loaded.settings.menuBar.hideNative)
         sidebar.configure()

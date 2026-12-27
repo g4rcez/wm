@@ -150,7 +150,7 @@ that macOS does not use itself.
 
 - **Switcher and overview:** an Alt+Tab switcher with a picture of each window, and an overview that shows every workspace as a
   small copy of its screen. You can drag a card to another workspace. See [Features](https://wm.garcez.dev/docs/features).
-- **Command palette:** one panel for windows, apps, browser tabs, tmux windows, wm commands (`>`) and menu items (`/`). It also
+- **Command palette:** one panel for windows, apps, browser tabs, tmux windows, wm commands (`>`), menu items (`/`) and copied texts (`;`, opt in). It also does sums, and
   works as a Cmd+Tab switcher. See [Features](https://wm.garcez.dev/docs/features).
 - **Cheatsheet:** `wm cheatsheet [tui|gui]` lists the keys of your config in sections, with a filter, in the terminal or in a panel. `wm cheatsheet cli` prints the same keys as plain text, one per line, to use with `grep`, `less`, `more` or `cat`.
   See [Features](https://wm.garcez.dev/docs/features).

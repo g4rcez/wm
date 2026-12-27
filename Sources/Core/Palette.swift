@@ -1,9 +1,9 @@
 import Foundation
 
 /// What the command palette lists. `all` and `apps` are the running apps with their windows; the others list one kind.
-/// `tabs` are the tabs of browsers and terminals.
+/// `tabs` are the tabs of browsers and terminals. `answer` is the result of a sum: a row, not a list.
 public enum PaletteMode: String, Sendable, CaseIterable {
-    case all, windows, apps, tabs, commands, menu
+    case all, windows, apps, tabs, commands, menu, clipboard, answer
 }
 
 /// What the user typed, split into the list to search and the words to search for.
@@ -16,20 +16,21 @@ public struct PaletteQuery: Equatable, Sendable {
         self.text = text
     }
 
-    /// `>` at the start picks the commands and `/` the menu items of the frontmost app. Without one of them the query
+    /// `>` at the start picks the commands, `/` the menu items of the frontmost app and `;` what was copied. Without one of them the query
     /// searches the list that `mode` names. The space after the prefix is not part of the text.
     public static func parse(_ input: String, default mode: PaletteMode = .all) -> PaletteQuery {
         let trimmed = input.drop { $0 == " " }
         let rest = { (text: Substring) in String(text.dropFirst().drop { $0 == " " }) }
         if trimmed.hasPrefix(">") { return PaletteQuery(mode: .commands, text: rest(trimmed)) }
         if trimmed.hasPrefix("/") { return PaletteQuery(mode: .menu, text: rest(trimmed)) }
+        if trimmed.hasPrefix(";") { return PaletteQuery(mode: .clipboard, text: rest(trimmed)) }
         return PaletteQuery(mode: mode, text: String(trimmed))
     }
 }
 
 /// One row of the palette.
 public struct PaletteEntry: Sendable, Equatable {
-    /// `windows`, `apps`, `tabs`, `commands` or `menu`.
+    /// The list that the row is in: every mode but `all`.
     public var kind: PaletteMode
     public var title: String
     public var detail: String

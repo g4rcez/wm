@@ -331,6 +331,12 @@ public struct ZenSettings: Sendable, Equatable {
     public init() {}
 }
 
+public struct PaletteSettings: Sendable, Equatable {
+    /// Off by default: it keeps what the user copies.
+    public var clipboardHistory = false
+    public init() {}
+}
+
 public struct OverviewSettings: Sendable, Equatable {
     public static let zoomRange = 0.2...0.75
     public static let maxGap = 200.0
@@ -550,6 +556,7 @@ public struct Settings: Sendable, Equatable {
     public var binds = BindSettings()
     public var zen = ZenSettings()
     public var passthrough = PassthroughSettings()
+    public var palette = PaletteSettings()
     public var themeFiles = ThemeFileSettings()
     public var sidebar = SidebarSettings()
     public var expand = ExpandSettings()

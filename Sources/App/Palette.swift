@@ -4,10 +4,11 @@ import Core
 import Platform
 
 /// The command palette: one text field that finds running apps with their windows, the tabs of browsers and terminals, wm
-/// commands and the menu items of the frontmost app. Every row has an icon: the icon of the app, or a small window drawn for the command.
+/// commands, the menu items of the frontmost app and the texts copied before. Every row has an icon: the icon of the app, or a small window drawn for the command.
 ///
 /// `palette` opens it. Without a prefix it lists the running apps, each followed by its windows, and typing finds tabs
-/// too; `>` lists the commands and `/` the menu items of the app that was in front. Up and down move, Return runs the row, Tab completes a command, Escape
+/// too, and gives the result of a sum; `>` lists the commands, `/` the menu items of the app that was in front and
+/// `;` the copied texts. Up and down move, Return runs the row, Tab completes a command, Escape
 /// closes.
 @MainActor
 final class PaletteController {
@@ -16,6 +17,7 @@ final class PaletteController {
     private let reader: MenuReader
     private let cachedImage: (WindowID) -> CGImage?
     private let thumbnails = ThumbnailService()
+    let clipboard = ClipboardWatcher()
     private let run: ([String]) -> ServerAnswer
     private let notify: (String) -> Void
 
@@ -69,12 +71,17 @@ final class PaletteController {
         panel.onCancel = { [unowned self] in close(animated: true) }
     }
 
-    /// `palette [windows|apps|tabs|commands|menu] [--cmdtab [--reverse]]`. Returns an error message for a word that is not a list.
+    /// `palette [windows|apps|tabs|commands|menu|clipboard] [--cmdtab [--reverse]]`. Returns an error message for a word that is not a list.
     func command(_ arguments: [String]) -> String? {
-        let usage = "usage: palette [windows|apps|tabs|commands|menu|reset] [--cmdtab [--reverse]]"
+        let usage = "usage: palette [windows|apps|tabs|commands|menu|clipboard|reset|clear] [--cmdtab [--reverse]]"
         // Like the command of Raycast that resets its window position: bind it, or run it from the `>` list.
         if arguments == ["reset"] {
             panel.resetPosition()
+            return nil
+        }
+        if arguments == ["clear"] {
+            clipboard.clear()
+            if isOpen { refresh() }
             return nil
         }
         let words = arguments.filter { !$0.hasPrefix("--") }
@@ -90,7 +97,7 @@ final class PaletteController {
             guard words.isEmpty else { return usage }
             mode = .apps
         } else if let word = words.first {
-            guard let named = PaletteMode(rawValue: word), named != .all else { return usage }
+            guard let named = PaletteMode(rawValue: word), named != .all, named != .answer else { return usage }
             mode = named
         } else {
             mode = .all
@@ -149,7 +156,12 @@ final class PaletteController {
         entries = appEntries() + commandEntries()
         flatWindows = windowEntries()
         rebuildTabsList()
-        let prefix = mode == .commands ? "> " : mode == .menu ? "/ " : ""
+        let prefix = switch mode {
+        case .commands: "> "
+        case .menu: "/ "
+        case .clipboard: "; "
+        default: ""
+        }
         input = prefix
         panel.show(text: prefix, placeholder: cmdTab ? "Switch to an app" : mode == .tabs ? "Search tabs…" : "Search windows, apps and tabs…")
         refresh()
@@ -334,13 +346,21 @@ final class PaletteController {
         if query.mode == .commands, let suggestions = argumentEntries(for: query.text) {
             found = suggestions
         } else {
-            let source = query.mode == .windows ? flatWindows : query.mode == .tabs ? tabsList : entries + tabEntries + menuEntries
+            let source = switch query.mode {
+            case .windows: flatWindows
+            case .tabs: tabsList
+            case .clipboard: clipboard.history.entries
+            default: entries + tabEntries + menuEntries
+            }
             found = rank(source, query: query)
+            if query.mode == .all, let result = calculate(query.text, decimalComma: Locale.current.decimalSeparator == ",") {
+                found.insert(PaletteEntry(kind: .answer, title: result, detail: query.text, key: result), at: 0)
+            }
         }
         // The Cmd+Tab list is the apps only, as in macOS.
         if holding != nil { found = found.filter { $0.kind == .apps } }
         // The tabs of a browser can be many; the list of tabs shows all of them.
-        shown = Array(found.prefix(query.mode == .tabs ? 1000 : 50))
+        shown = Array(found.prefix(query.mode == .tabs ? 1000 : query.mode == .clipboard ? ClipboardHistory.limit : 50))
         let grouped = query.text.isEmpty && (query.mode == .all || query.mode == .apps)
         // Tab completes a command in the commands list; in the other lists Tab and Shift-Tab cycle the rows.
         panel.cyclesWithTab = query.mode != .commands
@@ -358,13 +378,17 @@ final class PaletteController {
             }
             return row
         }
-        panel.setRows(rows, title: barTitle(query), preview: ofWindows, emptyText: typed ? "No Results" : nil)
+        panel.setRows(rows, title: barTitle(query), preview: ofWindows, emptyText: typed ? "No Results" : query.mode == .clipboard ? clipboardHint : nil)
+    }
+
+    private var clipboardHint: String {
+        clipboard.isOn ? "Nothing Copied Yet" : "Off: set palette.clipboard_history in the config"
     }
 
     /// The name of the list, for the bottom bar.
     private func barTitle(_ query: PaletteQuery) -> String {
         switch query.mode {
-        case .commands, .menu: sectionTitle(query)
+        case .commands, .menu, .clipboard: sectionTitle(query)
         case .windows: "Search Windows"
         case .tabs: "Search Tabs"
         default: holding != nil ? "Switch Apps" : "Search"
@@ -412,6 +436,7 @@ final class PaletteController {
         case .menu: "Menu" + (menuPID.flatMap { NSRunningApplication(processIdentifier: $0)?.localizedName }.map { " · " + $0 } ?? "")
         case .windows: "Windows"
         case .tabs: "Tabs"
+        case .clipboard: "Clipboard"
         default: holding != nil ? "Apps" : "Apps & Windows"
         }
     }
@@ -446,10 +471,16 @@ final class PaletteController {
             return .init(
                 title: entry.title, subtitle: entry.detail, accessory: "Command", icon: CommandIcon.image(commandGlyph(for: words)),
                 action: fills ? "Complete" : "Run Command", key: fills ? "⇥" : "↵")
+        case .clipboard:
+            return .init(title: entry.title, subtitle: entry.detail, accessory: "Text", icon: symbol("doc.on.clipboard"), action: "Paste")
+        case .answer:
+            return .init(title: entry.title, subtitle: entry.detail, accessory: "Result", icon: symbol("equal.square"), action: "Copy Result")
         case .all:
             return .init(title: entry.title)
         }
     }
+
+    private func symbol(_ name: String) -> NSImage? { NSImage(systemSymbolName: name, accessibilityDescription: nil) }
 
     /// Once the words name a command and a space follows, the palette lists what can come next (workspaces, modes, the
     /// values that the command takes), found the way the shell completion finds them.
@@ -514,6 +545,21 @@ final class PaletteController {
         case .commands:
             if entry.key.hasPrefix("fill:") { complete(row); return }
             execute(String(entry.key.dropFirst(4)).split(separator: " ").map(String.init))
+        case .clipboard:
+            let items = clipboard.history.items
+            guard let index = Int(entry.key), items.indices.contains(index) else { return }
+            close()
+            let options = manager.settings.expand.options
+            Task { @MainActor in
+                // The app in front has the keyboard again a moment after the panel is gone.
+                await TextInjector.wait(0.05)
+                await TextInjector.copyAndPaste(items[index], options: options)
+            }
+        case .answer:
+            close()
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(entry.key, forType: .string)
+            notify("Copied \(entry.key)")
         case .all:
             break
         }

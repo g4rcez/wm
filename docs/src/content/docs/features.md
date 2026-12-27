@@ -44,18 +44,37 @@ wm.bind("alt-p", "palette")
 | text | finds windows (title, app, workspace, mark), apps and tabs; a fuzzy match is enough (`ffx` finds Firefox) |
 | `>` | finds wm commands; Tab puts one in the field, then the list shows what can follow it |
 | `/` | the menu items of the app that was in front |
+| `;` | the texts that you copied, see [Clipboard history](#clipboard-history); Return pastes the text |
+| a sum | `12*1.5`, `(3+4)/2`, `2^10` or `200*10%` shows the result; Return copies it. With a decimal comma in the region of macOS, `1,5*2` works too |
 | `Up`, `Down` | move (in the app and window lists, Tab and Shift-Tab too) |
 | `Return`, `Escape` | run the row, close |
 | `Cmd-0` | forget the moved spot |
 
-- `palette commands` starts in the commands list. `palette tabs` lists all tabs. `palette reset` forgets a moved spot.
+- `palette commands` and `palette clipboard` start in those lists. `palette tabs` lists all tabs. `palette reset` forgets a moved spot.
 - With `switcher.thumbnails` on and Screen Recording given, the lists show a preview.
 - Rows are in sections; the list of tabs has one section for each app, and shows the host of a page. A line under the field moves while the tabs load. The mouse selects the row under it.
 - `appearance.animation` sets how long the panel takes to open and close; `0` turns it off. With Reduce Motion the panel only fades.
 
 **Tabs.** An app with tabs (a browser, Rex) shows its tabs, and Return focuses the tab and its window. wm reads tabs from Chromium browsers and Safari through Apple events, from Rex, and from tmux. Firefox is not read.
 
-**Cmd+Tab.** `palette --cmdtab` works like the app switcher of macOS: it lists the running apps, most recent first, and selects the previous one. Tab, Shift+Tab or the arrows move while you hold Cmd. Letting go of Cmd, or Return, switches. Escape cancels.
+### Clipboard history
+
+```lua
+wm.config { palette = { clipboard_history = true } }
+wm.bind("alt-v", "palette clipboard")
+```
+
+wm then keeps the last 100 texts that you copy, and `;` in the palette finds them. It is off until you turn it on.
+
+- The texts are in memory only: they are gone when wm stops, and are never written to a file or to the log. `wm palette clear` forgets
+  them now, and so does turning the setting off.
+- What a password manager marks as concealed or temporary is not kept. An app that does not mark its secrets has them in the history.
+- Pictures, files and texts above 100,000 characters are not kept.
+- macOS can ask whether wm may paste from other apps. Allow it in System Settings > Privacy & Security > Paste from Other Apps.
+
+### Cmd+Tab
+
+`palette --cmdtab` works like the app switcher of macOS: it lists the running apps, most recent first, and selects the previous one. Tab, Shift+Tab or the arrows move while you hold Cmd. Letting go of Cmd, or Return, switches. Escape cancels.
 
 ```lua
 wm.bind("cmd-tab", "palette --cmdtab")

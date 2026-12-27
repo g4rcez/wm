@@ -74,7 +74,7 @@
 ---| "window pseudo"
 ---| "workspace next" | "workspace prev" | "workspace empty" | "window send workspace next" | "window send workspace prev" | "window send workspace empty"
 ---| "layout tile" | "layout tile 2" | "layout tile 3" | "layout tile 2+1" | "layout tile 1+2" | "layout tile 4" | "layout tile 5" | "layout tile 6" | "layout tile 2/3" | "layout tile 3/4" | "layout tile 1/4" | "layout tile chain"
----| "menu" | "menu apple" | "menu wm" | "volume toggle" | "volume mute" | "volume unmute" | "palette" | "palette windows" | "palette apps" | "palette tabs" | "palette reset" | "palette commands" | "palette menu" | "palette --cmdtab" | "palette --cmdtab --reverse"
+---| "menu" | "menu apple" | "menu wm" | "volume toggle" | "volume mute" | "volume unmute" | "palette" | "palette windows" | "palette apps" | "palette tabs" | "palette reset" | "palette commands" | "palette menu" | "palette clipboard" | "palette clear" | "palette --cmdtab" | "palette --cmdtab --reverse"
 ---| "switcher" | "switcher next" | "switcher prev" | "switcher commit" | "switcher cancel" | "switcher --all"
 ---| "overview" | "overview open" | "overview close"
 ---| "hints" | "hints open" | "hints close"
@@ -358,6 +358,9 @@
 ---@field apps? string[] Bundle ids or app names. While one is in front, no key bind, remap or sequence of wm runs.
 ---@field keep? wm.Chord[] Single chords that wm still takes there, for example `{ "alt-1", "hyper-space" }`. A chord that starts a sequence keeps the whole sequence.
 
+---@class (exact) wm.PaletteConfig
+---@field clipboard_history? boolean Keep the last 100 texts that you copy, in memory only, for `palette clipboard` (`;`). Default false.
+
 --- A file with `{{accent}}`, `{{background.strip}}` (no `#`), `{{color0}}` to `{{color15}}`, `{{name}}` or `{{mode}}` in it.
 ---@class (exact) wm.ThemeTemplate
 ---@field input string The template: an absolute path, or `~/...`.
@@ -529,6 +532,7 @@
 ---@field urgent? wm.UrgentConfig Apps that ask for attention, from the badges of the Dock.
 ---@field swallow? wm.SwallowConfig Window swallowing: a program started in a terminal takes the terminal's place.
 ---@field passthrough? wm.PassthroughConfig The apps that get every key themselves, such as a virtual machine.
+---@field palette? wm.PaletteConfig The command palette.
 ---@field theme? wm.ThemeFilesConfig The colors of `wm theme` for other apps.
 ---@field commands? wm.CommandsConfig What a key sequence does after a command: one command (`normal`) or many until a pause (`persistent`).
 
