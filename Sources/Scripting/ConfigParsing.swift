@@ -206,7 +206,7 @@ let topLevelConfigKeys = [
     "layout", "workspaces", "gaps", "animations", "border", "dim", "pip", "hud", "card", "focus_follows_mouse", "mouse_follows_focus",
     "start_at_login", "pause_on_builtin_display", "wrap_focus", "mouse", "trackpad", "workspace_back_and_forth", "tiling", "scrolling", "switcher", "prefix", "url",
     "tab_indicator", "binds", "zen", "special", "overview", "hints", "select", "keyboards", "floating", "master",
-    "commands", "theme", "menubar", "swallow", "urgent", "appearance", "sidebar", "bar", "expand",
+    "commands", "passthrough", "theme", "menubar", "swallow", "urgent", "appearance", "sidebar", "bar", "expand",
 ]
 
 private let appearanceKeys = [
@@ -530,6 +530,15 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
             }
         }
         if let items = try theme.list("templates") { settings.themeFiles.templates = try items.enumerated().map(themeTemplate) }
+    }
+
+    if let passthrough = try top.table("passthrough", allowed: ["apps", "keep"]) {
+        if let apps = try passthrough.strings("apps") { settings.passthrough.apps = apps }
+        if let keep = try passthrough.strings("keep") {
+            settings.passthrough.keep = Set(try keep.map { text in
+                do { return try parseChord(text).description } catch { throw ConfigError(message: "wm.config: 'passthrough.keep': \(error)") }
+            })
+        }
     }
 
     if let master = try top.table("master", allowed: ["ratio", "count", "orientation", "new_window"]) {

@@ -195,6 +195,7 @@ final class InputRouter {
             return true
         }
         let mode = manager.mode
+        if passesThrough(chord) { return chord.modifiers.contains(.hyper) }
 
         // A remap comes first: the key is its target everywhere, in the panels of wm too. A panel that is open gets the target.
         if pending.isEmpty, let (remap, target) = remap(for: chord, mode: mode) {
@@ -232,6 +233,14 @@ final class InputRouter {
         if modeOptions[mode]?.swallow == true { return true }
         // A hyper chord that nothing uses is not typed: the keys are not for the app.
         return chord.modifiers.contains(.hyper)
+    }
+
+    /// Whether the key belongs to the app in front (`passthrough.apps`). The panels of wm and a sequence that waits come first.
+    private func passesThrough(_ chord: Chord) -> Bool {
+        let settings = manager.settings.passthrough
+        guard !settings.apps.isEmpty, pending.isEmpty, !overlayIsOpen, !settings.keep.contains(chord.description),
+              let app = NSWorkspace.shared.frontmostApplication else { return false }
+        return settings.includes(bundleID: app.bundleIdentifier ?? "", name: app.localizedName ?? "")
     }
 
     private var overlayIsOpen: Bool {

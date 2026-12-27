@@ -354,6 +354,10 @@
 ---@field grid? string Default "G".
 ---@field floating? string Default "F".
 
+---@class (exact) wm.PassthroughConfig
+---@field apps? string[] Bundle ids or app names. While one is in front, no key bind, remap or sequence of wm runs.
+---@field keep? wm.Chord[] Single chords that wm still takes there, for example `{ "alt-1", "hyper-space" }`. A chord that starts a sequence keeps the whole sequence.
+
 --- A file with `{{accent}}`, `{{background.strip}}` (no `#`), `{{color0}}` to `{{color15}}`, `{{name}}` or `{{mode}}` in it.
 ---@class (exact) wm.ThemeTemplate
 ---@field input string The template: an absolute path, or `~/...`.
@@ -524,6 +528,7 @@
 ---@field url? wm.UrlConfig
 ---@field urgent? wm.UrgentConfig Apps that ask for attention, from the badges of the Dock.
 ---@field swallow? wm.SwallowConfig Window swallowing: a program started in a terminal takes the terminal's place.
+---@field passthrough? wm.PassthroughConfig The apps that get every key themselves, such as a virtual machine.
 ---@field theme? wm.ThemeFilesConfig The colors of `wm theme` for other apps.
 ---@field commands? wm.CommandsConfig What a key sequence does after a command: one command (`normal`) or many until a pause (`persistent`).
 

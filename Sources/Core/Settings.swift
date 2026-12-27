@@ -431,6 +431,19 @@ public struct BindSettings: Sendable, Equatable {
     public init() {}
 }
 
+/// The apps that get every key themselves, such as a virtual machine or a remote desktop.
+public struct PassthroughSettings: Sendable, Equatable {
+    /// Bundle ids or app names, in any case.
+    public var apps: [String] = []
+    /// The chords that wm still takes while such an app is in front, as `Chord.description` writes them.
+    public var keep: Set<String> = []
+    public init() {}
+
+    public func includes(bundleID: String, name: String) -> Bool {
+        apps.contains { $0.caseInsensitiveCompare(bundleID) == .orderedSame || $0.caseInsensitiveCompare(name) == .orderedSame }
+    }
+}
+
 public struct SwitcherSettings: Sendable, Equatable {
     public var thumbnails = true
     public var delay: Double = 0.12
@@ -536,6 +549,7 @@ public struct Settings: Sendable, Equatable {
     public var commands = CommandSettings()
     public var binds = BindSettings()
     public var zen = ZenSettings()
+    public var passthrough = PassthroughSettings()
     public var themeFiles = ThemeFileSettings()
     public var sidebar = SidebarSettings()
     public var expand = ExpandSettings()

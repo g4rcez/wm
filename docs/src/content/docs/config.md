@@ -39,6 +39,7 @@ To start from an example and change it in the browser, use the [Playground](/pla
 | `binds` | `{ long_press_timeout = 0.4, disable_system_cmd_tab = false, event_level = "session" }` | See Key binds. `capslock = "hyper"` makes CapsLock the hyper key; without it CapsLock is unchanged. |
 | `commands` | `{ mode = "normal", timeout = 800 }` | Sequences, see Key binds. Same as `wm.commands`. |
 | `keyboards` | every keyboard on | See Key binds. |
+| `passthrough` | `{ apps = {}, keep = {} }` | Apps that get every key themselves. See [Apps that take every key](#apps-that-take-every-key). |
 | `theme` | `{ apps = {}, templates = {} }` | The colors of the theme for other apps. See [Bar](/docs/bar#colors-for-other-apps). |
 | `urgent` | `{ enabled = true, interval = 2 }` | Reads Dock badges every `interval` seconds, for `focus urgent` and `window_urgent`. |
 | `swallow` | `{ enabled = false, terminals = { "com.mitchellh.ghostty" }, exceptions = {} }` | See [Features](/docs/features). |
@@ -289,6 +290,24 @@ wm.mode("vim", { h = { remap = "left" }, l = { remap = "right" }, esc = "mode ma
 ```lua
 wm.config { keyboards = { default = true, ["1209:2201"] = true, ["Some USB Receiver"] = false } }
 ```
+
+### Apps that take every key
+
+A virtual machine or a remote desktop wants the keys for itself. While an app of `passthrough.apps` is in front, no bind, remap or
+sequence of wm runs, and the app gets the keys.
+
+```lua
+wm.config { passthrough = {
+  apps = { "com.utmapp.UTM", "Windows App" },   -- bundle ids or names
+  keep = { "alt-1", "alt-2", "hyper-space" },   -- these still work, so that you can leave
+} }
+```
+
+- `keep` takes single chords. A chord that starts a sequence (`alt-space` of `alt-space>h`) keeps the whole sequence. Without `keep`, you
+  leave the app with the mouse or with a shortcut of macOS.
+- A panel of wm that is open (the palette, the overview) still gets its keys. Swipes and the mouse work as always.
+- CapsLock stays the hyper key when `binds.capslock` makes it one: the app gets Esc from a tap, and no other hyper chord.
+- [Text expansion](/docs/expand#options) has its own option to turn it off in an app.
 
 ### Replace Karabiner-Elements
 

@@ -122,6 +122,7 @@ that macOS does not use itself.
 - **Hyper key and remaps:** CapsLock becomes `hyper` (Esc when tapped alone), `wm.remap` types other keys, and `wm.press`
   sends keys and media keys. wm can also [replace a Karabiner-Elements setup](https://wm.garcez.dev/docs/config) built
   around a hyper key.
+- **Passthrough:** a virtual machine or a remote desktop gets every key, but for the ones that you keep. See [Configuration](https://wm.garcez.dev/docs/config#apps-that-take-every-key).
 - **Per-keyboard settings:** turn the CapsLock mapping on or off for each keyboard (`wm query keyboards`).
 
 ### Gestures and mouse

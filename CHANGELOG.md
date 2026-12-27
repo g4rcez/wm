@@ -9,6 +9,8 @@ refuses to release while `Unreleased` is empty.
 
 - **Colors for other apps.** `theme = { apps = { "ghostty", "kitty", "tmux", "neovim" } }` gives them the colors of `wm theme`, and
   `theme.templates` does it for any other app with a file of yours. See [Colors for other apps](https://wm.garcez.dev/docs/bar#colors-for-other-apps).
+- **Apps that take every key.** No bind or remap runs while an app of `passthrough.apps` is in front, such as a virtual machine, except the
+  chords of `passthrough.keep`. See [Apps that take every key](https://wm.garcez.dev/docs/config#apps-that-take-every-key).
 - **Private windows.** `window private` hides a window while you share or record your display: you still see it and use it, and the others
   see what is behind it, as if the window did not exist.
   See [Private windows](https://wm.garcez.dev/docs/features#private-windows).
