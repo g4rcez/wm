@@ -77,7 +77,7 @@
 ---| "layout tile" | "layout tile 2" | "layout tile 3" | "layout tile 2+1" | "layout tile 1+2" | "layout tile 4" | "layout tile 5" | "layout tile 6" | "layout tile 2/3" | "layout tile 3/4" | "layout tile 1/4" | "layout tile chain"
 ---| "menu" | "menu apple" | "menu wm" | "volume toggle" | "volume mute" | "volume unmute" | "palette" | "palette windows" | "palette apps" | "palette tabs" | "palette reset" | "palette commands" | "palette menu" | "palette clipboard" | "palette clear" | "palette --cmdtab" | "palette --cmdtab --reverse"
 ---| "switcher" | "switcher next" | "switcher prev" | "switcher commit" | "switcher cancel" | "switcher --all"
----| "overview" | "overview open" | "overview close"
+---| "overview" | "overview open" | "overview close" | "overview spread"
 ---| "hints" | "hints open" | "hints close"
 ---| "scroll" | "scroll open" | "scroll close"
 ---| "jump" | "jump open" | "jump close" | "jump --swap" | "jump --close"

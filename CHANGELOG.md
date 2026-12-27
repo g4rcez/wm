@@ -17,6 +17,8 @@ refuses to release while `Unreleased` is empty.
 - **Private windows.** `window private` hides a window while you share or record your display: you still see it and use it, and the others
   see what is behind it, as if the window did not exist.
   See [Private windows](https://wm.garcez.dev/docs/features#private-windows).
+- **`overview spread`** shows every window of every workspace in one grid, with a label to type for each.
+  See [Switcher](https://wm.garcez.dev/docs/features#switcher).
 - **`workspace special <name> --next`** and `--prev` show the windows of a special workspace one at a time.
   See [One window at a time](https://wm.garcez.dev/docs/layouts#one-window-at-a-time).
 - **Windows on top.** `window on-top` keeps a window above all others, on every workspace and at the same place. `window layer <n>`

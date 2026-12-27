@@ -380,9 +380,10 @@ final class AppController: HostBridge, @unchecked Sendable {
             }
         case "overview":
             let mode = args.dropFirst().first
-            guard mode == nil || ["open", "close", "toggle"].contains(mode) else {
-                return fail("overview takes open, close or toggle", 2, usage: "overview")
+            guard mode == nil || ["open", "close", "toggle", "spread"].contains(mode) else {
+                return fail("overview takes open, close, toggle or spread", 2, usage: "overview")
             }
+            if mode == "spread" { return onMain { switcher.spread().map { fail($0) } ?? ok() } }
             return onMain { switcher.overview(mode: mode ?? "toggle").map { fail($0) } ?? ok() }
         case "sidebar":
             let parsed = parseToggleArguments(Array(args.dropFirst()))

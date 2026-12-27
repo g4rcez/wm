@@ -23,6 +23,14 @@ The pictures need the Screen Recording permission.
 
 **Overview.** `overview` darkens the screen and shows every workspace as a small copy of its screen, one under the other. `overview open` and `overview close` do only one of the two. Type to dim the cards that do not match. Arrows and `Tab` move the selection (`Ctrl` with `h` `j` `k` `l` or `a` `s` `w` `d` too). `Return` focuses, `Cmd+W` closes the window, `Escape` closes the overview. Drag a card onto another workspace to move the window there.
 
+**Spread.** `overview spread` shows every window of every workspace in one grid, in the order of the workspaces. Each window has a label:
+type it to focus the window. `h` `j` `k` `l`, the arrows and Tab move the selection, `Return` or a click focuses, `Cmd+W` closes the
+window and `Escape` closes the grid.
+
+```lua
+wm.bind("alt-shift-o", "overview spread")
+```
+
 | Config key | Default | Meaning |
 | --- | --- | --- |
 | `switcher.thumbnails` | `true` | pictures of the windows |

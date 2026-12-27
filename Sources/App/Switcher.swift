@@ -11,6 +11,8 @@ import Scripting
 /// a URL), it stays open until Return or Escape. Focus never moves while the switcher is open, so Escape has nothing
 /// to restore.
 ///
+/// `overview spread` shows every window of every workspace in one grid, each with a label: typing the label focuses the window.
+///
 /// `overview` shows all workspaces that hold windows as small screens in one column (see `OverviewOverlay`): the arrow keys
 /// move the selection (Ctrl with h j k l or w a s d does the same), typing searches, Return focuses the window and shows its workspace, Escape closes.
 @MainActor
@@ -29,6 +31,8 @@ final class SwitcherController {
         var isOverview: Bool { overview != nil }
         /// `switcher --all`: every window of every workspace, most recent first.
         var isAll = false
+        /// `overview spread`: the labels of the windows and the keys pressed so far for one.
+        var hints: WindowHints?
         var shown = false
     }
 
@@ -149,6 +153,31 @@ final class SwitcherController {
         return error
     }
 
+    /// `overview spread`: every window of every workspace in one grid, with a label to type, in the order of the workspaces. It opens
+    /// or closes it; the overview of the workspaces gives way to it.
+    func spread() -> String? {
+        if isOpen {
+            let wasSpread = session?.hints != nil
+            cancel()
+            if wasSpread { return nil }
+        }
+        guard let monitor = manager.focusedMonitor else { return "no monitor" }
+        let used = Set(manager.windows.values.map(\.workspace))
+        let names = RelativeWorkspace.ordered(used) + used.filter(SpecialWorkspace.isSpecial).sorted()
+        let ids = names.flatMap { name -> [WindowID] in
+            let here = manager.windows.filter { $0.value.workspace == name && !$0.value.isOutOfLayout }
+            let tiled = manager.workspace(name).engine.windows.filter { here[$0] != nil }
+            return tiled + here.keys.filter { !tiled.contains($0) }.sorted()
+        }
+        guard !ids.isEmpty else { return "no windows to show" }
+        // Tiles of the shape of the screen, as many in a row as there are rows. They are scaled down to fit it.
+        let tile = CGSize(width: 640, height: (640 * monitor.frame.height / monitor.frame.width).rounded())
+        let grid = Miniature.grid(ids, tile: tile, columns: Int(Double(ids.count).squareRoot().rounded(.up)), spacing: 32)
+        var model = SwitcherModel(overview: grid, floating: [:], mru: ids, focused: manager.focused)
+        model.select(manager.focused ?? ids[0])
+        return present(model, floating: [], on: monitor, hold: [], hints: WindowHints(frames: grid.frames))
+    }
+
     /// After a reboot the layouts hold places for windows that have not opened yet. They have nothing to show.
     private func withoutPlaceholders(_ overview: LayoutOverview) -> LayoutOverview {
         LayoutOverview(frames: overview.frames.filter { manager.windows[$0.key] != nil }, viewports: overview.viewports)
@@ -168,11 +197,13 @@ final class SwitcherController {
 
     private func reopen() {
         guard let current = session else { return }
-        let hold = current.hold, wasOverview = current.isOverview, wasAll = current.isAll
+        let hold = current.hold, wasOverview = current.isOverview, wasAll = current.isAll, wasSpread = current.hints != nil
         pendingQuery = current.overview?.query ?? ""
         close()
         if wasOverview {
             _ = overview(animated: false)
+        } else if wasSpread {
+            _ = spread()
         } else {
             _ = open(all: wasAll, hold: hold)
         }
@@ -345,7 +376,7 @@ final class SwitcherController {
     }
 
     /// Opens the Alt+Tab panel for a model.
-    private func present(_ model: SwitcherModel, floating: Set<WindowID>, on monitor: Monitor, hold: CGEventFlags) -> String? {
+    private func present(_ model: SwitcherModel, floating: Set<WindowID>, on monitor: Monitor, hold: CGEventFlags, hints: WindowHints? = nil) -> String? {
         let settings = manager.settings.switcher
         let rects = Array(model.frames.values) + model.viewports
         let fit = fit(LayoutOverview(frames: model.frames, viewports: model.viewports), on: monitor)
@@ -360,12 +391,13 @@ final class SwitcherController {
             let icon = info.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.icon }
             return SwitcherOverlay.Tile(
                 id: id, frame: place(frame), title: info?.title ?? "", appName: info?.appName ?? "",
-                icon: icon, image: cachedImage(id), isFloating: floating.contains(id), workspace: manager.windows[id]?.workspace ?? ""
+                icon: icon, image: cachedImage(id), isFloating: floating.contains(id), hint: hints?.labels[id],
+                workspace: manager.windows[id]?.workspace ?? ""
             )
         }
         var next = Session(
             model: model, hold: hold, monitorFrame: monitor.frame, panelSize: union.size, tiles: tiles,
-            viewports: model.viewports.map(place)
+            viewports: model.viewports.map(place), hints: hints
         )
         // A tap that is over before the switcher opens (the modifier is already up) just switches to the previous window.
         if !hold.isEmpty, EventTap.currentFlags().intersection(hold).isEmpty {
@@ -375,7 +407,7 @@ final class SwitcherController {
         }
         next.shown = false
         session = next
-        startTimers(delay: settings.delay)
+        startTimers(delay: hints == nil ? settings.delay : 0)
         if settings.thumbnails, !ThumbnailService.hasPermission { ThumbnailService.requestOnce() }
         return nil
     }
@@ -403,6 +435,26 @@ final class SwitcherController {
             if let character = Self.searchCharacter(key) {
                 setQuery(data.query + character)
                 return true
+            }
+        }
+        if var hints = session.hints, flags.intersection(Self.holdMask).isEmpty {
+            // The labels leave out h j k l, which move.
+            if ["h", "j", "k", "l"].contains(key), let direction = Self.movement(of: key) {
+                move(direction)
+                return true
+            }
+            let result = key == "backspace" ? .pending : hints.press(key)
+            if key == "backspace" { hints.deleteLast() }
+            switch result {
+            case .focus(let id):
+                close()
+                manager.focus(id)
+                return true
+            case .pending:
+                self.session?.hints = hints
+                overlay.setHintPrefix(hints.typed)
+                return true
+            case .ignored: break
             }
         }
         switch key {
