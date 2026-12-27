@@ -217,6 +217,47 @@ bar:item("build", { label = "ok", color = wm.theme and wm.theme.green or "#a6e3a
 
 The pictures of the tray are those of the menu bar of macOS, so they keep its colors: with a light theme, turn macOS to light too.
 
+### Colors for other apps
+
+wm can give the colors of the theme to your terminal and your editor. Name the apps, and each `wm theme pick` or `wm theme set` changes them too.
+
+```lua
+wm.config { theme = { apps = { "ghostty", "kitty", "tmux", "neovim" } } }
+```
+
+wm writes one file for each app in `~/.local/state/wm/themes/` (`$XDG_STATE_HOME/wm/themes/`) and never edits the config of the app. Include
+the file there once, at the end:
+
+| App | In its config | Open windows change |
+| --- | --- | --- |
+| `ghostty` | `config-file = ?/Users/<you>/.local/state/wm/themes/ghostty` | at once |
+| `kitty` | `include ${HOME}/.local/state/wm/themes/kitty.conf` | at once |
+| `tmux` | `source-file -q ~/.local/state/wm/themes/tmux.conf` | at once |
+| `neovim` | `pcall(dofile, vim.fn.expand("~/.local/state/wm/themes/neovim.lua"))` | at once (Neovim 0.10 or later) |
+
+`wm theme set none` empties these files. The app shows its own colors after a restart.
+
+**Your own templates.** For any other app, write a file with placeholders:
+
+```lua
+wm.config { theme = { templates = {
+  { input = "~/.config/wm/templates/sketchybar.sh", output = "~/.config/sketchybar/colors.sh", run = "/opt/homebrew/bin/sketchybar --reload" },
+} } }
+```
+
+```sh
+BAR_COLOR=0xff{{background.strip}}
+LABEL_COLOR=0xff{{foreground.strip}}
+ACCENT_COLOR=0xff{{accent.strip}}
+```
+
+- Placeholders: `background`, `surface`, `foreground`, `muted`, `accent`, `red`, `orange`, `yellow`, `green`, `cyan`, `blue`, `purple`, the terminal
+  colors `color0` to `color15`, `name` and `mode` (`dark` or `light`). `{{accent.strip}}` is the color without `#`.
+- `run` is a shell command. It runs only when the output changed.
+- A file of yours that is at `output` already is kept next to it as `<name>.before-wm`. A link stays a link.
+- A placeholder that does not exist, or an input that is missing, shows a message and leaves the output as it is.
+- Without a theme, wm does not touch the output.
+
 ## Tray
 
 `bar:tray([spec])` shows the icons of the menu bar of the main display, those of other apps and those of macOS. A click is a real click on the real icon, so apps that ignore Accessibility (Tauri apps, Calendr) open too. With [`menubar.hide_native`](#hide-the-menu-bar-of-macos), the menu opens under the icon of the bar: see [Menus under the icons](#menus-under-the-icons).

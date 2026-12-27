@@ -76,6 +76,13 @@ final class AppController: HostBridge, @unchecked Sendable {
         picker.onApply = { [unowned self] name in Task.detached { _ = self.setTheme(name) } }
         return picker
     }()
+    private lazy var themeFiles = ThemeFiles(
+        folder: StateStore.url.deletingLastPathComponent().appendingPathComponent("themes"),
+        run: { [unowned self] in runShell($0) },
+        problem: { [unowned self] message in
+            Log.write(.error, message, source: "config")
+            Task { @MainActor in onNotify(message, 4) }
+        })
     @MainActor private lazy var calendarPanel = CalendarPanel()
     @MainActor private lazy var sidebar = SidebarController(manager: manager, bar: bar)
     @MainActor lazy var nativeMenu: NativeMenu = {
@@ -771,6 +778,7 @@ final class AppController: HostBridge, @unchecked Sendable {
             return fail("\(error)")
         }
         manager.apply(settings: next, rules: manager.rules, workspaceLayouts: manager.workspaceLayouts, workspaceRules: manager.workspaceRules)
+        themeFiles.update(next.themeFiles, theme: StateStore.theme)
         expander.configure()
         input.tap.setPointerTracking(next.focusFollowsMouse.enabled)
         bar.configure(enabled: next.bar.enabled, hideNative: next.menuBar.hideNative)
@@ -1125,6 +1133,7 @@ final class AppController: HostBridge, @unchecked Sendable {
         manager.apply(
             settings: loaded.settings, rules: loaded.rules, workspaceLayouts: loaded.workspaceLayouts,
             workspaceRules: loaded.workspaceRules)
+        themeFiles.update(loaded.settings.themeFiles, theme: StateStore.theme)
         bar.configure(enabled: loaded.settings.bar.enabled, hideNative: loaded.settings.menuBar.hideNative)
         sidebar.configure()
         expander.configure(loaded.expansions)

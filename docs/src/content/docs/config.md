@@ -39,6 +39,7 @@ To start from an example and change it in the browser, use the [Playground](/pla
 | `binds` | `{ long_press_timeout = 0.4, disable_system_cmd_tab = false, event_level = "session" }` | See Key binds. `capslock = "hyper"` makes CapsLock the hyper key; without it CapsLock is unchanged. |
 | `commands` | `{ mode = "normal", timeout = 800 }` | Sequences, see Key binds. Same as `wm.commands`. |
 | `keyboards` | every keyboard on | See Key binds. |
+| `theme` | `{ apps = {}, templates = {} }` | The colors of the theme for other apps. See [Bar](/docs/bar#colors-for-other-apps). |
 | `urgent` | `{ enabled = true, interval = 2 }` | Reads Dock badges every `interval` seconds, for `focus urgent` and `window_urgent`. |
 | `swallow` | `{ enabled = false, terminals = { "com.mitchellh.ghostty" }, exceptions = {} }` | See [Features](/docs/features). |
 | `scrolling` | see below | |

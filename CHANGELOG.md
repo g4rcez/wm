@@ -7,6 +7,8 @@ refuses to release while `Unreleased` is empty.
 
 ### Added
 
+- **Colors for other apps.** `theme = { apps = { "ghostty", "kitty", "tmux", "neovim" } }` gives them the colors of `wm theme`, and
+  `theme.templates` does it for any other app with a file of yours. See [Colors for other apps](https://wm.garcez.dev/docs/bar#colors-for-other-apps).
 - **Private windows.** `window private` hides a window while you share or record your display: you still see it and use it, and the others
   see what is behind it, as if the window did not exist.
   See [Private windows](https://wm.garcez.dev/docs/features#private-windows).

@@ -206,7 +206,7 @@ let topLevelConfigKeys = [
     "layout", "workspaces", "gaps", "animations", "border", "dim", "pip", "hud", "card", "focus_follows_mouse", "mouse_follows_focus",
     "start_at_login", "pause_on_builtin_display", "wrap_focus", "mouse", "trackpad", "workspace_back_and_forth", "tiling", "scrolling", "switcher", "prefix", "url",
     "tab_indicator", "binds", "zen", "special", "overview", "hints", "select", "keyboards", "floating", "master",
-    "commands", "menubar", "swallow", "urgent", "appearance", "sidebar", "bar", "expand",
+    "commands", "theme", "menubar", "swallow", "urgent", "appearance", "sidebar", "bar", "expand",
 ]
 
 private let appearanceKeys = [
@@ -519,6 +519,19 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
         if let role = try binds.choice("capslock", ["hyper"]) { settings.binds.capsLockHyper = role == "hyper" }
     }
 
+    if let theme = try top.table("theme", allowed: ["apps", "templates"]) {
+        if let names = try theme.strings("apps") {
+            settings.themeFiles.apps = try names.map { name in
+                guard let app = ThemeApp(rawValue: name) else {
+                    let known = ThemeApp.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ", ")
+                    throw ConfigError(message: "wm.config: 'theme.apps' takes \(known), not \"\(name)\"")
+                }
+                return app
+            }
+        }
+        if let items = try theme.list("templates") { settings.themeFiles.templates = try items.enumerated().map(themeTemplate) }
+    }
+
     if let master = try top.table("master", allowed: ["ratio", "count", "orientation", "new_window"]) {
         if let ratio = try master.number("ratio", min: MasterSettings.minRatio, max: MasterSettings.maxRatio) { settings.master.ratio = ratio }
         if let count = try master.integer("count", min: 1) { settings.master.count = count }
@@ -611,6 +624,22 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
         if let terminals = try swallow.strings("terminals") { settings.swallow.terminals = terminals }
         if let exceptions = try swallow.strings("exceptions") { settings.swallow.exceptions = exceptions }
     }
+}
+
+private func themeTemplate(index: Int, _ item: LuaValue) throws -> ThemeTemplate {
+    let fields = try Fields(item, owner: "wm.config", path: ["theme", "templates[\(index + 1)]"], allowed: ["input", "output", "run"])
+    func path(_ key: String) throws -> String {
+        let text = ((try fields.string(key) ?? "") as NSString).expandingTildeInPath
+        guard text.hasPrefix("/") else {
+            throw ConfigError(message: "wm.config: 'theme.templates[\(index + 1)].\(key)' must be an absolute path or start with ~/")
+        }
+        return text
+    }
+    let template = ThemeTemplate(input: try path("input"), output: try path("output"), run: try fields.string("run"))
+    guard template.input != template.output else {
+        throw ConfigError(message: "wm.config: 'theme.templates[\(index + 1)]' needs an output that is not its input")
+    }
+    return template
 }
 
 /// The `{ x, y, width, height }` of a cell. `fail` makes the error from what is wrong.

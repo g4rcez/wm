@@ -117,7 +117,9 @@ public struct TabReader: Sendable {
         return FileManager.default.isExecutableFile(atPath: path) ? path : nil
     }
 
-    private var tmux: String? {
+    private var tmux: String? { Self.tmuxPath }
+
+    public static var tmuxPath: String? {
         ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"].first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 

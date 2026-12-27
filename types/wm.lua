@@ -354,6 +354,16 @@
 ---@field grid? string Default "G".
 ---@field floating? string Default "F".
 
+--- A file with `{{accent}}`, `{{background.strip}}` (no `#`), `{{color0}}` to `{{color15}}`, `{{name}}` or `{{mode}}` in it.
+---@class (exact) wm.ThemeTemplate
+---@field input string The template: an absolute path, or `~/...`.
+---@field output string The file to write. A file of yours there is kept as `<name>.before-wm`.
+---@field run? string A shell command that runs after the output changed.
+
+---@class (exact) wm.ThemeFilesConfig
+---@field apps? ("ghostty"|"kitty"|"tmux"|"neovim")[] Write the colors for these apps in `~/.local/state/wm/themes/`. Each app includes its file.
+---@field templates? wm.ThemeTemplate[] Your own templates.
+
 ---@class (exact) wm.CommandsConfig
 ---@field mode? "normal"|"persistent" `normal`: the sequence ends after one command. `persistent`: the keys after the prefix stay active until `timeout` passes without a command. Default `normal`.
 ---@field timeout? number Milliseconds without a command after which a persistent sequence ends, 100 to 10000. Default 800.
@@ -514,6 +524,7 @@
 ---@field url? wm.UrlConfig
 ---@field urgent? wm.UrgentConfig Apps that ask for attention, from the badges of the Dock.
 ---@field swallow? wm.SwallowConfig Window swallowing: a program started in a terminal takes the terminal's place.
+---@field theme? wm.ThemeFilesConfig The colors of `wm theme` for other apps.
 ---@field commands? wm.CommandsConfig What a key sequence does after a command: one command (`normal`) or many until a pause (`persistent`).
 
 -- wm.rule, wm.workspace ------------------------------------------------------------------------------------------

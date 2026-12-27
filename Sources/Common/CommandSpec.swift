@@ -415,7 +415,7 @@ public let commandSections: [CommandSection] = [
             example: "wm expand run ';date'"),
         CommandSpec(
             "theme", "[list | set <name|none> | pick]", "", "Show, list, set or pick the color theme.",
-            details: "A theme gives the colors of the bar, the overlays, the window border, the tab indicator and the hints\nthat the config does not set. `pick` opens the picker; `none` goes back to the colors of the config alone.\nThe choice is kept in $XDG_STATE_HOME/wm/theme and survives a restart.",
+            details: "A theme gives the colors of the bar, the overlays, the window border, the tab indicator and the hints\nthat the config does not set, and of other apps with `theme.apps` and `theme.templates`. `pick` opens the picker; `none` goes back to the colors of the config alone.\nThe choice is kept in $XDG_STATE_HOME/wm/theme and survives a restart.",
             example: "wm theme set catppuccin-mocha"),
         CommandSpec(
             "calendar", "[--at <x> <y> <w> <h>]", "", "Open or close the calendar of the bar.",

@@ -536,6 +536,7 @@ public struct Settings: Sendable, Equatable {
     public var commands = CommandSettings()
     public var binds = BindSettings()
     public var zen = ZenSettings()
+    public var themeFiles = ThemeFileSettings()
     public var sidebar = SidebarSettings()
     public var expand = ExpandSettings()
     public var special = SpecialSettings()
