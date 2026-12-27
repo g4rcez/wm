@@ -9,7 +9,8 @@ extension WindowManager {
         for monitor in monitors {
             let name = activeWorkspace(of: monitor)
             let floating = windows.filter { $0.value.workspace == name && $0.value.floating && !$0.value.isOutOfLayout }.keys
-            for id in workspace(name).engine.tiles + floating {
+            let oneShows = workspace(name).showsOneWindow
+            for id in workspace(name).engine.tiles + floating where !oneShows || isOnScreen(id) {
                 if windows[id] != nil, let frame = currentFrame(of: id) { frames[id] = frame }
             }
         }

@@ -33,7 +33,8 @@ struct CommandConsistencyTests {
 
     @Test func layoutNamesAreCompletedFromTheLayoutKinds() {
         let layouts = Set(LayoutKind.allCases.map(\.rawValue))
-        #expect(completed(["layout", "set", ""]) == layouts)
+        #expect(completed(["layout", "set", ""]) == layouts.union(["toggle"]))
+        #expect(completed(["layout", "set", "toggle", ""]) == layouts)
         #expect(completed(["workspace", "all", ""]) == layouts)
     }
 

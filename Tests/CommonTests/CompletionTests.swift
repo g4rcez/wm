@@ -38,7 +38,7 @@ struct CompletionTests {
 
     @Test func aPlaceholderIsNotACompletion() {
         // `<name|back>` completes `back`, never the word `name`; `<0.1-0.9|+n|-n>` completes nothing.
-        #expect(words(complete(["workspace", ""])) == ["all", "move", "float-all", "special", "back", "next", "prev", "empty"])
+        #expect(words(complete(["workspace", ""])) == ["all", "move", "float-all", "special", "swap", "back", "next", "prev", "empty"])
         #expect(words(complete(["layout", "split", "ratio", ""])) == [])
     }
 
@@ -81,7 +81,7 @@ struct CompletionTests {
     }
 
     @Test func workspaceCompletesTheExistingWorkspacesButNotTheSpecialOnes() {
-        #expect(words(complete(["workspace", ""], source: source())) == ["all", "move", "float-all", "special", "back", "next", "prev", "empty", "1", "2"])
+        #expect(words(complete(["workspace", ""], source: source())) == ["all", "move", "float-all", "special", "swap", "back", "next", "prev", "empty", "1", "2"])
         #expect(words(complete(["workspace", "special", ""], source: source())) == ["term"])
     }
 
@@ -91,7 +91,7 @@ struct CompletionTests {
 
     @Test func withoutTheDaemonOnlyTheFixedWordsComplete() {
         #expect(words(complete(["focus", "window", ""])) == [])
-        #expect(words(complete(["workspace", ""])) == ["all", "move", "float-all", "special", "back", "next", "prev", "empty"])
+        #expect(words(complete(["workspace", ""])) == ["all", "move", "float-all", "special", "swap", "back", "next", "prev", "empty"])
     }
 
     @Test func theOutputHasOneCandidatePerLine() {
@@ -129,14 +129,14 @@ struct CommandSuggestionsTests {
         let result = commandSuggestions(for: "layout set ")
 
         #expect(result.partial == "")
-        #expect(result.words == ["scrolling", "tiling", "master", "monocle", "grid", "floating"])
+        #expect(result.words == ["toggle", "scrolling", "tiling", "master", "monocle", "grid", "floating"])
     }
 
     @Test func theLastWordFiltersTheNextWords() {
         let result = commandSuggestions(for: "layout set t")
 
         #expect(result.partial == "t")
-        #expect(result.words == ["tiling"])
+        #expect(result.words == ["toggle", "tiling"])
     }
 
     @Test func aFinishedWordSuggestsNothingForItself() {

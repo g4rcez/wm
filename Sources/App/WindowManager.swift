@@ -55,6 +55,8 @@ final class Workspace {
     var arrivalMaximized: WindowID?
     var pseudo: [WindowID: CGSize] = [:]
     var zen = false
+    /// `workspace special --next`: a special workspace shows one of its windows, the one that has the focus or had it last.
+    var showsOneWindow = false
     /// The named groups that the sidebar sorts the windows by.
     var groups = WindowGroups()
     /// The work area of the monitor that showed the workspace last: its floating windows are placed in it. When the workspace
@@ -1669,10 +1671,73 @@ final class WindowManager {
         }
     }
 
+    /// Shows one window of a special workspace at a time: the one used last when the workspace was hidden, else the next one.
+    func cycleSpecial(_ name: String, step: Int) {
+        let space = workspace(name)
+        let isShown = specials[focusedMonitorID] == name
+        if !isShown { setSpecials(SpecialWorkspace.toggle(name, on: focusedMonitorID, shown: specials)) }
+        space.showsOneWindow = true
+        let members = windows.filter { $0.value.workspace == name && !$0.value.isOutOfLayout && !$0.value.sticky }
+        let tiled = space.engine.windows.filter { members[$0] != nil }
+        let order = tiled + members.keys.filter { !tiled.contains($0) }.sorted()
+        let current = zenWindow(in: space, focused: focused)
+        if let id = isShown ? nextInCycle(after: current, in: order, step: step) : current {
+            focus(id)
+        } else {
+            focused = nil
+            relayout()
+        }
+    }
+
+    /// Exchanges the windows of the workspace that the focused monitor shows with those of `name`, with their layouts. The view
+    /// stays on this workspace. Returns what is wrong, or `nil`.
+    func swapWorkspaces(with name: String) -> String? {
+        guard !isRestoring else { return "wm is still restoring windows" }
+        guard let monitor = focusedMonitor else { return "there is no monitor" }
+        let here = monitor.workspace
+        guard !SpecialWorkspace.isSpecial(name) else { return "a special workspace cannot be swapped" }
+        guard name != here else { return "workspace \(name) is the one that this monitor shows" }
+        if let problem = workspaceProblem(for: name) { return problem }
+        let a = workspace(here), b = workspace(name)
+        let areaA = monitor.workArea, areaB = self.monitor(showing: name)?.workArea ?? b.shownArea ?? areaA
+        relocateFloats(of: here, from: areaA, to: areaB)
+        relocateFloats(of: name, from: areaB, to: areaA)
+        (a.shownArea, b.shownArea) = (areaA, areaB)
+        (a.kind, b.kind) = (b.kind, a.kind)
+        (a.engine, b.engine) = (b.engine, a.engine)
+        (a.history, b.history) = (b.history, a.history)
+        (a.fullscreen, b.fullscreen) = (b.fullscreen, a.fullscreen)
+        let arrivals = (a.arrivalMaximized, b.arrivalMaximized)
+        (a.maximized, b.maximized) = (b.maximized, a.maximized)
+        (b.arrivalMaximized, a.arrivalMaximized) = arrivals
+        (a.pseudo, b.pseudo) = (b.pseudo, a.pseudo)
+        (a.zen, b.zen) = (b.zen, a.zen)
+        (a.groups, b.groups) = (b.groups, a.groups)
+        for (id, managed) in windows where managed.workspace == here || managed.workspace == name {
+            let previous = managed.workspace, next = previous == here ? name : here
+            windows[id]?.workspace = next
+            events.emit("window_moved", ["id": .number(Double(id)), "workspace": .string(next), "previous": .string(previous)])
+        }
+        // Undo never moves a window between workspaces, so the steps from before the swap are for windows that left.
+        for space in [a, b] {
+            layoutHistory.forget(space.name)
+            applySettings(to: space)
+        }
+        setSpecials(specials.filter { $0.key != monitor.id })
+        if let id = windowToFocus(in: a) {
+            focus(id, warpMouse: false)
+        } else {
+            focused = nil
+            relayout()
+        }
+        return nil
+    }
+
     private func setSpecials(_ next: [UInt32: String]) {
         let old = specials
         specials = next
         for (monitor, name) in old where next[monitor] != name {
+            workspace(name).showsOneWindow = false
             events.emit("special_changed", ["workspace": .string(name), "monitor": .number(Double(monitor)), "visible": .bool(false)])
         }
         for (monitor, name) in next where old[monitor] != name {
@@ -2351,6 +2416,7 @@ final class WindowManager {
                 }
             }
             let waiting = floatGroups.waiting
+            let one = workspace.showsOneWindow ? zenWindow(in: workspace, focused: focusHere) : nil
             for (id, managed) in windows where managed.workspace == workspace.name && managed.floating && !managed.isOutOfLayout {
                 // A tab of a group that does not show waits out of sight, like a window of a hidden workspace.
                 if waiting.contains(id) { continue }
@@ -2363,6 +2429,12 @@ final class WindowManager {
                 }
                 targets[id] = workspace.fullscreen == id ? monitor.workArea : frame
                 visible.insert(id)
+            }
+            if let one {
+                for id in visible where id != one && windows[id]?.workspace == workspace.name && windows[id]?.sticky != true {
+                    targets[id] = nil
+                    visible.remove(id)
+                }
             }
         }
         if let drag = modifierDrag, drag.followsPointer { targets[drag.window] = drag.frame }

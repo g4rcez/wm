@@ -37,6 +37,10 @@ public let commandOptions: [String: [CommandOption]] = [
         CommandOption("--cmdtab", "Work like Cmd+Tab: list the apps, and switch when you let go of the modifier."),
         CommandOption("--reverse", "With --cmdtab, start from the last app (bind it to cmd-shift-tab)."),
     ],
+    "workspace special": [
+        CommandOption("--next", "Show only the next window of it."),
+        CommandOption("--prev", "Show only the window before it."),
+    ],
     "hints": [CommandOption("--wait", "Start in search mode; a label only highlights, and Return clicks.")],
     "jump": [
         CommandOption("--swap", "Swap the picked window with the focused one (tiled windows of one workspace), instead of focusing it."),

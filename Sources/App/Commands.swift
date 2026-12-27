@@ -397,7 +397,8 @@ extension WindowManager {
     }
 
     private func workspaceCommand(_ words: [String], _ flags: Set<String>, target: WindowID?) -> ServerAnswer {
-        if let bad = unknownOption(flags, allowed: [], usage: "workspace") { return bad }
+        let special = words.first == "special"
+        if let bad = unknownOption(flags, allowed: special ? ["--next", "--prev"] : [], usage: special ? "workspace special" : "workspace") { return bad }
         switch words.first {
         case "move":
             guard words.dropFirst().first == "monitor", let spec = words.dropFirst(2).first else {
@@ -421,7 +422,13 @@ extension WindowManager {
             return setLayoutEverywhere(words[1])
         case "special":
             guard let name = SpecialWorkspace.name(words.dropFirst().first) else { return fail("bad special workspace name", 2, usage: "workspace special") }
-            toggleSpecial(name)
+            guard flags.count < 2 else { return fail("workspace special takes --next or --prev, not both", 2, usage: "workspace special") }
+            if flags.isEmpty { toggleSpecial(name) } else { cycleSpecial(name, step: flags.contains("--next") ? 1 : -1) }
+            return ok()
+        case "swap":
+            guard words.count == 2 else { return fail("workspace swap needs the name of a workspace", 2, usage: "workspace swap") }
+            let name = words[1] == "back" ? (previousWorkspace ?? words[1]) : resolveWorkspaceName(words[1])
+            if let problem = swapWorkspaces(with: name) { return fail(problem) }
             return ok()
         default:
             if target != nil, !words.isEmpty { return fail("workspace takes a name or --window, not both", 2, usage: "workspace") }
@@ -971,6 +978,8 @@ extension WindowManager {
         guard let sub = words.first else { return fail("layout needs a command", 2, usage: "layout") }
         let value = words.dropFirst().first
         switch sub {
+        // With one word, `toggle` can still be the name of a `wm.layout`.
+        case "set" where value == "toggle" && (words.count > 2 || namedLayout("toggle") == nil): return toggleLayout(Array(words.dropFirst(2)))
         case "set": return setLayout(value)
         case "undo", "redo":
             guard words.count <= 2 else { return fail("layout \(sub) takes one workspace", 2, usage: "layout \(sub)") }
@@ -1394,6 +1403,15 @@ extension WindowManager {
         convert(workspace, to: kind)
         relayout()
         return ok()
+    }
+
+    /// `layout set toggle <layout> <layout> ...`: the layout after the current one in the list, or the first one.
+    private func toggleLayout(_ names: [String]) -> ServerAnswer {
+        let kinds = names.compactMap(namedLayout)
+        guard kinds.count == names.count, kinds.count >= 2, Set(kinds).count == kinds.count, let workspace = focusedWorkspace else {
+            return fail("layout set toggle needs two or more different layouts", 2, usage: "layout set toggle", hint: scriptLayoutHint)
+        }
+        return setLayout(nextInCycle(after: workspace.kind, in: kinds)?.rawValue)
     }
 
     private func setLayoutEverywhere(_ name: String?) -> ServerAnswer {

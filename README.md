@@ -79,8 +79,9 @@ that macOS does not use itself.
 - **Several monitors.** A workspace shows on one monitor at a time. Name a monitor by role (`main`, `secondary`), by number or
   by part of its name.
 - **Per-workspace settings:** layout, gaps, border and monitor. See [Configuration](https://wm.garcez.dev/docs/config).
-- **Special workspaces** (scratchpads, like Hyprland). One key shows one over the others and the same key hides it.
+- **Special workspaces** (scratchpads, like Hyprland). One key shows one over the others and the same key hides it. Another can show its windows one at a time.
   See [Layouts](https://wm.garcez.dev/docs/layouts).
+- **Swap:** `workspace swap <name>` exchanges the windows of two workspaces, with their layouts. See [Layouts](https://wm.garcez.dev/docs/layouts#swap-two-workspaces).
 - Gaps, animated moves and resizes, and a focus border. See the [Configuration](https://wm.garcez.dev/docs/config).
 - **Picture in picture:** `window pip` keeps a small live copy of a window on every workspace.
   See [Features](https://wm.garcez.dev/docs/features#picture-in-picture).

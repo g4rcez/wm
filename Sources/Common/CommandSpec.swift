@@ -218,7 +218,14 @@ public let commandSections: [CommandSection] = [
             "workspace float-all", "[off|pattern]", "", "Float every window of this workspace, or tile them again.",
             details: "It acts on the workspace that the focused monitor shows. Each window floats where it is, as `window float on` does. `off` tiles\nthem all again. With a pattern of `layout tile` (2, 2+1, 2/3, 1-over-2, center ...) the windows float into its cells, the tiled ones in\nlayout order first; a window past the last cell stays where it is. All of them set the state, so running them twice changes nothing.\nA minimized window or one in native fullscreen is left alone.",
             example: "wm workspace float-all 2+1"),
-        CommandSpec("workspace special", "[name]", "", "Show or hide a special workspace (default: special).", example: "wm workspace special term"),
+        CommandSpec(
+            "workspace special", "[name]", "[--next] [--prev]", "Show or hide a special workspace (default: special).",
+            details: "--next shows one window of it at a time: first the one that you used last, then the next one, around the end. --prev goes the\nother way. The same command without an option hides it.",
+            example: "wm workspace special term --next"),
+        CommandSpec(
+            "workspace swap", "<name>", "", "Exchange the windows of this workspace with another one.",
+            details: "The windows of the two workspaces change places, with their layouts, and the monitor stays on this workspace. next, prev, empty\nand back work too. `layout undo` does not take it back: run it again.",
+            example: "wm workspace swap 3"),
         CommandSpec(
             "workspaces balance", "[count]", "", "Spread the windows evenly over the workspaces.",
             details: "With as many workspaces as windows, or more, each workspace gets one window. With more windows, no workspace gets more than one window\nabove another. A window moves only when it has to. The workspaces are 1 to `count` (at most 999), or to the `workspaces` limit of the config when\nthere is no count (an error when neither is set). With workspaces = \"native\" they are the first desktops. Sticky, minimized and\nspecial-workspace windows stay.",
@@ -257,6 +264,10 @@ public let commandSections: [CommandSection] = [
             "layout set", "<layout>", "", "Switch the layout of the workspace.",
             details: "`layout` is scrolling, tiling, master, monocle, grid or floating, or the name of a `wm.layout` in init.lua. The layout belongs to the workspace: the other workspaces keep theirs. `wm list workspaces` shows each one.\n`floating` floats every window where it is, and a window that opens floats in the frame that tiling would give it. A window that\nthe old layout hid (monocle, a column scrolled away) floats on the screen. A switch to another layout leaves the windows floating;\nonly the windows that open later are tiled. The layout that the workspace already has changes nothing.",
             example: "wm layout set master"),
+        CommandSpec(
+            "layout set toggle", "<layout> <layout> ...", "", "Switch to the next layout of a list.",
+            details: "Each run takes the layout after the current one, and goes around. A workspace with a layout that is not in the list takes the\nfirst one. Name two or more, each once.",
+            example: "wm layout set toggle scrolling master"),
         CommandSpec(
             "layout master promote", "", "", "Swap the window with the master.",
             details: "The focused window and the first master change places. When the focused window is the master, the first window of the stack\ntakes its place."),

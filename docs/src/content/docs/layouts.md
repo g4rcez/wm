@@ -9,6 +9,13 @@ order: 1
 Set `layout = "<layout>"` in `wm.config`, or per workspace with `wm.workspace`. Switch the focused workspace with
 `wm layout set <layout>`. Run `wm help <command>` for flags.
 
+`wm layout set toggle scrolling master` goes to the next layout of the list each time, and around. A workspace with another
+layout takes the first one. Your own layouts work in the list too.
+
+```lua
+wm.bind("alt-t", "layout set toggle scrolling tiling master")
+```
+
 | Layout | What it does | Switch | Config key |
 |---|---|---|---|
 | Scrolling | Columns on a strip that moves sideways. | `wm layout set scrolling` | `scrolling` |
@@ -347,6 +354,34 @@ workspace, even if you switched away. See [Configuration](/docs/config) for rule
 With `workspaces = "native"` the special workspace shows over the desktop that the monitor shows: its windows move there when it is shown.
 
 The workspace takes the work area with 5% free on each side (`special.size`, 0.9 by default). It hides when you run the command again, switch to a workspace, its last window goes away, or a window of the normal workspace on the same monitor gets focus. Other `special` keys: `backdrop` (a color such as `"#00000066"`, `""` is none) and `hide_on_other_monitor`.
+
+### One window at a time
+
+`wm workspace special <name> --next` shows only one window of the special workspace: first the one that you used last, then the next
+one with each press, and around. `--prev` goes the other way. The window keeps its place in the layout, and the others wait out of
+sight.
+
+```lua
+wm.bind("alt-s", "workspace special term")               -- show or hide all of them
+wm.bind("alt-ctrl-s", "workspace special term --next")   -- one at a time
+```
+
+- The command without an option hides the workspace, and shows all its windows the next time.
+- A focus command or a new window in it changes which window shows. When that window closes, the one used before it shows.
+- Sticky windows stay on screen and are not part of the round.
+- To give the window the whole area, use `layout = "monocle"` for the workspace.
+
+## Swap two workspaces
+
+`wm workspace swap <name>` exchanges the windows of this workspace with those of another one. Their layouts, sizes, tabs, floating
+windows and sidebar groups go with them, and the monitor stays on this workspace. `next`, `prev`, `empty` and `back` work as names too.
+
+```lua
+wm.bind("alt-shift-x", "workspace swap next")
+```
+
+Run it again to take it back: `layout undo` never moves a window between workspaces, and a swap clears the undo steps of both.
+Special workspaces cannot be swapped.
 
 ## Balance the workspaces
 

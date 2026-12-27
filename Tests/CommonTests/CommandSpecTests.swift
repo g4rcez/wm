@@ -67,7 +67,8 @@ struct CommandSpecTests {
             "wm workspace all <layout>",
             "wm workspace move monitor <monitor>",
             "wm workspace float-all [off|pattern]",
-            "wm workspace special [name]",
+            "wm workspace special [name] [--next] [--prev]",
+            "wm workspace swap <name>",
         ])
         #expect(usageLines(for: "nothing") == [])
     }
@@ -98,12 +99,19 @@ struct CommandSpecTests {
 
     @Test func helpForAGroupListsItsCommandsWithTheirSummary() {
         #expect(renderHelp(topic: "workspace special") == """
-        wm workspace special [name]
+        wm workspace special [name] [--next] [--prev]
 
           Show or hide a special workspace (default: special).
 
+          --next shows one window of it at a time: first the one that you used last, then the next one,
+          around the end. --prev goes the other way. The same command without an option hides it.
+
+        Options
+          --next  Show only the next window of it.
+          --prev  Show only the window before it.
+
         Example
-          wm workspace special term
+          wm workspace special term --next
 
         """)
         #expect(renderHelp(topic: "layout split")?.contains("Related\n  wm layout split root\n      Make the window a child of the root: half the screen.") == true)
