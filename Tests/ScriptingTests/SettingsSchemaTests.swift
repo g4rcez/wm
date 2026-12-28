@@ -71,6 +71,17 @@ struct SettingsSchemaTests {
         }
     }
 
+    @Test func theSearchFindsASettingByItsTitleItsKeyOrItsPage() {
+        #expect(SettingsSchema.search("smart gaps").map(\.path) == ["gaps.smart"])
+        #expect(SettingsSchema.search("GAPS.inner").map(\.path) == ["gaps.inner"])
+        #expect(SettingsSchema.search("trackpad pinch").map(\.path) == ["trackpad.pinch"])
+    }
+
+    @Test func theSearchFindsNothingWithoutWordsOrWithAnUnknownOne() {
+        #expect(SettingsSchema.search("  ").isEmpty)
+        #expect(SettingsSchema.search("gaps zebra").isEmpty)
+    }
+
     @Test func everyPaneHasSettings() {
         for pane in SettingsPane.allCases { #expect(!SettingsSchema.descriptors(in: pane).isEmpty, "\(pane)") }
     }

@@ -58,6 +58,17 @@ public enum SettingsSchema {
         return order.map { name in (name, descriptors(in: pane).filter { $0.group == name }) }
     }
 
+    /// The settings of every page that have all the words of `query` in their title, help, key, heading or page.
+    public static func search(_ query: String) -> [SettingDescriptor] {
+        all.filter { matches(query, [$0.title, $0.help, $0.path, $0.group, $0.pane.title]) }
+    }
+
+    /// Whether each word of `query` is in one of `texts`. An empty query matches nothing.
+    public static func matches(_ query: String, _ texts: [String]) -> Bool {
+        let words = query.split(separator: " ")
+        return !words.isEmpty && words.allSatisfy { word in texts.contains { $0.localizedStandardContains(word) } }
+    }
+
     // MARK: Builders
 
     private static func flag(_ pane: SettingsPane, _ group: String, _ path: String, _ title: String, _ help: String, _ value: Bool) -> SettingDescriptor {

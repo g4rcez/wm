@@ -35,6 +35,37 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The line under the title of the page.
+    var summary: String {
+        switch self {
+        case .general: "How wm starts, what takes the focus, and the cards."
+        case .layout: "How the windows share the screen, and the space between them."
+        case .appearance: "The look of the panels, the border and the dimming."
+        case .animations: "How windows, workspaces and panels move."
+        case .mouse: "Swipes, and windows that you move with the pointer."
+        case .rules: "Where the windows of an app open, and which ones float."
+        case .workspaces: "The monitor, the layout and the apps of each workspace."
+        case .shortcuts: "The keys that run commands."
+        }
+    }
+
+    /// The color behind the symbol.
+    var tint: NSColor {
+        switch self {
+        case .general: .systemGray
+        case .layout: .systemBlue
+        case .appearance: .systemPurple
+        case .animations: .systemPink
+        case .mouse: .systemTeal
+        case .rules: .systemOrange
+        case .workspaces: .systemGreen
+        case .shortcuts: .systemIndigo
+        }
+    }
+
+    /// The pages of settings, then those of apps, workspaces and keys: the two groups of the sidebar.
+    static let groups: [[SettingsPage]] = [[.general, .layout, .appearance, .animations, .mouse], [.rules, .workspaces, .shortcuts]]
+
     /// The page of `wm settings <name>`, or `nil`.
     init?(name: String) { self.init(rawValue: name.lowercased()) }
 
@@ -78,8 +109,17 @@ final class SettingsModel: ObservableObject {
     let fileURL: URL
     private let provenance: () -> ConfigProvenance
     private let openShortcuts: () -> Void
+    private let shortcutsFile: URL
 
-    @Published var page: SettingsPage = .general
+    @Published private(set) var page: SettingsPage = .general
+    /// The pages before and after this one, for Back and Forward.
+    @Published private(set) var before: [SettingsPage] = []
+    @Published private(set) var after: [SettingsPage] = []
+    /// The text of the search field: while it has words, the window shows the settings of every page that match.
+    @Published var search = ""
+    @Published private(set) var shortcuts: [Shortcut] = []
+    /// Why `shortcuts.toml` cannot be read.
+    @Published private(set) var shortcutsProblem: String?
     @Published private(set) var document = SettingsDocument()
     /// The error of the file: while it is there, nothing is written over the file.
     @Published private(set) var problem: String?
@@ -91,6 +131,7 @@ final class SettingsModel: ObservableObject {
 
     init(configURL: URL, provenance: @escaping () -> ConfigProvenance, openShortcuts: @escaping () -> Void) {
         fileURL = settingsURL(for: configURL)
+        shortcutsFile = shortcutsURL(for: configURL)
         self.provenance = provenance
         self.openShortcuts = openShortcuts
         reload()
@@ -105,6 +146,13 @@ final class SettingsModel: ObservableObject {
         luaConfig = loaded.lua
         luaWorkspaces = loaded.luaWorkspaces
         do {
+            shortcuts = try readShortcuts(at: shortcutsFile)
+            shortcutsProblem = nil
+        } catch {
+            shortcuts = []
+            shortcutsProblem = "\(error)"
+        }
+        do {
             document = try readSettings(at: fileURL)
             problem = nil
         } catch let error as ConfigError {
@@ -117,6 +165,55 @@ final class SettingsModel: ObservableObject {
     }
 
     func showShortcuts() { openShortcuts() }
+
+    // MARK: Pages
+
+    var isSearching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    func open(_ page: SettingsPage) {
+        search = ""
+        guard page != self.page else { return }
+        before.append(self.page)
+        after = []
+        self.page = page
+    }
+
+    func goBack() {
+        guard let last = before.popLast() else { return }
+        search = ""
+        after.append(page)
+        page = last
+    }
+
+    func goForward() {
+        guard let next = after.popLast() else { return }
+        search = ""
+        before.append(page)
+        page = next
+    }
+
+    /// The page after (1) or before (-1) this one in the sidebar. The ends join.
+    func step(_ offset: Int) {
+        let pages = SettingsPage.groups.flatMap { $0 }
+        guard let index = pages.firstIndex(of: page) else { return }
+        open(pages[(index + offset + pages.count) % pages.count])
+    }
+
+    /// The pages without settings of their own in the search that match it.
+    var foundPages: [SettingsPage] {
+        SettingsPage.allCases.filter { $0.schemaPane == nil && SettingsSchema.matches(search, [$0.title, $0.summary]) }
+    }
+
+    /// The settings that match the search, by page and heading.
+    var foundGroups: [(title: String, settings: [SettingDescriptor])] {
+        let found = Set(SettingsSchema.search(search).map(\.path))
+        return SettingsPane.allCases.flatMap { pane in
+            SettingsSchema.groups(in: pane).compactMap { group in
+                let settings = group.settings.filter { found.contains($0.path) }
+                return settings.isEmpty ? nil : ("\(pane.title) › \(group.title)", settings)
+            }
+        }
+    }
 
     // MARK: Settings
 

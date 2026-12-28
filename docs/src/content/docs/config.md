@@ -176,8 +176,10 @@ wm workspaces launch 3 Slack com.apple.Notes
 | Mouse & Trackpad | The swipes, and the keys that move and resize a window with the mouse. |
 | Rules | Cards for the workspaces and for Floating: **drag an app onto a card** and its windows open there (or float). A right click on an app of a card removes the rule. Rules with a title or other matches are listed below the cards. |
 | Workspaces | The monitor, the layout, `persistent` and the apps that start with wm (`launch`) of each workspace. |
-| Shortcuts | A button that opens the Shortcuts window. |
+| Shortcuts | The binds of `shortcuts.toml`, and a button that opens the Shortcuts window, which changes them. |
 
+- **Search settings**, above the pages, finds a setting of any page by its name, its help or its key (`gaps.inner`). You change it there.
+- `⌘[` and `⌘]` go back and forward. `⌃Tab` and `⌃⇧Tab` go to the next and the previous page.
 - **`init.lua` wins.** A setting that `init.lua` sets shows a lock and cannot be changed in the window; a workspace that `init.lua` defines with `wm.workspace` is locked too. A setting that the file sets has an arrow that takes it back to the default.
 - If `settings.toml` has an error, the window shows it, and nothing is written until you fix the file.
 - The window shows a good part of the settings, not all of them: the rest are in [`wm.config keys`](#wmconfig-keys), in `init.lua`.

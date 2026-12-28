@@ -2,16 +2,24 @@ import AppKit
 import Scripting
 import SwiftUI
 
-/// The Settings window: a list of pages on the left, the page on the right. Every control saves at once.
+/// The Settings window: a search field and the pages on the left, the page or what the search found on the right. Every control saves
+/// at once.
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
         NavigationSplitView {
-            List(SettingsPage.allCases, selection: Binding(get: { Optional(model.page) }, set: { if let page = $0 { model.page = page } })) { page in
-                Label(page.title, systemImage: page.symbol).tag(page)
+            List(selection: Binding(get: { model.isSearching ? nil : model.page }, set: { if let page = $0 { model.open(page) } })) {
+                ForEach(SettingsPage.groups, id: \.self) { pages in
+                    Section {
+                        ForEach(pages) { page in
+                            Label { Text(page.title) } icon: { PageBadge(page: page, side: 22) }.tag(page)
+                        }
+                    }
+                }
             }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
+            .searchable(text: $model.search, placement: .sidebar, prompt: "Search settings")
+            .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
         } detail: {
             VStack(spacing: 0) {
                 if let problem = model.problem {
@@ -19,22 +27,107 @@ struct SettingsView: View {
                 } else if let failure = model.failure {
                     Banner(text: failure, tint: .red)
                 }
-                page
+                if model.isSearching { SearchResults(model: model) } else { page }
             }
-            .navigationTitle(model.page.title)
+            .toolbar {
+                ToolbarItemGroup(placement: .navigation) {
+                    Button { model.goBack() } label: { Label("Back", systemImage: "chevron.left") }
+                        .keyboardShortcut("[").disabled(model.before.isEmpty).help("Back (⌘[)")
+                    Button { model.goForward() } label: { Label("Forward", systemImage: "chevron.right") }
+                        .keyboardShortcut("]").disabled(model.after.isEmpty).help("Forward (⌘])")
+                }
+            }
         }
+        .background { pageKeys }
         .frame(minWidth: 820, minHeight: 560)
+    }
+
+    /// Control+Tab and Control+Shift+Tab, as in the tabs of a browser.
+    private var pageKeys: some View {
+        Group {
+            Button("Next page") { model.step(1) }.keyboardShortcut(.tab, modifiers: .control)
+            Button("Previous page") { model.step(-1) }.keyboardShortcut(.tab, modifiers: [.control, .shift])
+        }
+        .opacity(0)
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder private var page: some View {
         if let pane = model.page.schemaPane {
-            SettingsForm(model: model, pane: pane)
+            // Each page starts at its top.
+            SettingsForm(model: model, page: model.page, pane: pane).id(pane)
         } else if model.page == .rules {
             RulesPage(model: model)
         } else if model.page == .workspaces {
             WorkspacesPage(model: model)
         } else {
             ShortcutsPage(model: model)
+        }
+    }
+}
+
+/// The symbol of a page, white on its color.
+private struct PageBadge: View {
+    let page: SettingsPage
+    let side: CGFloat
+
+    var body: some View {
+        Image(systemName: page.symbol)
+            .font(.system(size: side * 0.5, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: side, height: side)
+            .background(Color(nsColor: page.tint).gradient, in: RoundedRectangle(cornerRadius: side * 0.27))
+            .accessibilityHidden(true)
+    }
+}
+
+/// The large badge, the title and the summary at the top of a page.
+private struct PageHeader: View {
+    let page: SettingsPage
+
+    var body: some View {
+        VStack(spacing: 6) {
+            PageBadge(page: page, side: 56)
+            Text(page.title).font(.title.bold()).foregroundStyle(.primary).padding(.top, 6).accessibilityAddTraits(.isHeader)
+            Text(page.summary).font(.body).foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(.center)
+        .textCase(nil)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+    }
+}
+
+/// The settings of every page that match the search, and the pages that have no such list.
+private struct SearchResults: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        let groups = model.foundGroups
+        let pages = model.foundPages
+        if groups.isEmpty, pages.isEmpty {
+            ContentUnavailableView.search(text: model.search)
+        } else {
+            Form {
+                if !pages.isEmpty {
+                    Section("Pages") {
+                        ForEach(pages) { page in
+                            Button { model.open(page) } label: {
+                                HStack(spacing: 10) {
+                                    PageBadge(page: page, side: 22)
+                                    Text(page.title)
+                                    Spacer()
+                                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                SettingSections(model: model, groups: groups)
+            }
+            .formStyle(.grouped)
         }
     }
 }
@@ -54,17 +147,28 @@ private struct Banner: View {
 
 // MARK: Settings of wm.config
 
+private struct SettingSections: View {
+    @ObservedObject var model: SettingsModel
+    let groups: [(title: String, settings: [SettingDescriptor])]
+
+    var body: some View {
+        ForEach(groups, id: \.title) { group in
+            Section(group.title) {
+                ForEach(group.settings) { SettingRow(model: model, descriptor: $0) }
+            }
+        }
+    }
+}
+
 private struct SettingsForm: View {
     @ObservedObject var model: SettingsModel
+    let page: SettingsPage
     let pane: SettingsPane
 
     var body: some View {
         Form {
-            ForEach(SettingsSchema.groups(in: pane), id: \.title) { group in
-                Section(group.title) {
-                    ForEach(group.settings) { SettingRow(model: model, descriptor: $0) }
-                }
-            }
+            Section { PageHeader(page: page) }
+            SettingSections(model: model, groups: SettingsSchema.groups(in: pane))
             Section {
                 Text("A setting with a lock comes from init.lua, which wins over this window. Everything else is saved in \(model.fileURL.path).")
                     .font(.caption).foregroundStyle(.secondary)
@@ -213,6 +317,7 @@ private struct RulesPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                PageHeader(page: .rules)
                 Text("Drag an app onto a workspace, and its windows open there. Drag it onto Floating, and they float.")
                     .foregroundStyle(.secondary)
                 appShelf
@@ -312,10 +417,7 @@ private struct WorkspacesPage: View {
 
     var body: some View {
         Form {
-            Section {
-                Text("Which monitor shows a workspace, its layout, and the apps that start with wm and open there. Workspaces that init.lua defines are locked.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+            Section { PageHeader(page: .workspaces) }
             ForEach(model.workspaceRows) { row in
                 Section("Workspace \(row.name)") { WorkspaceRowView(model: model, row: row) }
             }
@@ -383,17 +485,49 @@ private struct WorkspaceRowView: View {
 
 // MARK: Shortcuts
 
+/// The binds of shortcuts.toml. The Shortcuts window changes them: it records the keys.
 private struct ShortcutsPage: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Key binds are in shortcuts.toml. The Shortcuts window adds, edits and deletes them, and records the keys.")
-                .foregroundStyle(.secondary)
-            Button("Open Shortcuts…") { model.showShortcuts() }
-            Spacer()
+        Form {
+            Section { PageHeader(page: .shortcuts) }
+            Section {
+                LabeledContent {
+                    Button("Edit Shortcuts…") { model.showShortcuts() }
+                } label: {
+                    Text("shortcuts.toml")
+                    Text("The binds of init.lua are not listed here; `wm cheatsheet` shows them all.")
+                }
+                if let problem = model.shortcutsProblem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                } else if model.shortcuts.isEmpty {
+                    Text("No shortcuts yet").foregroundStyle(.secondary)
+                }
+                ForEach(Array(model.shortcuts.enumerated()), id: \.offset) { _, shortcut in
+                    ShortcutRow(shortcut: shortcut)
+                }
+            }
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .formStyle(.grouped)
+    }
+}
+
+private struct ShortcutRow: View {
+    let shortcut: Shortcut
+
+    var body: some View {
+        let action = shortcut.action ?? shortcut.remap.map { "types \($0)" } ?? ""
+        LabeledContent {
+            Text(shortcut.keys)
+                .font(.callout.monospaced())
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+        } label: {
+            Text(shortcut.description ?? action)
+            let details = [shortcut.description == nil ? "" : action, shortcut.mode == "main" ? "" : "mode \(shortcut.mode)"].filter { !$0.isEmpty }
+            if !details.isEmpty { Text(details.joined(separator: " · ")) }
+        }
     }
 }
