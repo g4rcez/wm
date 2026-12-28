@@ -846,21 +846,22 @@ final class AppController: HostBridge, @unchecked Sendable {
     }
 
     @MainActor private func notify(_ words: [String]) -> ServerAnswer {
-        var seconds = 2.0
-        var text: [String] = []
-        for word in words {
-            if word.hasPrefix("--seconds=") {
-                guard let value = finiteNumber(word.dropFirst(10)), value > 0 else { return fail("--seconds needs a positive number", 2, usage: "notify") }
-                seconds = min(value, 60)
-            } else if word.hasPrefix("--") {
-                return fail("unknown option \(word)", 2, usage: "notify")
-            } else {
-                text.append(word)
+        let request: NotifyRequest
+        do { request = try parseNotify(words) } catch { return fail("\(error)", 2, usage: "notify") }
+        switch request.type {
+        case .wm: onNotify(request.text, request.seconds)
+        case .native: postNotification(title: "wm", body: request.text, id: "wm.notify.\(Date().timeIntervalSince1970)")
+        }
+        return ok()
+    }
+
+    /// The first notification asks for permission, so the command does not wait for it: a refusal shows as a message of wm.
+    @MainActor private func postNotification(title: String, body: String, id: String) {
+        Task { @MainActor in
+            do { try await SystemNotification.post(title: title, body: body, id: id) } catch {
+                onNotify("wm: \(error)", 4)
             }
         }
-        guard !text.isEmpty else { return fail("notify needs a text", 2, usage: "notify") }
-        onNotify(text.joined(separator: " "), seconds)
-        return ok()
     }
 
     @MainActor private func sendKey(_ words: [String], target: WindowID?) -> ServerAnswer {

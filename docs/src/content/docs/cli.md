@@ -37,7 +37,7 @@ LAYOUT           layout set <scrolling|tiling|master|monocle|grid|floating|your 
 PAUSE            pause [toggle] | resume
 INTERFACE        settings [general|layout|appearance|animations|mouse|rules|workspaces|shortcuts] | sidebar [open|close|toggle] | switcher | overview [open|close|toggle|spread] | palette [windows|apps|tabs|commands|menu|clipboard|reset|clear] | choose [--prompt=<text>] | cheatsheet [tui|gui|cli] | menu [apple|wm] | mode <name|back> | pointer <window|monitor> | zen [on|off]
                  hints [all|window] [open|close|toggle] [--wait] | scroll [open|close|toggle] | select [open|close|toggle] | jump [open|close|toggle] [--swap] [--close]
-                 exec [options] <command> | batch <commands> | set <key> <value> | animations [on|off] [kind] [--json] | expand [on|off|toggle] | expand list [--json] | expand search | expand run <trigger> | menubar set <text> | menubar reset | volume <0-100|mute|unmute|toggle> | theme [list | set <name|none> | pick] | calendar [--at <x> <y> <w> <h>] | bar set <id> <key=value> ... | bar press <id> ... [--at x] [url] | bar trigger <event> [key=value ...] | notify <text> | key send <chord> | key press <chord>
+                 exec [options] <command> | batch <commands> | set <key> <value> | animations [on|off] [kind] [--json] | expand [on|off|toggle] | expand list [--json] | expand search | expand run <trigger> | menubar set <text> | menubar reset | volume <0-100|mute|unmute|toggle> | theme [list | set <name|none> | pick] | calendar [--at <x> <y> <w> <h>] | bar set <id> <key=value> ... | bar press <id> ... [--at x] [url] | bar trigger <event> [key=value ...] | notify [--type=wm|native] [--seconds=n] <text> | key send <chord> | key press <chord>
 INSPECT          doctor [--json] | doctor show | doctor fix [--dry-run] [--json] [--show] | pick [--json] | list [windows|workspaces|monitors|keyboards|memory|binds] | query [what] | subscribe [--snapshot] [event ...] | logs [-n count] [-f] [-o otel|json]
 MEMORY           memory list | forget <app> [--title=<text>] [--all] | clear
 SESSIONS         session save <name> | open <name> [--no-launch] | list [--json] | delete <name>
@@ -128,6 +128,15 @@ With several matches the focused window wins, then the most recently used one on
 - `wm set gaps.inner 4` changes one config value until the next reload; lists are comma-separated (`wm set scrolling.presets 0.3,0.5,1`). `workspaces` and `url` only change in the config file.
 - `wm key send cmd-shift-r --window app:OBS` types a key into an app in the background. Bind a chord to it for a global hotkey for that app.
 - `wm exec --float --center --size 0.5,0.5 -- /path/to/program` makes a rule for the window the program opens. Options: `--float`, `--tile`, `--center`, `--maximize`, `--focus`, `--no-focus`, `--workspace`, `--monitor`, `--width`, `--size`, `--layout`. For `open -a Notes`, or an app that hands the work to a copy that already runs, add `--app Notes`. The options apply to the first window that opens within 15 seconds, or `--timeout <seconds>` (1 to 600). In Lua: `wm.exec(command, { float = true, app = "Notes" })`.
+
+### Show a message
+
+`wm notify <text>` shows a message of wm on the screen for 2 seconds, or for `--seconds=n`. `--type native` (`-t native`) sends a notification of macOS, which stays in Notification Center. The first one asks for permission; when it is refused, wm shows a message that says so. It needs `wm.app`: a `wmd` that you built and run by hand sends nothing. `--seconds` is only for the message of wm.
+
+```sh
+make && wm notify 'build done'
+make || wm notify -t native 'build failed'
+```
 
 ### Volume
 

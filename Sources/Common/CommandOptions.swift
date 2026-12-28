@@ -47,7 +47,10 @@ public let commandOptions: [String: [CommandOption]] = [
         CommandOption("--swap", "Swap the picked window with the focused one (tiled windows of one workspace), instead of focusing it."),
         CommandOption("--close", "Close the picked window instead of focusing it."),
     ],
-    "notify": [CommandOption("--seconds=<n>", "How long the message stays (default 2).")],
+    "notify": [
+        CommandOption("-t, --type=<wm|native>", "A message of wm on the screen (default), or a notification of macOS."),
+        CommandOption("--seconds=<n>", "How long the message of wm stays (default 2)."),
+    ],
     "list": [
         CommandOption("--focused", "Only the focused window (with `monitors`: the focused monitor)."),
         CommandOption("--json", "Print JSON for scripts."),

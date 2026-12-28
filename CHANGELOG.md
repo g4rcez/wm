@@ -7,6 +7,8 @@ refuses to release while `Unreleased` is empty.
 
 ### Added
 
+- **`wm notify --type native`** (`-t native`) sends a notification of macOS in place of the message on the screen.
+  See [Show a message](https://wm.garcez.dev/docs/cli#show-a-message).
 - **`wm volume` shows the volume panel of macOS**, as the volume keys do. See [Volume](https://wm.garcez.dev/docs/cli#volume).
 - **`wm choose`, a list picker for scripts.** `git branch | wm choose` shows the lines in the panel of the palette, and prints the one that
   you choose, as `dmenu` does. See [Choose from a list](https://wm.garcez.dev/docs/cli#choose-from-a-list).

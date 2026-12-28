@@ -458,7 +458,10 @@ public let commandSections: [CommandSection] = [
             "bar trigger", "<event> [key=value ...]", "", "Send an event of your own to Lua.",
             details: "For a script that tells the bar that something changed. The event reaches `wm.on(\"<event>\", ...)` and the items that\nname it in `events`. The keys become fields of the event.",
             example: "wm bar trigger mail unread=3"),
-        CommandSpec("notify", "<text>", "[--seconds=n]", "Show a message on screen for 2 seconds (or n).", example: "wm notify 'build done'"),
+        CommandSpec(
+            "notify", "<text>", "[--type=wm|native] [--seconds=n]", "Show a message on screen, or a notification of macOS.",
+            details: "A message of wm stays for 2 seconds (or n). With --type=native it is a notification of macOS, which stays in Notification\nCenter. The first one asks for permission, and it needs wm.app.",
+            example: "wm notify --type=native 'build done'"),
         CommandSpec(
             "key send", "<chord>", "", "Send a key to the window's app, without focusing it.",
             details: "Use --window to choose the app. For a global hotkey of an app: bind a chord to this command.",
