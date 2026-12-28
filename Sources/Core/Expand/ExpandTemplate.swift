@@ -106,14 +106,16 @@ public enum ExpandDate {
         time.tm_isdst = timeZone.isDaylightSavingTime(for: date) ? 1 : 0
         time.tm_gmtoff = offset
 
-        // What `strftime` of macOS does not know, and `%s`, which it reads in the time zone of the Mac.
+        // What `strftime` of macOS does not know, and `%s` and `%z`, which it reads in the time zone of the Mac.
         let minutes = abs(offset) / 60
+        let sign = offset < 0 ? "-" : "+"
         let own: [Substring: String] = [
             "%P": parts.hour! < 12 ? "am" : "pm", "%s": String(Int(date.timeIntervalSince1970.rounded(.down))),
             "%f": String(format: "%09d", parts.nanosecond!), "%3f": String(format: "%03d", parts.nanosecond! / 1_000_000),
-            "%:z": String(format: "%@%02d:%02d", offset < 0 ? "-" : "+", minutes / 60, minutes % 60),
+            "%z": String(format: "%@%02d%02d", sign, minutes / 60, minutes % 60),
+            "%:z": String(format: "%@%02d:%02d", sign, minutes / 60, minutes % 60),
         ]
-        let known = format.replacing(/%(?:%|P|s|f|3f|:z)/) { own[$0.output] ?? String($0.output) }
+        let known = format.replacing(/%(?:%|P|s|f|3f|z|:z)/) { own[$0.output] ?? String($0.output) }
         guard !known.isEmpty else { return "" }
 
         let name = (locale ?? Locale.current.identifier(.icu)).replacing("-", with: "_").prefix { $0 != "@" }

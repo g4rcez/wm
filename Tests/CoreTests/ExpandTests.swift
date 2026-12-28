@@ -154,6 +154,7 @@ struct ExpandTemplateTests {
         let date = Date(timeIntervalSince1970: 1_767_323_045) // 2026-01-02 03:04:05 UTC
         #expect(try ExpandDate.text("%d/%m/%Y %H:%M:%S", date: date, zone: "UTC") == "02/01/2026 03:04:05")
         #expect(try ExpandDate.text("%d/%m %H:%M %z %:z", date: date, zone: "America/Sao_Paulo") == "02/01 00:04 -0300 -03:00")
+        #expect(try ExpandDate.text("%H:%M %z %:z", date: date, zone: "Asia/Kolkata") == "08:34 +0530 +05:30")
         #expect(try ExpandDate.text("%A %j %s %P 100%%", date: date, locale: "pt-BR", zone: "UTC").lowercased() == "sexta-feira 002 1767323045 am 100%")
         #expect(throws: ExpandError.self) { try ExpandDate.text("%d", date: date, zone: "Mars/Base") }
     }

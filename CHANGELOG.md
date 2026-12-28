@@ -47,6 +47,7 @@ refuses to release while `Unreleased` is empty.
 ### Fixed
 
 - **Binds and remaps work in `wm menu`.** They stopped 2 seconds after the menu opened.
+- **`%z` in a date of text expansion follows `tz`.** It gave the offset of the time zone of the Mac.
 - **An app opens on the workspace that you ask for.** `wm exec --workspace` and `window send-tab` lost to the workspace where the app
   had been open less than 5 minutes before, and to `window remember`.
 - **A floating window keeps the size from the mouse.** Without a window border, the next `move` or `resize` command used the size from
