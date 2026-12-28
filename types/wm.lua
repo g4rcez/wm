@@ -1269,7 +1269,6 @@ function wm.spawn(command, handler) end
 --- The keys of an item, which replace those of the widget, and the keys of a widget.
 ---@class wm.WidgetSpec: wm.ItemSpec
 ---@field format? string `clock`: a format of date-fns, with other zones as in Calendr: "HH:mm | HH:mm@GMT-5 'work'" (see `wm.date`). Default "HH:mm". A format with `%` is one of `os.date`.
----@field calendar? boolean `clock`: `true` (default) opens the calendar on a click; `false` opens Notification Center.
 ---@field interface? string `wifi`: default "en0".
 ---@field native? boolean `wifi`, `battery`, `volume`: `true` (default) opens the menu of macOS under the widget; `false` opens a popup of wm.
 ---@field icons? table<string, wm.Icon> The icon of each state, in place of the built-in one. `battery`: charging, full, high, half, low, empty. `volume`: muted, low, medium, high. `wifi`: connected, disconnected, off. `tray`: an app name, a bundle id or an icon name = an icon in place of its picture.

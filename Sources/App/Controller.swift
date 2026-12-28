@@ -83,7 +83,6 @@ final class AppController: HostBridge, @unchecked Sendable {
             Log.write(.error, message, source: "config")
             Task { @MainActor in onNotify(message, 4) }
         })
-    @MainActor private lazy var calendarPanel = CalendarPanel()
     @MainActor private lazy var sidebar = SidebarController(manager: manager, bar: bar)
     @MainActor lazy var nativeMenu: NativeMenu = {
         let menu = NativeMenu()
@@ -357,7 +356,6 @@ final class AppController: HostBridge, @unchecked Sendable {
         case "bar": return barCommand(Array(args.dropFirst()))
         case "volume": return volumeCommand(Array(args.dropFirst()))
         case "theme": return themeCommand(Array(args.dropFirst()))
-        case "calendar": return calendarCommand(Array(args.dropFirst()))
         case "doctor":
             if args.count > 1 {
                 guard args.dropFirst() == ["show"] else { return fail("doctor takes show", 2, usage: "doctor show") }
@@ -902,22 +900,6 @@ final class AppController: HostBridge, @unchecked Sendable {
                 return ok()
             }
         default: return fail("theme takes list, set <name|none> or pick", 2, usage: "theme")
-        }
-    }
-
-    /// `calendar [--at <x> <y> <w> <h>]`: opens or closes the calendar, under that frame (screen, origin at the top left).
-    private func calendarCommand(_ words: [String]) -> ServerAnswer {
-        var anchor: CGRect?
-        if !words.isEmpty {
-            let numbers = words.dropFirst().compactMap(Double.init)
-            guard words.first == "--at", words.count == 5, numbers.count == 4 else {
-                return fail("calendar takes --at <x> <y> <w> <h>", 2, usage: "calendar")
-            }
-            anchor = CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
-        }
-        return onMain {
-            calendarPanel.toggle(under: anchor, style: manager.settings.overlayStyle())
-            return ok()
         }
     }
 

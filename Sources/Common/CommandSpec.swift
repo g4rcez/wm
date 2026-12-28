@@ -443,10 +443,6 @@ public let commandSections: [CommandSection] = [
             details: "A theme gives the colors of the bar, the overlays, the window border, the tab indicator and the hints\nthat the config does not set, and of other apps with `theme.apps` and `theme.templates`. `pick` opens the picker; `none` goes back to the colors of the config alone.\nThe choice is kept in $XDG_STATE_HOME/wm/theme and survives a restart.",
             example: "wm theme set catppuccin-mocha"),
         CommandSpec(
-            "calendar", "[--at <x> <y> <w> <h>]", "", "Open or close the calendar of the bar.",
-            details: "A month with the events of Calendar: dots under the days with events, holidays in red, and the events of the\nselected day. --at puts it under that frame (screen points, origin at the top left), as the clock widget does.\nThe first time, macOS asks for access to Calendar.",
-            example: "wm calendar"),
-        CommandSpec(
             "bar set", "<id> <key=value> ...", "", "Change a node of a bar made with `wm.bar`.",
             details: "The keys are those of the node, for example `label`, `color` or `hidden`. `true`, `false` and numbers are read as such;\nany other value is text. The change lasts until the next reload.",
             example: "wm bar set build label=ok color='#a6e3a1'"),

@@ -39,6 +39,11 @@ refuses to release while `Unreleased` is empty.
 - **`layout set toggle <layout> <layout> ...`** goes through the layouts that you name.
   See [Choosing a layout](https://wm.garcez.dev/docs/layouts#choosing-a-layout).
 
+### Removed
+
+- **The calendar.** `wm calendar` is gone, and wm does not ask for access to Calendar. A click on the clock of the bar opens Notification
+  Center. A `clock` with `calendar = false` still loads.
+
 ### Fixed
 
 - **Binds and remaps work in `wm menu`.** They stopped 2 seconds after the menu opened.
@@ -328,7 +333,6 @@ refuses to release while `Unreleased` is empty.
 - **`bar = { enabled = false }`** turns the bar off and keeps its config. `wm set bar.enabled` switches it until the next
   reload. See [Turn the bar off](https://wm.garcez.dev/docs/bar#turn-the-bar-off).
 - **A month calendar** under the clock of the bar (`wm calendar`), with your events and the holidays. Needs Calendar access.
-  See [Calendar](https://wm.garcez.dev/docs/bar#calendar).
 - **Color themes** with a picker: `wm theme pick|list|set`. Colors that your config sets still win.
   See [Themes](https://wm.garcez.dev/docs/bar#themes).
 - **A sidebar** (`wm sidebar`) with the workspaces and the windows of the focused one, sorted into **named groups**

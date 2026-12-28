@@ -161,7 +161,7 @@ that macOS does not use itself.
   See [Configuration](https://wm.garcez.dev/docs/config).
 - **Run or raise:** one key focuses an app, or starts it when it has no window. See [Features](https://wm.garcez.dev/docs/features).
 - **Bar** (opt in): a status bar on any edge of the screen, solid, [blurred](https://wm.garcez.dev/docs/bar#blur) or [Liquid Glass](https://wm.garcez.dev/docs/bar#glass), made in Lua, with items that run your scripts and widgets for
-  workspaces, a workspace indicator, the menu bar icons, a clock with a calendar, battery, volume, Wi-Fi and more. It can take the place of the menu bar of macOS, and keeps its items clear of the notch. See [Bar](https://wm.garcez.dev/docs/bar).
+  workspaces, a workspace indicator, the menu bar icons, a clock, battery, volume, Wi-Fi and more. It can take the place of the menu bar of macOS, and keeps its items clear of the notch. See [Bar](https://wm.garcez.dev/docs/bar).
 - **Themes:** `wm theme pick` gives the bar, the overlays, the window border and the hints the same colors, and Ghostty, kitty, tmux, Neovim or your own templates too. See [Themes](https://wm.garcez.dev/docs/bar#themes).
 - **Menu Anywhere:** the menus of the focused app as a pop-up at the mouse pointer. See [Features](https://wm.garcez.dev/docs/features).
 
@@ -249,8 +249,8 @@ make install CODESIGN_IDENTITY="<name>"    # build, sign, copy to /Applications/
 ```
 
 macOS asks for **Accessibility** at the first start: wm cannot move windows without it. **Screen Recording** (window
-pictures, the menu bar icons in a bar), **Automation** (browser tabs in the palette, the track that plays) and **Calendar**
-(the events in the calendar of a bar) are optional. The menu bar icon needs System Settings > Menu Bar >
+pictures, the menu bar icons in a bar) and **Automation** (browser tabs in the palette, the track that plays)
+are optional. The menu bar icon needs System Settings > Menu Bar >
 "Allow in the Menu Bar" > `wm`. When Accessibility is removed while wm runs, wm stops listening for keys and starts again when you grant it
 ([Troubleshooting](https://wm.garcez.dev/docs/troubleshooting)).
 
@@ -313,7 +313,7 @@ Everything is on <https://wm.garcez.dev/docs/getting-started>. The source of the
 - [Configuration](https://wm.garcez.dev/docs/config): config files, key binds, rules, gestures, appearance, examples.
 - [Playground](https://wm.garcez.dev/playground): choose an example, change it in the browser and copy `init.lua` and `bar.lua`.
 - [Layouts](https://wm.garcez.dev/docs/layouts): scrolling, tiling, master, monocle, grid, floating, templates, special workspaces.
-- [Bar](https://wm.garcez.dev/docs/bar): the status bar, its widgets, glass and blur, the tray, the calendar and themes.
+- [Bar](https://wm.garcez.dev/docs/bar): the status bar, its widgets, glass and blur, the tray and themes.
 - [Features](https://wm.garcez.dev/docs/features): switcher, palette, hints, jump, window memory, menu bar and more.
 - [Command line](https://wm.garcez.dev/docs/cli), [Lua API](https://wm.garcez.dev/docs/lua-api), [Troubleshooting](https://wm.garcez.dev/docs/troubleshooting), [Development](https://wm.garcez.dev/docs/development).
 
@@ -329,7 +329,8 @@ wm window send workspace 3               # move the focused window
 wm layout set scrolling                  # scrolling | tiling | master | monocle | grid | floating | your own
 wm switcher                              # also: overview, palette, menu, zen, sidebar
 wm theme pick                            # also: theme list, theme set <name>
-wm calendar                              # the calendar of the bar; also: volume <0-100|toggle>
+wm volume 40                             # with the volume panel of macOS; also: volume <mute|unmute|toggle>
+wm notify -t native 'build done'         # a notification of macOS; without -t, a message on screen
 wm bar set build label=ok                # change a node of your bar; also: bar trigger <event>
 wm list windows --json                   # windows, workspaces, monitors, keyboards, memory, binds
 wm memory forget com.apple.Notes        # list | forget <app> | clear: what `window remember` kept

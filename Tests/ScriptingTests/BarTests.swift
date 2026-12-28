@@ -219,7 +219,7 @@ struct BarScriptTests {
     @Test(arguments: [
         ("front_app", "menu"),
         ("notifications", "bar press com.apple.menuextra.clock --at 1200 --button left"),
-        ("clock", "calendar"),
+        ("clock", "bar press com.apple.menuextra.clock --at 1200 --button left"),
         ("battery", "bar press com.apple.menuextra.battery --at 1200 --button left x-apple.systempreferences:com.apple.Battery-Settings.extension"),
         ("wifi", "bar press com.apple.menuextra.wifi --at 1200 --button left x-apple.systempreferences:com.apple.wifi-settings-extension"),
         ("volume", "bar press com.apple.menuextra.sound com.apple.menuextra.controlcenter --at 1200 --button left"),
@@ -233,16 +233,7 @@ struct BarScriptTests {
         #expect(bridge.dispatched == [command])
     }
 
-    @Test func aClickOnTheClockOpensTheCalendarUnderIt() throws {
-        try load("wm.bar {}:widget('clock')")
-        let item = try #require(bridge.bars.first?.start.first)
-        let frame: [String: LuaValue] = ["button": .string("left"), "x": .number(600.6), "y": .number(0), "w": .number(80), "h": .number(32)]
-        host.barEvent(generation: bridge.barGeneration, key: item.key, name: "click", payload: frame)
-        host.flush()
-        #expect(bridge.dispatched == ["calendar --at 600 0 80 32"])
-    }
-
-    @Test func aClockWithoutTheCalendarOpensNotificationCenter() throws {
+    @Test func aClockThatTurnedTheOldCalendarOffStillLoads() throws {
         try load("wm.bar {}:widget('clock', { calendar = false })")
         let item = try #require(bridge.bars.first?.start.first)
         host.barEvent(generation: bridge.barGeneration, key: item.key, name: "click", payload: ["button": .string("left"), "x": .number(1200)])

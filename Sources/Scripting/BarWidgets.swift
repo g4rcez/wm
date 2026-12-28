@@ -69,12 +69,12 @@ function widgets.apple(bar, spec)
 end
 
 -- The day of the month as its icon (unless the spec gives an icon) and the time in `format`, as in date-fns, where
--- `HH:mm@GMT-5` is the time at another zone (see wm.date). A format with `%` is one of os.date. A click opens the calendar
--- under it; `calendar = false` opens Notification Center, as the clock of the menu bar does.
+-- `HH:mm@GMT-5` is the time at another zone (see wm.date). A format with `%` is one of os.date. A click opens
+-- Notification Center, as the clock of the menu bar does.
 function widgets.clock(bar, spec)
   local format, rest = take(spec, "format", "HH:mm")
-  local calendar
-  calendar, rest = take(rest, "calendar", true)
+  -- wm had a calendar, and `calendar = false` turned it off: a config with that key still loads.
+  rest.calendar = nil
   expect(type(format) == "string", "bar:widget('clock'): 'format' must be a string, like 'HH:mm | HH:mm@GMT-5'")
   local legacy = format:find("%", 1, true) ~= nil
   local ok, problem = pcall(wm.date, format)
@@ -89,11 +89,7 @@ function widgets.clock(bar, spec)
         label = legacy and os.date(format, now) or wm.date(format, now),
       })
     end,
-    on_click = function(e)
-      if not calendar then return press(e, "com.apple.menuextra.clock") end
-      local f = math.floor
-      wm.dispatch(e.x and e.y and e.w and e.h and string.format("calendar --at %d %d %d %d", f(e.x), f(e.y), f(e.w), f(e.h)) or "calendar")
-    end,
+    on_click = function(e) press(e, "com.apple.menuextra.clock") end,
   }, rest)
 end
 

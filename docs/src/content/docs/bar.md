@@ -143,7 +143,7 @@ bar:right(function() bar:widget("clock", { format = "%H:%M" }) end)
 | `front_app` | the app of the focused window | | click: all the menus of the app |
 | `theme` | a palette button | | click: the theme picker (`wm theme pick`) |
 | `notifications` | a clock button | | click: Notification Center, through the clock of the menu bar (Accessibility) |
-| `clock` | the day of the month as the icon, and the time | `format` as in date-fns, with other zones as in Calendr (default `HH:mm`; see `wm.date` in the [Lua API](/docs/lua-api)), like `HH:mm \| HH:mm@GMT-5 'work'`; a format with `%` is one of `os.date`; `icon` in place of the day; `calendar = false` | click: a month of Calendar with your events, holidays in red (`wm calendar`); with `calendar = false`, Notification Center |
+| `clock` | the day of the month as the icon, and the time | `format` as in date-fns, with other zones as in Calendr (default `HH:mm`; see `wm.date` in the [Lua API](/docs/lua-api)), like `HH:mm \| HH:mm@GMT-5 'work'`; a format with `%` is one of `os.date`; `icon` in place of the day | click: Notification Center |
 | `battery` | the charge; hidden without a battery | `icons`: charging, full, high, half, low, empty | click: the Battery menu of macOS; `native = false`: a popup of wm |
 | `volume` | the volume of the output device | `icons`: muted, low, medium, high | click: the Sound menu of macOS (or Control Center); `native = false`: a popup with a slider and Mute; right click: mute; scroll: louder or quieter |
 | `wifi` | whether Wi-Fi is on and has an address | `interface` (`en0`); `icons`: connected, disconnected, off | click: the Wi-Fi menu of macOS; `native = false`: a popup with the network and Turn Wi-Fi On or Off |
@@ -169,19 +169,6 @@ bar:widget("volume", { on_click = function() wm.press("mute") end })
 Each widget is a Lua function in `wm.ui.widgets`, written with this API. Add your own there, or replace one.
 
 The `workspaces` and `front_app` widgets show the same on every display of the bar.
-
-### Calendar
-
-A click on the `clock` widget opens a month under it. `wm calendar` opens the month at the top of the screen, at the position of the pointer from left to right. A second click or command, or a click outside, closes it. Dots in the colors of the calendars mark the days with events, holidays are red (the events of a calendar whose name says holiday, feriado, festivo, Feiertag, férié or festività) and today has the accent color. The events of the selected day are below the month; a click on one opens Calendar.
-
-| Key | Does |
-| --- | --- |
-| ←, →, ↑, ↓ | select another day |
-| Page Up, Page Down | the month before or after |
-| `t` | today |
-| Escape | close |
-
-The first time, macOS asks for access to **Calendar**. Without it the panel shows **Open Privacy Settings…** (System Settings > Privacy & Security > Calendars).
 
 ## Workspace indicator
 

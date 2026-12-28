@@ -89,7 +89,6 @@ The first time wm starts, it opens a **setup window**. It moves no window until 
 | Accessibility | Required | Moving windows. System Settings > Privacy & Security > Accessibility. |
 | Screen Recording | Optional | Window pictures in the Alt+Tab switcher and the overview (otherwise the app icon and title), `wm select` on windows that draw their own text, the [picture animation](/docs/config#smooth-moves-with-pictures) of window moves, and, in a [bar](/docs/bar), the pictures of the [tray](/docs/bar#tray) and the wallpaper that covers the menu bar. |
 | Automation | Optional | The palette reads and selects browser tabs (and brings Rex to the front). macOS asks once for each app. The `now_playing` widget of a bar asks Spotify or Music. System Settings > Privacy & Security > Automation > `wm`. |
-| Calendar | Optional | The events in the [calendar](/docs/bar#calendar) of a bar. System Settings > Privacy & Security > Calendars. |
 
 wm checks Accessibility for as long as it runs. When you remove it, wm stops listening for keys and gives macOS back Cmd+Tab and CapsLock; when you grant it again, wm listens again without a restart.
 

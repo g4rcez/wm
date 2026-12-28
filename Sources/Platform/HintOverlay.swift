@@ -198,7 +198,14 @@ final class HintView: NSView {
         path.lineWidth = area.active ? width : width / 2
         color.setStroke()
         path.stroke()
-        pill("\(area.number)", at: CGPoint(x: frame.minX + width / 2 + 4.5, y: frame.minY + width / 2 + 4.5), fill: color, text: MonthView.contrast(blue), font: Self.font)
+        pill("\(area.number)", at: CGPoint(x: frame.minX + width / 2 + 4.5, y: frame.minY + width / 2 + 4.5), fill: color, text: Self.contrast(blue), font: Self.font)
+    }
+
+    /// Black or white, whichever reads better on `color`.
+    private static func contrast(_ color: NSColor) -> NSColor {
+        guard let rgb = color.usingColorSpace(.sRGB) else { return .white }
+        let light = 0.299 * rgb.redComponent + 0.587 * rgb.greenComponent + 0.114 * rgb.blueComponent
+        return light > 0.6 ? NSColor(white: 0.1, alpha: 1) : .white
     }
 
     /// A big number in a rounded box at the center of the window. The size follows the window, between 48 and 220 points.
