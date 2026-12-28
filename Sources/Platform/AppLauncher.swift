@@ -26,8 +26,12 @@ public enum AppLauncher {
             (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
         }
         var seen = Set<String>()
-        return folders.flatMap(items).flatMap { $0.pathExtension == "app" ? [$0] : $0.hasDirectoryPath ? items($0) : [] }
-            .filter { $0.pathExtension == "app" && seen.insert($0.path).inserted }
+        // In steps: Swift 6.3 cannot check the types of one long chain in time.
+        let found: [URL] = folders.flatMap(items).flatMap { (item: URL) -> [URL] in
+            if item.pathExtension == "app" { return [item] }
+            return item.hasDirectoryPath ? items(item) : []
+        }
+        return found.filter { $0.pathExtension == "app" && seen.insert($0.path).inserted }
             .map { url in
                 // Finder shows the extension when the user asked for it.
                 let shown = FileManager.default.displayName(atPath: url.path)
