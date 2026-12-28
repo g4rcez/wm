@@ -423,7 +423,7 @@ public let commandSections: [CommandSection] = [
         CommandSpec("menubar reset", "", "", "Go back to the automatic menu bar text."),
         CommandSpec(
             "volume", "<0-100|mute|unmute|toggle>", "", "Set the volume of the output device, or its mute.",
-            details: "A level above 0 also unmutes. A device without a volume of its own (an HDMI display, for one) cannot be set.",
+            details: "macOS shows its volume panel, as for the volume keys. A level above 0 also unmutes. A device without a volume of its own (an HDMI display, for one) cannot be set.",
             example: "wm volume 40"),
         CommandSpec(
             "expand", "[on|off|toggle]", "", "Show the state of text expansion, or switch it.",

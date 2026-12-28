@@ -1,5 +1,7 @@
 import AudioToolbox
 import CoreAudio
+import CoreGraphics
+import Foundation
 
 /// The volume of the default output device, and a call each time it or the device changes.
 @MainActor
@@ -13,6 +15,9 @@ public final class VolumeWatcher {
     private let onChange: @MainActor (State) -> Void
     private var device = AudioObjectID(kAudioObjectUnknown)
     private var last: State?
+    /// The level to put back after the key that shows the panel of macOS (`show`).
+    private var restore: Int?
+    private var restoreTimeout: Timer?
     private lazy var listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
         MainActor.assumeIsolated { self?.changed() }
     }
@@ -51,6 +56,35 @@ public final class VolumeWatcher {
         return done
     }
 
+    /// Sets the volume, and shows the volume panel of macOS as the volume keys do. macOS has no API for the panel (`OSDManager` shows nothing
+    /// on macOS 26), and only a media key opens it: wm presses volume down, and puts the level back when that key has changed it.
+    public func show(volume: Int) -> Bool {
+        guard Self.set(volume: volume) else { return false }
+        guard CGPreflightPostEventAccess() else { return true }
+        // At 0 the key changes nothing. The device can round the level, so read it back.
+        restore = Self.read().map(\.volume).flatMap { $0 > 0 ? $0 : nil }
+        restoreTimeout?.invalidate()
+        restoreTimeout = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.restore = nil }
+        }
+        Self.pressMediaKey("volume_down")
+        return true
+    }
+
+    /// Mutes or unmutes with the mute key, which shows the volume panel of macOS.
+    public func show(muted: Bool) -> Bool {
+        let now: UInt32? = Self.value(Self.defaultDevice(), kAudioDevicePropertyMute)
+        guard let now, CGPreflightPostEventAccess() else { return Self.set(muted: muted) }
+        if (now != 0) != muted { Self.pressMediaKey("mute") }
+        return true
+    }
+
+    private static func pressMediaKey(_ name: String) {
+        guard let key = KeyCodes.mediaKey(for: name) else { return }
+        EventTap.postMedia(key: key, down: true)
+        EventTap.postMedia(key: key, down: false)
+    }
+
     private nonisolated static func write<Value: Numeric>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: inout Value) -> Bool {
         var address = address(selector)
         return withUnsafeBytes(of: &value) { bytes in
@@ -71,7 +105,13 @@ public final class VolumeWatcher {
 
     private func changed() {
         watchDevice()
-        guard let state = Self.read(), state != last else { return }
+        guard let state = Self.read() else { return }
+        if let level = restore, state.volume < level {
+            restore = nil
+            Self.set(volume: level)
+            return
+        }
+        guard state != last else { return }
         last = state
         onChange(state)
     }

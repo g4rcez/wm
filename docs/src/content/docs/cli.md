@@ -129,6 +129,10 @@ With several matches the focused window wins, then the most recently used one on
 - `wm key send cmd-shift-r --window app:OBS` types a key into an app in the background. Bind a chord to it for a global hotkey for that app.
 - `wm exec --float --center --size 0.5,0.5 -- /path/to/program` makes a rule for the window the program opens. Options: `--float`, `--tile`, `--center`, `--maximize`, `--focus`, `--no-focus`, `--workspace`, `--monitor`, `--width`, `--size`, `--layout`. For `open -a Notes`, or an app that hands the work to a copy that already runs, add `--app Notes`. The options apply to the first window that opens within 15 seconds, or `--timeout <seconds>` (1 to 600). In Lua: `wm.exec(command, { float = true, app = "Notes" })`.
 
+### Volume
+
+`wm volume <0-100>`, `mute`, `unmute` and `toggle` show the volume panel of macOS, as the volume keys do. macOS shows that panel for its volume keys only, so wm presses one, and then sets the level that you asked for.
+
 ### Choose from a list
 
 `wm choose` is a list picker for scripts, as `dmenu` is. It reads lines, shows them in the panel of the palette, and prints the one that you choose.

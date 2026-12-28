@@ -7,6 +7,7 @@ refuses to release while `Unreleased` is empty.
 
 ### Added
 
+- **`wm volume` shows the volume panel of macOS**, as the volume keys do. See [Volume](https://wm.garcez.dev/docs/cli#volume).
 - **`wm choose`, a list picker for scripts.** `git branch | wm choose` shows the lines in the panel of the palette, and prints the one that
   you choose, as `dmenu` does. See [Choose from a list](https://wm.garcez.dev/docs/cli#choose-from-a-list).
 - **The overview opens apps.** Type the name of an app without a window, choose the workspace with Up and Down, and Return opens it there.

@@ -882,7 +882,6 @@ final class AppController: HostBridge, @unchecked Sendable {
         return ok()
     }
 
-    /// `volume <0-100>|mute|unmute|toggle`: the default output device.
     /// `theme`, `theme list`, `theme set <name|none>`, `theme pick`.
     private func themeCommand(_ words: [String]) -> ServerAnswer {
         let current = StateStore.theme?.name
@@ -933,19 +932,21 @@ final class AppController: HostBridge, @unchecked Sendable {
             name: theme.name, background: color(theme.background), foreground: color(theme.foreground), swatches: theme.swatches.map(color))
     }
 
+    /// `volume <0-100>|mute|unmute|toggle`: the default output device.
     private func volumeCommand(_ words: [String]) -> ServerAnswer {
         guard words.count == 1, let word = words.first else { return fail("volume needs a level or mute, unmute or toggle", 2, usage: "volume") }
-        let done: Bool
+        let change: @MainActor (VolumeWatcher) -> Bool
         switch word {
-        case "mute": done = VolumeWatcher.set(muted: true)
-        case "unmute": done = VolumeWatcher.set(muted: false)
-        case "toggle": done = VolumeWatcher.set(muted: !(VolumeWatcher.read()?.muted ?? false))
+        case "mute": change = { $0.show(muted: true) }
+        case "unmute": change = { $0.show(muted: false) }
+        case "toggle": change = { $0.show(muted: !(VolumeWatcher.read()?.muted ?? false)) }
         default:
             guard let level = Int(word), (0...100).contains(level) else {
                 return fail("'\(word)' is not a level from 0 to 100, mute, unmute or toggle", 2, usage: "volume")
             }
-            done = VolumeWatcher.set(volume: level)
+            change = { $0.show(volume: level) }
         }
+        let done = onMain { volume.map(change) ?? false }
         return done ? ok() : fail("the output device has no volume that wm can set")
     }
 
