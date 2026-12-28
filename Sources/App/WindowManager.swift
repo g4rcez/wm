@@ -3194,7 +3194,7 @@ final class WindowManager {
                 if moved, let pointer = CGEvent(source: nil)?.location,
                    let other = baseline.first(where: {
                        $0.key != id && windows[$0.key]?.workspace == managed.workspace && $0.value.contains(pointer)
-                           && workspace(managed.workspace).engine.tile(of: $0.key) == $0.key
+                           && self.workspace(managed.workspace).engine.tile(of: $0.key) == $0.key
                    })?.key {
                     swapWindows(id, other)
                 }
