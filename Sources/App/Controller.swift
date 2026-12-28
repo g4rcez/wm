@@ -297,9 +297,11 @@ final class AppController: HostBridge, @unchecked Sendable {
                 onNotify("This app has no menus that wm can read", 2)
                 return
             }
-            menuPopup.show(tree) { token in
-                NSRunningApplication(processIdentifier: pid)?.activate()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { reader.press(token: token) }
+            runOutsideMainQueue { [self] in
+                menuPopup.show(tree) { token in
+                    NSRunningApplication(processIdentifier: pid)?.activate()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { reader.press(token: token) }
+                }
             }
         }
         return ok()
@@ -445,7 +447,7 @@ final class AppController: HostBridge, @unchecked Sendable {
             return onMain {
                 guard words == ["wm"] else { return showMenu(of: target, apple: words == ["apple"]) }
                 // The menu holds the main thread until it closes, so the command answers first.
-                Task { @MainActor [self] in showOwnMenu() }
+                runOutsideMainQueue { [self] in showOwnMenu() }
                 return ok()
             }
         case "palette":

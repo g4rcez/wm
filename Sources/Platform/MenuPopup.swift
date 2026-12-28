@@ -1,6 +1,14 @@
 import AppKit
 import Core
 
+/// Runs `body`, which opens a menu and so holds the main thread until the menu closes, from the run loop and not from the main queue.
+/// A block of the main queue (a `Task` of the main actor too) that waits stops that queue: the watchdog of the event taps gets no answer
+/// then and switches the taps off, so no bind works in the menu.
+@MainActor
+public func runOutsideMainQueue(_ body: @escaping @MainActor () -> Void) {
+    RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated(body) }
+}
+
 /// Shows a menu tree as an `NSMenu` at the pointer. Choosing an item calls `onChoose` with its token.
 @MainActor
 public final class MenuPopup: NSObject {
@@ -8,7 +16,7 @@ public final class MenuPopup: NSObject {
 
     public override init() { super.init() }
 
-    /// Blocks while the menu is open, like every `NSMenu` pop-up.
+    /// Blocks while the menu is open, like every `NSMenu` pop-up: call it in `runOutsideMainQueue`.
     public func show(_ root: MenuNode, at point: NSPoint = NSEvent.mouseLocation, onChoose: @escaping (Int) -> Void) {
         self.onChoose = onChoose
         let menu = build(root.children, title: "")
