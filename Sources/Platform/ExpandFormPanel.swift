@@ -118,7 +118,7 @@ public final class ExpandFormPanel: NSObject, NSTextFieldDelegate, NSTextViewDel
                 return label
             case .field(let name):
                 let view = control(name, fields[name] ?? ExpandField(), theme: theme)
-                view.setAccessibilityLabel(name)
+                view.setAccessibilityLabel(fields[name]?.label ?? name)
                 controls.append((name, view))
                 return view
             }
@@ -140,7 +140,7 @@ public final class ExpandFormPanel: NSObject, NSTextFieldDelegate, NSTextViewDel
             return popup
         case .text(multiline: false):
             let text = NSTextField(string: field.initial)
-            text.placeholderString = name
+            text.placeholderString = field.label ?? name
             text.font = theme.font(14)
             text.delegate = self
             text.widthAnchor.constraint(greaterThanOrEqualToConstant: 80).isActive = true

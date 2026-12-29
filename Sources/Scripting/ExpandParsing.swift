@@ -1,10 +1,10 @@
 import Core
 import Foundation
 
-/// The keys of a match: the same for `wm.expand` and for the YAML files that `wm migrate espanso` reads. A test checks that `types/wm.lua` describes them.
+/// The keys of a match: the same for `wm.expand` and for the YAML files of Espanso. A test checks that `types/wm.lua` describes them.
 let expandMatchKeys = [
     "trigger", "triggers", "regex", "replace", "html", "markdown", "image_path", "form", "form_fields", "vars", "word", "left_word",
-    "right_word", "propagate_case", "uppercase_style", "force_mode", "force_clipboard", "label", "search_terms",
+    "right_word", "propagate_case", "uppercase_style", "force_mode", "force_clipboard", "label", "search_terms", "prefix", "body", "description",
 ]
 /// Keys of Espanso that change nothing here.
 private let ignoredMatchKeys = ["comment", "paragraph", "anchor", "anchors"]
@@ -43,6 +43,12 @@ private extension Fields {
         }
     }
 
+    /// A text, or a list of texts.
+    func textOrTexts(_ key: String) throws -> [String]? {
+        if case .array? = values[key] { return try texts(key) }
+        return try text(key).map { [$0] }
+    }
+
     /// A list, or the lines of a text.
     func lines(_ key: String) throws -> [LuaValue]? {
         guard case .string(let text)? = values[key] else { return try list(key) }
@@ -63,7 +69,7 @@ func parseExpandMatch(_ value: LuaValue, owner: String = "wm.expand", function: 
     }
     let fields = try Fields(value, owner: owner, allowed: expandMatchKeys)
 
-    let triggers = try fields.text("trigger").map { [$0] } ?? fields.texts("triggers") ?? []
+    let triggers = try fields.text("trigger").map { [$0] } ?? fields.texts("triggers") ?? fields.textOrTexts("prefix") ?? []
     let regex = try fields.string("regex")
     guard !triggers.isEmpty || regex != nil else { throw fields.fail("needs a 'trigger', 'triggers' or 'regex'") }
     guard triggers.allSatisfy({ !$0.isEmpty }) else { throw fields.fail("a trigger must not be empty") }
@@ -78,6 +84,8 @@ func parseExpandMatch(_ value: LuaValue, owner: String = "wm.expand", function: 
     var contents: [ExpandContent] = []
     if let function { contents.append(.function(function)) }
     if let text = try named.text("replace") { contents.append(.text(text)) }
+    let body = try named.textOrTexts("body")
+    if let body { contents.append(.text(body.joined(separator: "\n"))) }
     if let text = try named.string("html") { contents.append(.html(text)) }
     if let text = try named.string("markdown") { contents.append(.markdown(text)) }
     if let path = try named.string("image_path") { contents.append(.image(path)) }
@@ -87,10 +95,11 @@ func parseExpandMatch(_ value: LuaValue, owner: String = "wm.expand", function: 
         contents.append(.text(ExpandTemplate.replacement(ofForm: layout, variable: "form1")))
     }
     guard contents.count == 1 else {
-        throw named.fail(contents.isEmpty ? "needs a 'replace' (or 'html', 'markdown', 'image_path', 'form')" : "takes only one of 'replace', 'html', 'markdown', 'image_path' and 'form'")
+        throw named.fail(contents.isEmpty ? "needs a 'replace' (or 'body', 'html', 'markdown', 'image_path', 'form')" : "takes only one of 'replace', 'body', 'html', 'markdown', 'image_path' and 'form'")
     }
 
     var match = ExpandMatch(triggers: triggers, regex: regex, content: contents[0], vars: vars)
+    if body != nil { match.syntax = .vscode }
     let word = try named.bool("word") ?? false
     match.leftWord = try named.bool("left_word") ?? word
     match.rightWord = try named.bool("right_word") ?? word
@@ -101,7 +110,7 @@ func parseExpandMatch(_ value: LuaValue, owner: String = "wm.expand", function: 
     case "keys": match.backend = .inject
     default: if try named.bool("force_clipboard") == true { match.backend = .clipboard }
     }
-    match.label = try named.text("label")
+    match.label = try named.text("label") ?? named.text("description")
     match.searchTerms = try named.texts("search_terms") ?? []
     return match
 }

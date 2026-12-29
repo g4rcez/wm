@@ -10,12 +10,15 @@ public enum ExpandTemplate {
         text.contains("{{") ? text.matches(of: variable).map { String($0.1) } : []
     }
 
-    /// Puts the values in. `\{\{` and `\}\}` are the braces themselves.
-    public static func fill(_ text: String, _ values: [String: ExpandValue]) throws -> String {
+    /// Puts the values in. `\{\{` and `\}\}` are the braces themselves. In a snippet of VS Code only the variables that exist count:
+    /// `{{name}}` is code of a template there.
+    public static func fill(_ text: String, _ values: [String: ExpandValue], syntax: ExpandSyntax = .named) throws -> String {
         guard text.contains("{{") || text.contains("\\{") else { return text }
         var out = "", last = text.startIndex
-        func literal(_ part: Substring) -> String { String(part).replacing("\\{\\{", with: "{{").replacing("\\}\\}", with: "}}") }
-        for found in text.matches(of: variable) {
+        func literal(_ part: Substring) -> String {
+            syntax == .vscode ? String(part) : String(part).replacing("\\{\\{", with: "{{").replacing("\\}\\}", with: "}}")
+        }
+        for found in text.matches(of: variable) where syntax == .named || values[String(found.1)] != nil {
             out += literal(text[last..<found.range.lowerBound])
             out += try value(String(found.1), field: found.2.map(String.init), in: values)
             last = found.range.upperBound

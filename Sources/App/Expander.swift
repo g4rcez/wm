@@ -27,6 +27,8 @@ final class ExpandController {
     private let form = ExpandFormPanel()
     private let list: ExpandList
     private let commands = ExpandCommand()
+    private let document = FrontDocument()
+    private let clipboard: ClipboardWatcher
     /// One expansion at a time: two would type into each other.
     private var isBusy = false
     /// What the user types while a trigger is deleted and its replacement goes in.
@@ -39,8 +41,9 @@ final class ExpandController {
     /// The form or a list is on screen: it takes the keys.
     var isOpen: Bool { form.isOpen || list.isOpen }
 
-    init(manager: WindowManager, call: @escaping @MainActor @Sendable (Int, ExpandCall) async throws -> ExpandContent?, notify: @escaping (String) -> Void) {
+    init(manager: WindowManager, clipboard: ClipboardWatcher, call: @escaping @MainActor @Sendable (Int, ExpandCall) async throws -> ExpandContent?, notify: @escaping (String) -> Void) {
         self.manager = manager
+        self.clipboard = clipboard
         self.call = call
         self.notify = notify
         list = ExpandList { manager.settings.overlayStyle() }
@@ -175,12 +178,12 @@ final class ExpandController {
         var isAppInFront: Bool { NSWorkspace.shared.frontmostApplication?.processIdentifier == app?.processIdentifier }
         do {
             // A window of wm that opens now must not get the Backspace keys.
-            if match.vars.contains(where: \.isInteractive) {
+            if match.asks || match.vars.contains(where: \.isInteractive) {
                 await TextInjector.wait(0.05)
                 keys.release()
             }
             let start = ProcessInfo.processInfo.systemUptime
-            let renderer = ExpandRenderer(matches: matches, sources: sources(for: match))
+            let renderer = ExpandRenderer(matches: matches, sources: sources(for: match, in: app))
             let content = try await renderer.render(
                 match, trigger: String(hit.typed.dropLast(hit.separator.count)), captures: hit.captures, letterCase: hit.letterCase)
             let rendered = ProcessInfo.processInfo.systemUptime
@@ -227,9 +230,17 @@ final class ExpandController {
         await TextInjector.type(separator, options: options)
     }
 
-    private func sources(for match: ExpandMatch) -> ExpandSources {
+    private func sources(for match: ExpandMatch, in app: NSRunningApplication?) -> ExpandSources {
         var sources = ExpandSources()
         sources.clipboard = { await TextInjector.clipboard() }
+        sources.copied = { [clipboard] offset in
+            guard clipboard.isOn else { throw ExpandError("a clipboard offset needs palette = { clipboard_history = true } in the config") }
+            return clipboard.history.items.dropFirst(offset).first
+        }
+        if let pid = app?.processIdentifier {
+            sources.selection = { [document] in await document.selection(pid: pid) }
+            sources.document = { [document] in await document.path(pid: pid) }
+        }
         sources.call = call
         sources.run = { [commands] in try await commands.run($0) }
         sources.form = { [unowned self] layout, fields in
@@ -253,7 +264,7 @@ final class ExpandController {
 
     /// `wm expand search`: a list of every match; Return inserts one.
     func search() -> String? {
-        guard !matches.isEmpty else { return "the config has no wm.expand" }
+        guard !matches.isEmpty else { return "the config has no text expansions" }
         guard !isBusy else { return "another expansion is not done yet" }
         let matches = matches
         Task {

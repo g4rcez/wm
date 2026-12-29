@@ -102,7 +102,8 @@ They work in the table of `wm.expand` and in its options: `wm.expand(trigger, re
 |---|---|
 | `trigger`, `triggers` | The text to type, or a list of them. |
 | `regex` | A regular expression, in place of a trigger. It must match the end of what was typed (the last 50 characters). `(?P<name>...)` makes the variable `name`. |
-| `replace` | The text, or a [function](#lua-functions). |
+| `replace` | The text, with [placeholders](#placeholders), or a [function](#lua-functions). |
+| `prefix`, `body`, `description` | A [snippet of VS Code](#vs-code). `prefix` is a trigger or a list of them, and `description` is the `label`. |
 | `html`, `markdown`, `image_path` | Rich text or a picture, in place of `replace`. They are pasted. |
 | `form`, `form_fields` | A form whose text is the replacement: `"Dear [[name]],"`. |
 | `vars` | The variables of the text, see below. |
@@ -113,6 +114,63 @@ They work in the table of `wm.expand` and in its options: `wm.expand(trigger, re
 | `label`, `search_terms` | The name in the list of `wm expand search`, and more words to find it. |
 
 When several matches have the same trigger, wm shows a list to choose from.
+
+## Placeholders
+
+The text of a match takes the [dynamic placeholders of Raycast](https://manual.raycast.com/dynamic-placeholders) and the [variables of VS Code snippets](https://code.visualstudio.com/docs/editing/userdefinedsnippets), in Lua and in YAML.
+
+```lua
+wm.expand(";quote", "> {clipboard | trim}{cursor}")
+wm.expand(";due", 'Due {date format="yyyy-MM-dd" offset="+7d"}')
+wm.expand(";hi", 'Dear {argument name="who" default="team"},')
+wm.expand { prefix = ";for", body = { "for (const ${2:item} of ${1:items}) {", "\t$0", "}" }, description = "For loop" }
+```
+
+```yaml
+matches:
+  - trigger: ";quote"
+    replace: "> {clipboard | trim}{cursor}"
+  - prefix: ";for"
+    body:
+      - "for (const ${2:item} of ${1:items}) {"
+      - "\t$0"
+      - "}"
+    description: For loop
+```
+
+In YAML, put a text that starts with `{` in quotes.
+
+### Raycast
+
+| Placeholder | Value |
+|---|---|
+| `{clipboard}`, `{clipboard offset=1}` | The text that you copied last, or one before it. An offset needs `palette = { clipboard_history = true }`. |
+| `{selection}` | The selected text, for `wm expand search` and `wm expand run`. When you type a trigger, it takes the place of the selection first. |
+| `{cursor}` | Where the cursor goes, as `$|$`. |
+| `{date}`, `{time}`, `{datetime}`, `{day}` | With `offset="+1d -2h"` (`m`, `h`, `d`, `M`, `y`), and `format="yyyy-MM-dd"` or `locale="fr-FR"`. |
+| `{uuid}` | A new UUID. |
+| `{snippet name="..."}` | The text of the match with this label or trigger. |
+| `{argument}` | Asks for a text. `name`, `default` and `options="a, b"` work, and one name is asked once. |
+
+`{clipboard | trim | uppercase}` changes the value: `uppercase`, `lowercase`, `trim`, `percent-encode`, `json-stringify` and `raw`. wm has no `{calculator}` and no `{browser-tab}`: they stay as text.
+
+### VS Code
+
+`replace`, `html` and `markdown` take the named variables (`$CLIPBOARD`, `${CLIPBOARD:default}`, `${TM_FILENAME/(.*)\..+$/$1/}`) and `${1:name}` or `${1|a,b|}`. A bare `$1`, `$0` or `$HOME` is text there, so a price or a shell command stays as it is.
+
+`body` takes the whole syntax of VS Code and nothing of Raycast, so you can copy a snippet into it. It is a text or a list of lines.
+
+- wm cannot move Tab through the text of another app. It asks for `$1`, `${2:name}` and `${3|a,b|}` in one form first, in the order of the numbers, and `$0` is where the cursor goes. A placeholder inside another one is part of its text.
+- `TM_SELECTED_TEXT`, `CLIPBOARD`, `UUID`, `RANDOM`, `RANDOM_HEX` and all the `CURRENT_...` variables work. `TM_FILENAME`, `TM_FILENAME_BASE`, `TM_DIRECTORY` and `TM_FILEPATH` need an app that tells macOS the file of its window.
+- The line, the workspace and the comment marks of an editor (`TM_LINE_NUMBER`, `WORKSPACE_NAME`, `LINE_COMMENT`) have no value: `body` puts their default or nothing.
+- A name that is not a variable gives the name itself in `body`, as in VS Code.
+
+### The text itself
+
+- `\{clipboard}` and `\$CLIPBOARD` are the texts `{clipboard}` and `$CLIPBOARD`. In `body`, use `\$`. In a Lua string with quotes, write the backslash twice.
+- A name or an option that wm does not know leaves the whole placeholder as text.
+- What a placeholder puts in is not read again: a copied `{date}` stays `{date}`.
+- Placeholders do not work in the `params` of a variable or in what a Lua function returns. Use [variables](#variables) there.
 
 ## Variables
 

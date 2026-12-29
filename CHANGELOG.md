@@ -9,6 +9,10 @@ refuses to release while `Unreleased` is empty.
 
 - **Text expansion in YAML.** wm reads the match files of Espanso from `~/.config/wm/match/`, with `matches`, `global_vars`, `imports` and
   packages, next to the matches of `wm.expand`. See [YAML files](https://wm.garcez.dev/docs/expand#yaml-files).
+- **Placeholders of Raycast and VS Code in text expansion**, in Lua and in YAML: `{clipboard | trim}`, `{date offset=+1d}`,
+  `{argument name="tone"}`, `$CLIPBOARD`, `${1:name}`. `prefix` and `body` take a whole VS Code snippet, with `$1` and `$0`. A known
+  name such as `{date}` in the text of a match is a placeholder now: write `\{date}` for the text itself.
+  See [Placeholders](https://wm.garcez.dev/docs/expand#placeholders).
 - **`wm notify --type native`** (`-t native`) sends a notification of macOS in place of the message on the screen.
   See [Show a message](https://wm.garcez.dev/docs/cli#show-a-message).
 - **A new Settings window.** A search field finds a setting of any page, Back and Forward go through the pages, and the Shortcuts page lists

@@ -182,7 +182,7 @@ struct LuaWriter {
         if !match.searchTerms.isEmpty { options.append(("search_terms", texts(match.searchTerms))) }
 
         let content: (key: String, text: String) = switch match.content {
-        case .text(let text): ("replace", text)
+        case .text(let text): (match.syntax == .vscode ? "body" : "replace", text)
         case .html(let text): ("html", text)
         case .markdown(let text): ("markdown", text)
         case .image(let path): ("image_path", placed(path, home: "~"))

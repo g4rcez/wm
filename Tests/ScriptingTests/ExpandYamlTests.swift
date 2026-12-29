@@ -58,6 +58,24 @@ struct ExpandYamlTests {
         #expect(matches[1].content == .image("\(root)/a.png"))
     }
 
+    @Test func theSnippetsOfVSCodeWorkInYamlAndInLua() throws {
+        let yaml = #"""
+        matches:
+          - prefix: [";log", ";l"]
+            body:
+              - "console.log($1);"
+              - "$0"
+            description: Log to the console
+        """#
+        let matches = try load(["match/a.yml": yaml], lua: """
+        wm.expand { prefix = ";log", body = { "console.log($1);", "$0" }, description = "Log to the console" }
+        """).expansions
+        #expect(matches.map(\.triggers) == [[";log"], [";log", ";l"]])
+        for match in matches {
+            #expect(match.content == .text("console.log($1);\n$0") && match.syntax == .vscode && match.label == "Log to the console")
+        }
+    }
+
     @Test(arguments: [
         ("matches: [", "match/a.yml: line 1"),
         ("matches: [{trigger: ;b}]", "match/a.yml ';b': needs a 'replace'"),

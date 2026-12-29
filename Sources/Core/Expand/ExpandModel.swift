@@ -6,6 +6,8 @@ public struct ExpandMatch: Sendable, Equatable {
     /// A regular expression that must match the end of what was typed. Its named groups are variables.
     public var regex: String?
     public var content: ExpandContent
+    /// The placeholders of `content`.
+    public var syntax = ExpandSyntax.named
     public var vars: [ExpandVar]
     /// The trigger must start, or end, at the edge of a word. The end needs the separator that follows, which is kept.
     public var leftWord = false
@@ -44,12 +46,12 @@ public enum ExpandContent: Sendable, Equatable {
         }
     }
 
-    func filled(_ values: [String: ExpandValue]) throws -> ExpandContent {
+    func with(template text: String) -> ExpandContent {
         switch self {
-        case .text(let text): .text(try ExpandTemplate.fill(text, values))
-        case .html(let text): .html(try ExpandTemplate.fill(text, values))
-        case .markdown(let text): .markdown(try ExpandTemplate.fill(text, values))
-        case .image(let text): .image(try ExpandTemplate.fill(text, values))
+        case .text: .text(text)
+        case .html: .html(text)
+        case .markdown: .markdown(text)
+        case .image: .image(text)
         case .function: self
         }
     }
@@ -113,10 +115,13 @@ public struct ExpandField: Sendable, Equatable {
 
     public var kind: Kind
     public var initial: String
+    /// What to call it in the form, when the name of the field is not for the user.
+    public var label: String?
 
-    public init(kind: Kind = .text(multiline: false), initial: String = "") {
+    public init(kind: Kind = .text(multiline: false), initial: String = "", label: String? = nil) {
         self.kind = kind
         self.initial = initial
+        self.label = label
     }
 }
 

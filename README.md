@@ -190,7 +190,8 @@ See [Layouts](https://wm.garcez.dev/docs/layouts) and [Features](https://wm.garc
 ### Text expansion
 
 - **Expand what you type:** `wm.expand(";mail", "me@example.com")` in Lua, with functions, regular expressions, shell commands and
-  forms. `wm migrate espanso` turns your Espanso files into Lua. See [Text expansion](https://wm.garcez.dev/docs/expand).
+  forms, or in YAML files in the format of Espanso. `wm migrate espanso` turns your Espanso files into Lua. The
+  placeholders of Raycast (`{clipboard}`) and the snippets of VS Code (`${1:name}`) work in both. See [Text expansion](https://wm.garcez.dev/docs/expand).
 
 ### Scripting and automation
 

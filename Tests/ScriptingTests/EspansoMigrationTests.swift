@@ -51,6 +51,7 @@ struct EspansoMigrationTests {
             - {trigger: ;h, html: "<b>x</b>"}
             - {trigger: ;m, markdown: "**x**"}
             - {trigger: ;i, image_path: /tmp/a.png}
+            - {prefix: ;s, body: ["a $1", "$0"], description: S}
             - trigger: ;ask
               form: "Hi [[name]] [[size]] [[text]]"
               form_fields:
@@ -69,7 +70,7 @@ struct EspansoMigrationTests {
         let loaded = try migrate(files)
         let wanted = try readEspanso(folder: folder)
         #expect(wanted.problems.isEmpty)
-        #expect(loaded.expansions.count == 10)
+        #expect(loaded.expansions.count == 11)
         #expect(loaded.expansions == wanted.files.flatMap(\.matches))
         #expect(loaded.settings.wrapFocus)
     }

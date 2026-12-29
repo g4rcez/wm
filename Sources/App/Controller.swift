@@ -60,7 +60,7 @@ final class AppController: HostBridge, @unchecked Sendable {
     @MainActor private var labelLook: LabelLook {
         LabelLook(settings: manager.settings.prefix.label, style: manager.settings.overlayStyle())
     }
-    @MainActor private lazy var expander = ExpandController(manager: manager, call: { [unowned self] function, call in
+    @MainActor private lazy var expander = ExpandController(manager: manager, clipboard: palette.clipboard, call: { [unowned self] function, call in
         try await withCheckedThrowingContinuation { continuation in
             host.expand(function: function, call) { continuation.resume(with: $0) }
         }

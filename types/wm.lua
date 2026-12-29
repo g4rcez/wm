@@ -1008,13 +1008,16 @@ function wm.layout(name, fn) end
 ---@field force_mode? "default"|"clipboard"|"keys" Paste or type, whatever the length.
 ---@field force_clipboard? boolean
 ---@field label? string The name in `wm expand search`.
+---@field description? string The same as `label`, as in a snippet of VS Code.
 ---@field search_terms? string[]
 
---- One of `trigger`, `triggers` or `regex`, and one of `replace`, `html`, `markdown`, `image_path` or `form`.
+--- One of `trigger`, `triggers`, `prefix` or `regex`, and one of `replace`, `body`, `html`, `markdown`, `image_path` or `form`.
 ---@class (exact) wm.ExpandSpec : wm.ExpandOptions
 ---@field trigger? string
 ---@field regex? string Must match the end of what was typed. `(?P<name>...)` makes the variable `name`.
 ---@field replace? string|fun(e: wm.ExpandEvent): string|number|wm.ExpandResult|nil
+---@field prefix? string|string[] The same as `trigger` or `triggers`, as in a snippet of VS Code.
+---@field body? string|string[] A snippet of VS Code, or its lines: `$1`, `${1:name}`, `${1|a,b|}`, `$0`, `$CLIPBOARD`, `${TM_FILENAME/(.*)/$1/}`.
 ---@field html? string
 ---@field markdown? string
 ---@field image_path? string
@@ -1023,7 +1026,9 @@ function wm.layout(name, fn) end
 
 --- Puts `replace` in the place of `trigger` when you type it, in any app: `wm.expand(";mail", "me@example.com")`. A function runs
 --- at that time and returns the text; without a result nothing is typed. `$|$` is where the cursor goes. A table takes every key.
---- Only while the config file loads. See https://wm.garcez.dev/docs/expand
+--- The text takes `{clipboard}`, `{date}` and the other placeholders of Raycast, and `$CLIPBOARD` or `${1:name}` of VS Code.
+--- Only while the config file loads. The YAML files of Espanso work too, in the `match` folder next to this config.
+--- See https://wm.garcez.dev/docs/expand
 ---@overload fun(spec: wm.ExpandSpec)
 ---@param trigger string
 ---@param replace string|fun(e: wm.ExpandEvent): string|number|wm.ExpandResult|nil
