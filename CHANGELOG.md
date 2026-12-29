@@ -7,6 +7,8 @@ refuses to release while `Unreleased` is empty.
 
 ### Added
 
+- **Text expansion in YAML.** wm reads the match files of Espanso from `~/.config/wm/match/`, with `matches`, `global_vars`, `imports` and
+  packages, next to the matches of `wm.expand`. See [YAML files](https://wm.garcez.dev/docs/expand#yaml-files).
 - **`wm notify --type native`** (`-t native`) sends a notification of macOS in place of the message on the screen.
   See [Show a message](https://wm.garcez.dev/docs/cli#show-a-message).
 - **A new Settings window.** A search field finds a setting of any page, Back and Forward go through the pages, and the Shortcuts page lists

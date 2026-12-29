@@ -4,7 +4,7 @@ description: "The config files, key binds, window rules, gestures, appearance an
 group: Configure
 order: 1
 ---
-wm reads `init.lua`, `shortcuts.toml` and `settings.toml` from `~/.config/wm/`. The Lua functions are in the [Lua API](/docs/lua-api). For a whole file, see the [author's configuration](https://github.com/g4rcez/dotfiles/blob/master/config/wm/init.lua).
+wm reads `init.lua`, `shortcuts.toml`, `settings.toml` and the [YAML files of text expansion](/docs/expand#yaml-files) from `~/.config/wm/`. The Lua functions are in the [Lua API](/docs/lua-api). For a whole file, see the [author's configuration](https://github.com/g4rcez/dotfiles/blob/master/config/wm/init.lua).
 
 To start from an example and change it in the browser, use the [Playground](/playground).
 

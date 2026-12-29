@@ -524,7 +524,7 @@ final class LuaState {
             gestures: gestures, modeOptions: modeOptions, longPressTimeouts: longPressTimeouts,
             overrides: overrides, shortcutsImported: shortcutsImported, idleThresholds: idleThresholds.sorted())
         loaded.provenance = provenance
-        loaded.expansions = expansions
+        loaded.expansions = expansions + (try readMatchFolder(nextTo: configURL))
         return loaded
     }
 

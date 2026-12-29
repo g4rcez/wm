@@ -1,7 +1,7 @@
 import Core
 import Foundation
 
-/// What `wm migrate espanso` reads from a config folder of Espanso. A mistake in a file skips only that part, and `problems` says so.
+/// What wm reads from a config folder of Espanso. A mistake in a file skips only that part, and `problems` says so.
 struct EspansoFolder {
     struct File: Equatable {
         var path: String
@@ -27,6 +27,25 @@ public func defaultEspansoFolder() -> URL {
 func readEspanso(folder: URL) throws -> EspansoFolder {
     var reader = EspansoReader(folder: folder.resolvingSymlinksInPath())
     return try reader.read()
+}
+
+/// The matches of the `match` folder next to the config file: the YAML files of Espanso, read at each load. A mistake is an error, as
+/// in the other files of the config.
+func readMatchFolder(nextTo configURL: URL) throws -> [ExpandMatch] {
+    let folder = configURL.deletingLastPathComponent().resolvingSymlinksInPath()
+    guard FileManager.default.fileExists(atPath: folder.appendingPathComponent("match").path) else { return [] }
+    var reader = EspansoReader(folder: folder)
+    return try reader.readMatches()
+}
+
+/// Puts `root` in the place of the names that Espanso has for its folders.
+func placedFolders(_ text: String, root: String) -> String {
+    text.replacing("%PACKAGES%", with: root + "/match/packages").replacing("%CONFIG%", with: root).replacing("$CONFIG", with: root)
+}
+
+/// Espanso runs a script in its folder: `scripts/a.py` is a file there.
+func isFile(_ argument: String, in folder: String) -> Bool {
+    !argument.isEmpty && !argument.hasPrefix("/") && !argument.hasPrefix("~") && FileManager.default.fileExists(atPath: folder + "/" + argument)
 }
 
 /// Options of Espanso that wm answers in another way. `off` is what wm does anyway.
@@ -59,8 +78,21 @@ private struct EspansoReader {
         let base = baseName.map { table(at: config.appendingPathComponent($0).path) } ?? [:]
         let basePaths = allPaths(base)
         do { result.options = try options(base, owner: "config/\(baseName ?? "default.yml")") } catch { result.problems.append("\(error)") }
-        let globals = basePaths.flatMap { load($0).globals }
-        for path in basePaths {
+        addFiles(basePaths)
+        for name in names where !name.hasPrefix("default.") { addApp(name, table(at: config.appendingPathComponent(name).path), base, basePaths) }
+        return result
+    }
+
+    /// The matches alone, with whole paths. The options are those of `wm.config`, so the `config` folder is not read.
+    mutating func readMatches() throws -> [ExpandMatch] {
+        addFiles(allPaths([:]))
+        guard result.problems.isEmpty else { throw ConfigError(message: result.problems.joined(separator: "\n")) }
+        return result.files.flatMap(\.matches).map(placed)
+    }
+
+    private mutating func addFiles(_ paths: [String]) {
+        let globals = paths.flatMap { load($0).globals }
+        for path in paths {
             let matches = load(path).matches.map { match in
                 var match = match
                 match.add(shared: globals)
@@ -68,8 +100,26 @@ private struct EspansoReader {
             }
             if !matches.isEmpty { result.files.append(.init(path: path, matches: matches)) }
         }
-        for name in names where !name.hasPrefix("default.") { addApp(name, table(at: config.appendingPathComponent(name).path), base, basePaths) }
-        return result
+    }
+
+    private func placed(_ match: ExpandMatch) -> ExpandMatch {
+        func place(_ text: String) -> String {
+            placedFolders(text, root: folder.path).replacing("%HOME%", with: FileManager.default.homeDirectoryForCurrentUser.path)
+        }
+        var match = match
+        if case .image(let path) = match.content { match.content = .image(place(path)) }
+        match.vars = match.vars.map { variable in
+            var variable = variable
+            switch variable.kind {
+            case .shell(let command, let shell, let trim): variable.kind = .shell(command: place(command), shell: shell, trim: trim)
+            case .script(let arguments, let trim):
+                let whole = arguments.map(place).map { isFile($0, in: folder.path) ? folder.path + "/" + $0 : $0 }
+                variable.kind = .script(arguments: whole, trim: trim)
+            default: break
+            }
+            return variable
+        }
+        return match
     }
 
     /// The path as the user knows it: inside the folder, or whole.

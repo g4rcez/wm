@@ -258,14 +258,13 @@ struct LuaWriter {
     /// The names that Espanso puts folders in the place of.
     private mutating func placed(_ text: String, home short: String) -> String {
         let root = folder.hasPrefix(home + "/") ? short + folder.dropFirst(home.count) : folder
-        let out = text.replacing("%PACKAGES%", with: root + "/match/packages").replacing("%CONFIG%", with: root).replacing("$CONFIG", with: root)
+        let out = placedFolders(text, root: root)
         if out != text { usesFolder = true }
         return out.replacing("%HOME%", with: short)
     }
 
-    /// Espanso runs a script in its folder: `scripts/a.py` is a file there.
     private mutating func inFolder(_ argument: String) -> String {
-        guard !argument.isEmpty, !argument.hasPrefix("/"), !argument.hasPrefix("~"), FileManager.default.fileExists(atPath: folder + "/" + argument) else { return argument }
+        guard isFile(argument, in: folder) else { return argument }
         return placed("%CONFIG%/" + argument, home: "~")
     }
 }

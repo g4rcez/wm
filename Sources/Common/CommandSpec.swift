@@ -427,7 +427,7 @@ public let commandSections: [CommandSection] = [
             example: "wm volume 40"),
         CommandSpec(
             "expand", "[on|off|toggle]", "", "Show the state of text expansion, or switch it.",
-            details: "Text expansion puts text in the place of a trigger that you type: the matches of `wm.expand` in the config. on, off and\ntoggle last until the next reload.",
+            details: "Text expansion puts text in the place of a trigger that you type: the matches of `wm.expand` in the config, and those of\nthe YAML files in the `match` folder next to it. on, off and toggle last until the next reload.",
             example: "wm expand toggle"),
         CommandSpec("expand list", "", "[--json]", "List the triggers of text expansion.", example: "wm expand list --json"),
         CommandSpec(

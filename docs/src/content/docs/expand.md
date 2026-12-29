@@ -1,10 +1,10 @@
 ---
 title: "Text expansion"
-description: "Type a trigger and wm puts text in its place: text, a Lua function, a command or a form. With a migration from Espanso."
+description: "Type a trigger and wm puts text in its place: text, a Lua function, a command or a form. In Lua, or in the YAML files of Espanso."
 group: Features
 order: 3
 ---
-Type `;mail`, and wm puts your address in its place, in any app. The matches are in the Lua config; `wm migrate espanso` [makes them from your Espanso files](#move-from-espanso).
+Type `;mail`, and wm puts your address in its place, in any app. The matches are in the Lua config, in [YAML files](#yaml-files) in the format of Espanso, or in both.
 
 ```lua
 wm.expand(";mail", "me@example.com")
@@ -41,7 +41,43 @@ wm.expand(";tile", function() wm.dispatch("layout set tiling") end)
 - Return text, or a table with one of `text`, `html`, `markdown` and `image_path`.
 - A function has 2 seconds. When it fails, the trigger comes back and the error is in `wm logs`.
 
+## YAML files
+
+wm reads the match files of [Espanso](https://espanso.org/docs/matches/basics/) from the `match` folder next to `init.lua`. No line in `init.lua` is necessary.
+
+```yaml
+# ~/.config/wm/match/base.yml
+global_vars:
+  - name: today
+    type: date
+    params:
+      format: "%d/%m/%Y"
+
+matches:
+  - trigger: ";mail"
+    replace: "me@example.com"
+
+  - triggers: [";sig", ";bye"]
+    replace: |
+      Regards,
+      Ann, {{today}}
+
+  - trigger: teh
+    replace: the
+    word: true
+    propagate_case: true
+```
+
+- It takes every `.yml` and `.yaml` file in `match/` and its subfolders. A file whose name starts with `_` loads only when another file names it in `imports`. A path in `imports` is relative to the file that has it.
+- A match has the same [keys](#match-keys) and [variables](#variables) as in Lua, except a function. `global_vars` work in every file.
+- Packages of Espanso go in `match/packages/`. `%CONFIG%`, `%PACKAGES%` and `%HOME%` work in commands, scripts and picture paths; `%CONFIG%` is the folder of `init.lua`.
+- wm loads the files again when you save them. After a change in an imported file outside the config folder, run `wm daemon reload`.
+- An error stops the config load and names the file, and wm keeps the config that it had. `wm config check` finds it too.
+- The options are those of [`wm.config`](#options): wm does not read the `config` folder of Espanso here.
+
 ## Move from Espanso
+
+To keep your matches in YAML, copy the `match` folder of Espanso to `~/.config/wm/`. To have them in Lua, with the options of Espanso too, use the command below. Do only one of the two: a trigger that is in both opens a list.
 
 `wm migrate espanso` turns the YAML files of [Espanso](https://espanso.org) into Lua, once. After that the config of wm is the one that counts.
 
