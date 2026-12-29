@@ -5,6 +5,8 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+## 1.7.0 - 2026-12-29
+
 ### Added
 
 - **Text expansion in YAML.** wm reads the match files of Espanso from `~/.config/wm/match/`, with `matches`, `global_vars`, `imports` and
