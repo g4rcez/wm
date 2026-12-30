@@ -53,6 +53,14 @@ public enum FloatGeometry {
         inside(CGRect(x: area.midX - frame.width / 2, y: area.midY - frame.height / 2, width: frame.width, height: frame.height), area)
     }
 
+    /// Where a window goes that was sent to the middle as `sent`, but whose app gave it another size: the middle again, at the size it
+    /// has. `nil` when it took the size, or when it is no longer where it was sent.
+    public static func recentered(_ actual: CGRect, sent: CGRect, in area: CGRect) -> CGRect? {
+        guard abs(actual.minX - sent.minX) <= 2, abs(actual.minY - sent.minY) <= 2, !sameFrame(actual, sent) else { return nil }
+        let frame = centered(actual, in: area)
+        return sameFrame(frame, actual) ? nil : frame
+    }
+
     /// The frame cut to the size of the area and moved inside it, so that all of it shows. One that is inside stays.
     public static func fitted(_ frame: CGRect, in area: CGRect) -> CGRect {
         let size = CGSize(width: min(frame.width, area.width), height: min(frame.height, area.height))

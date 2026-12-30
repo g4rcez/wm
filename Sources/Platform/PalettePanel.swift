@@ -1,7 +1,8 @@
 import AppKit
 import Core
 
-/// The window of the command palette: a text field above a list in sections, with a bar for the action of the selected row. It can
+/// The window of the command palette: a text field above the filters and a list in sections, with a bar for the keys. It is always dark, with
+/// the accent color of macOS. It can
 /// take the keyboard without making wm the active app, so the app that you came from stays frontmost (the menu items of
 /// the `/` list belong to it).
 @MainActor
@@ -12,7 +13,8 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         public var subtitle: String
         /// Text at the right edge, for example `Application`.
         public var accessory: String
-        public var icon: NSImage?
+        /// Asked when the row is drawn: the list can have hundreds of apps.
+        public var icon: () -> NSImage?
         /// A window under its app: the row moves to the right.
         public var indent: Bool
         /// What Return does on this row, for the footer, for example `Focus Window`.
@@ -22,7 +24,7 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         /// The name of the header above the row. Rows of one section follow each other.
         public var section: String
 
-        public init(title: String, subtitle: String = "", accessory: String = "", icon: NSImage? = nil, indent: Bool = false, action: String = "", key: String = "↵", section: String = "") {
+        public init(title: String, subtitle: String = "", accessory: String = "", icon: @autoclosure @escaping () -> NSImage? = nil, indent: Bool = false, action: String = "", key: String = "↩", section: String = "") {
             self.title = title
             self.subtitle = subtitle
             self.accessory = accessory
@@ -34,23 +36,24 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         }
     }
 
+    /// Something that the selected row can do, for the list of Cmd-K. The first one is what Return does.
+    public struct Action {
+        public var title: String
+        public var key: String
+        public var isDestructive: Bool
+        public var run: () -> Void
+
+        public init(_ title: String, key: String = "", isDestructive: Bool = false, run: @escaping () -> Void) {
+            self.title = title
+            self.key = key
+            self.isDestructive = isDestructive
+            self.run = run
+        }
+    }
+
     /// The list takes the clicks of its rows; the panel is dragged by the rest of its background.
     private final class ListTable: NSTableView {
-        var onHover: ((Int) -> Void)?
-
         override var mouseDownCanMoveWindow: Bool { false }
-
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            trackingAreas.filter { $0.owner === self }.forEach(removeTrackingArea)
-            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self))
-        }
-
-        /// Only a real movement of the pointer gets here, so a list that scrolls under a still pointer keeps its selection.
-        override func mouseMoved(with event: NSEvent) {
-            let row = row(at: convert(event.locationInWindow, from: nil))
-            if row >= 0 { onHover?(row) }
-        }
     }
 
     private final class ListScroll: NSScrollView {
@@ -59,6 +62,13 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
 
     private final class KeyPanel: NSPanel {
         var onReset: (() -> Void)?
+        /// A key that the text field must not see. `true`: it is used up.
+        var onKey: ((NSEvent) -> Bool)?
+
+        override func sendEvent(_ event: NSEvent) {
+            if event.type == .keyDown, onKey?(event) == true { return }
+            super.sendEvent(event)
+        }
 
         override var canBecomeKey: Bool { true }
         override var canBecomeMain: Bool { false }
@@ -73,25 +83,23 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         }
     }
 
-    /// The highlight of the selected row: a rounded, translucent rectangle, not the blue of the system.
+    /// The highlight of the selected row: a rounded, translucent rectangle, in the accent color of macOS.
     private final class RowView: NSTableRowView {
         var theme = Theme.placeholder
 
         override func drawSelection(in dirtyRect: NSRect) {
             guard isSelected else { return }
             let radius = min(10, max(4, theme.cornerRadius / 2))
-            theme.selection.setFill()
+            PalettePanel.selectionColor(theme).setFill()
             NSBezierPath(roundedRect: bounds.insetBy(dx: radius > 6 ? 7 : 6, dy: 0), xRadius: radius, yRadius: radius).fill()
         }
     }
 
-    /// The texts of a row, so that the selection can recolor them.
     private final class RowCell: NSView {
-        var texts: [(field: NSTextField, normal: NSColor)] = []
+        /// The key of the row, on the selected one.
+        var key: NSView?
 
-        func setSelected(_ selected: Bool, theme: Theme) {
-            for (field, normal) in texts { field.textColor = theme.text(normal, selected: selected) }
-        }
+        func setSelected(_ selected: Bool) { key?.isHidden = !selected }
     }
 
     /// A key name in a small outlined box, like `↵`.
@@ -116,6 +124,14 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         required init?(coder: NSCoder) { fatalError("not from a nib") }
     }
 
+    /// A name with its key, to click in the bottom bar.
+    private final class KeyButton: NSButton {
+        override var acceptsFirstResponder: Bool { false }
+        override var mouseDownCanMoveWindow: Bool { false }
+    }
+
+    static func selectionColor(_ theme: Theme) -> NSColor { theme.accent.withAlphaComponent(0.32) }
+
     private static let plainWidth: CGFloat = 750
     /// With the preview, the list is at the left and the picture of the window at the right, in the same width.
     private static let previewListWidth: CGFloat = 400
@@ -124,7 +140,7 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
     private static let barHeight: CGFloat = 40
     /// With a list the panel has one height, however many rows there are, so it does not jump while you type.
     private static let listHeight: CGFloat = 385
-    private static let hintsWidth: CGFloat = 200
+    private static let filterHeight: CGFloat = 38
 
     /// The text changed.
     public var onChange: ((String) -> Void)?
@@ -138,8 +154,15 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
     public var cyclesWithTab = true
     /// The panel has room for the picture of the selected window. Set it before `show`.
     public var previewsEnabled = false
-    /// The keys of the other lists (`>`, `/`) show in the header. Set it before `show`.
-    public var showsHints = true
+    /// The names of the filters under the field, and the one that is on. Empty: there is no such row. Set it before `show`.
+    public var filters: [String] = [] { didSet { if filters != oldValue { rebuildFilters() } } }
+    public var filter = 0 { didSet { if filter != oldValue { rebuildFilters() } } }
+    /// Another filter was chosen, with a click or the Left and Right arrows.
+    public var onFilter: ((Int) -> Void)?
+    /// What the row can do, for Cmd-K. Without it the panel has no actions.
+    public var actions: ((Int) -> [Action])?
+    /// A key with Cmd, by its character (`,` or `1`), and whether Shift is down. `true`: it is used up.
+    public var onCommandKey: ((String, _ shift: Bool) -> Bool)?
     public var onCancel: (() -> Void)?
 
     private var panel: KeyPanel?
@@ -151,7 +174,8 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
     private let loadingGlow = CAGradientLayer()
     private let empty = NSTextField(labelWithString: "")
     private let icon = NSImageView()
-    private let hints = NSView()
+    private let filterBar = NSView()
+    private var actionList: PaletteActions?
     private let bar = NSView()
     private let barLine = NSBox()
     private var barTitle = ""
@@ -197,7 +221,8 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
     }
 
     public func show(text: String, placeholder: String) {
-        theme = Theme(style())
+        theme = Self.darkTheme(style())
+        closeActions()
         generation += 1
         closing = false
         presented = false
@@ -206,19 +231,32 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         self.panel = panel
         applyTheme(to: panel)
         field.stringValue = text
-        field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.font: theme.font(20), .foregroundColor: theme.tertiary])
+        setPlaceholder(placeholder)
         // Where the user left it, as a fraction of the screen that has the mouse.
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         let area = screen?.visibleFrame ?? .zero
         let top = paletteTopCenter(Self.savedPosition, in: area, width: panelWidth)
-        resting = NSRect(x: top.x - panelWidth / 2, y: top.y - Self.headerHeight, width: panelWidth, height: Self.headerHeight)
+        resting = NSRect(x: top.x - panelWidth / 2, y: top.y - topHeight, width: panelWidth, height: topHeight)
         setRows([], title: "", preview: false)
         panel.alphaValue = theme.duration > 0 ? 0 : 1
+        panel.onKey = { [unowned self] event in handleKey(event) }
         panel.onReset = { [unowned self] in resetPosition() }
         panel.makeKeyAndOrderFront(nil)
         LayerSpaces.lift(panel)
         panel.makeFirstResponder(field)
         if let editor = field.currentEditor() { editor.selectedRange = NSRange(location: editor.string.count, length: 0) }
+    }
+
+    /// The palette is dark whatever `appearance` says, in the colors of macOS; the font, the sizes and the shadow are those of the config.
+    private static func darkTheme(_ style: ResolvedStyle) -> Theme {
+        var style = style
+        style.style = .native
+        style.theme = .dark
+        style.material = .hud
+        for color in [\ResolvedStyle.accent, \.background, \.foreground, \.secondary, \.selection, \.border] { style[keyPath: color] = nil }
+        // The blur alone takes the brightness of a light window behind it.
+        style.background = Color(red: 0.1, green: 0.1, blue: 0.11, alpha: 0.72)
+        return Theme(style)
     }
 
     /// Fades the panel in and lets it grow to its size. Call it after `show`, once the first rows are set.
@@ -244,6 +282,7 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         guard let panel, isOpen else { return }
         generation += 1
         presented = false
+        closeActions()
         guard animated, theme.duration > 0 else { return panel.orderOut(nil) }
         closing = true
         let current = generation
@@ -283,15 +322,21 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         placing = false
     }
 
-    public func setText(_ text: String) {
+    public func setText(_ text: String, placeholder: String) {
         field.stringValue = text
+        setPlaceholder(placeholder)
         if let editor = field.currentEditor() { editor.selectedRange = NSRange(location: text.count, length: 0) }
+    }
+
+    private func setPlaceholder(_ text: String) {
+        field.placeholderAttributedString = NSAttributedString(string: text, attributes: [.font: theme.font(20), .foregroundColor: theme.tertiary])
     }
 
     /// `title` names the list in the bottom bar. `preview`: the list has windows, so the right side shows the picture of the
     /// selected one (when `previewsEnabled`). `emptyText` shows in place of an empty list; without it the panel is the field
     /// alone.
     public func setRows(_ rows: [Row], title: String, preview: Bool, emptyText: String? = nil) {
+        closeActions()
         self.rows = rows
         items = paletteListLayout(sections: rows.map(\.section))
         showsPreview = preview && previewsEnabled && !rows.isEmpty
@@ -332,26 +377,84 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         table.rowHeight = rowHeight
         previewPicture.layer?.borderColor = theme.cg(theme.separator)
         previewPicture.layer?.cornerRadius = min(8, max(3, theme.cornerRadius / 3))
-        rebuildHints()
+        rebuildFilters()
     }
 
-    /// The `>` and `/` keys in the header.
-    private func rebuildHints() {
-        hints.subviews.forEach { $0.removeFromSuperview() }
-        var x: CGFloat = 0
-        for (key, name) in showsHints ? [(">", "Commands"), ("/", "Menu")] : [] {
-            let cap = KeyCap(key, theme: theme)
-            cap.frame.origin = NSPoint(x: x, y: 0)
-            let label = NSTextField(labelWithString: name)
-            label.font = theme.font(13)
-            label.textColor = theme.tertiary
-            label.sizeToFit()
-            label.frame.origin = NSPoint(x: cap.frame.maxX + 6, y: (22 - label.frame.height) / 2)
-            hints.addSubview(cap)
-            hints.addSubview(label)
-            x = label.frame.maxX + 14
+    /// The field, with the filters under it.
+    private var topHeight: CGFloat { Self.headerHeight + (filters.isEmpty ? 0 : Self.filterHeight) }
+
+    private func rebuildFilters() {
+        filterBar.subviews.forEach { $0.removeFromSuperview() }
+        var x: CGFloat = 12
+        for (index, name) in filters.enumerated() {
+            let chip = KeyButton(title: "", target: self, action: #selector(clickedFilter))
+            chip.attributedTitle = NSAttributedString(string: name, attributes: [.font: theme.font(12, .medium), .foregroundColor: index == filter ? theme.foreground : theme.secondary])
+            chip.isBordered = false
+            chip.tag = index
+            chip.setButtonType(.momentaryChange)
+            chip.wantsLayer = true
+            chip.layer?.cornerRadius = 12
+            chip.layer?.backgroundColor = index == filter ? theme.cg(Self.selectionColor(theme)) : theme.ink(0.06)
+            chip.setAccessibilityLabel("\(name) filter" + (index == filter ? ", on" : ""))
+            chip.frame = NSRect(x: x, y: 7, width: ceil(chip.attributedTitle.size().width) + 22, height: 24)
+            filterBar.addSubview(chip)
+            x = chip.frame.maxX + 6
         }
-        hints.frame.size = NSSize(width: max(0, x - 14), height: 22)
+    }
+
+    @objc private func clickedFilter(_ sender: NSButton) { onFilter?(sender.tag) }
+
+    private func stepFilter(_ delta: Int) {
+        guard !filters.isEmpty else { return }
+        onFilter?((filter + delta + filters.count) % filters.count)
+    }
+
+    // MARK: - Keys and actions
+
+    /// The keys that the text field has another use for, or none.
+    private func handleKey(_ event: NSEvent) -> Bool {
+        guard !closing else { return true }
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if flags == .control, key == "j" || key == "k" {
+            let delta = key == "j" ? 1 : -1
+            if let actionList { actionList.move(delta) } else { move(delta) }
+            return true
+        }
+        guard flags == .command || flags == [.command, .shift] else { return false }
+        if flags == .command, key == "k", actions != nil {
+            toggleActions()
+            return true
+        }
+        return onCommandKey?(key, flags.contains(.shift)) ?? false
+    }
+
+    @objc private func toggleActions() {
+        if actionList != nil { return closeActions() }
+        guard let panel, let content = panel.contentView, let row = selectedRow, let found = actions?(row), !found.isEmpty else { return }
+        let list = PaletteActions(found, theme: theme)
+        list.appearance = theme.forcedAppearance
+        list.frame.origin = NSPoint(x: content.bounds.width - 10 - list.frame.width, y: Self.barHeight + 8)
+        list.onClose = { [unowned self] in closeActions() }
+        list.onRun = { [unowned self] action in
+            closeActions()
+            action.run()
+        }
+        content.addSubview(list)
+        actionList = list
+        panel.makeFirstResponder(list.field)
+    }
+
+    private func closeActions() {
+        guard let list = actionList else { return }
+        actionList = nil
+        list.removeFromSuperview()
+        focusField()
+    }
+
+    private func focusField() {
+        panel?.makeFirstResponder(field)
+        if let editor = field.currentEditor() { editor.selectedRange = NSRange(location: (editor.string as NSString).length, length: 0) }
     }
 
     private func makePanel() -> KeyPanel {
@@ -375,7 +478,7 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         tintView.autoresizingMask = [.width, .height]
         background.addSubview(tintView)
 
-        icon.image = NSImage(systemSymbolName: "rectangle.split.2x2", accessibilityDescription: nil)
+        icon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
         icon.symbolConfiguration = .init(pointSize: 18, weight: .regular)
         background.addSubview(icon)
 
@@ -385,7 +488,7 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         field.delegate = self
         background.addSubview(field)
 
-        background.addSubview(hints)
+        background.addSubview(filterBar)
 
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("row"))
         column.resizingMask = .autoresizingMask
@@ -399,14 +502,11 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         table.dataSource = self
         table.delegate = self
         table.target = self
-        table.action = #selector(clicked)
+        table.doubleAction = #selector(doubleClicked)
         scroll.documentView = table
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = false
         background.addSubview(scroll)
-        table.onHover = { [unowned self] row in
-            if items.indices.contains(row), case let .row(index) = items[row], index != selectedRow { select(index, scrolls: false) }
-        }
 
         empty.alignment = .center
         background.addSubview(empty)
@@ -437,15 +537,14 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         // The window grows and shrinks at its bottom edge: everything stays where it is under the top edge.
         for view in background.subviews where view !== tintView { view.autoresizingMask = .minYMargin }
         field.autoresizingMask = [.minYMargin, .width]
-        hints.autoresizingMask = [.minYMargin, .minXMargin]
-        for view in [scroll, headerLine, loading, bar] as [NSView] { view.autoresizingMask = [.minYMargin, .width] }
+        for view in [scroll, filterBar, headerLine, loading, bar] as [NSView] { view.autoresizingMask = [.minYMargin, .width] }
         return panel
     }
 
     /// Without a list the panel is the header alone. From the bottom: the bar of the action, the list, the header.
     private func layout(hasList: Bool) {
         guard let panel, let content = panel.contentView else { return }
-        let height = Self.headerHeight + (hasList ? Self.listHeight + Self.barHeight : 0)
+        let height = topHeight + (hasList ? Self.listHeight + Self.barHeight : 0)
         let old = panel.frame
         resting.origin.y += resting.height - height
         resting.size.height = height
@@ -455,13 +554,15 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         placing = false
         let bounds = content.bounds
         tintView.frame = bounds
-        let top = bounds.height - Self.headerHeight
-        icon.frame = NSRect(x: 15, y: top + (Self.headerHeight - 22) / 2, width: 22, height: 22)
-        hints.frame.origin = NSPoint(x: bounds.width - 16 - hints.frame.width, y: top + (Self.headerHeight - 22) / 2)
+        let fieldBottom = bounds.height - Self.headerHeight
+        let top = bounds.height - topHeight
+        icon.frame = NSRect(x: 15, y: fieldBottom + (Self.headerHeight - 22) / 2, width: 22, height: 22)
+        filterBar.frame = NSRect(x: 0, y: top, width: bounds.width, height: Self.filterHeight)
+        filterBar.isHidden = filters.isEmpty
         // An editable field draws its text from the top of the frame, so the frame is one line high, and then it is centered.
         let font = field.font ?? .systemFont(ofSize: 20)
         let line = ceil(font.ascender - font.descender + font.leading)
-        field.frame = NSRect(x: 49, y: top + ((Self.headerHeight - line) / 2).rounded(), width: hints.frame.minX - 49 - 12, height: line)
+        field.frame = NSRect(x: 49, y: fieldBottom + ((Self.headerHeight - line) / 2).rounded(), width: bounds.width - 49 - 16, height: line)
         headerLine.frame = NSRect(x: 0, y: top, width: bounds.width, height: 1)
         headerLine.isHidden = !hasList
         loading.frame = NSRect(x: 0, y: top, width: bounds.width, height: 2)
@@ -540,17 +641,32 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         name.frame.origin = NSPoint(x: mark.frame.maxX + 8, y: (Self.barHeight - name.frame.height) / 2)
         bar.addSubview(name)
         guard let index = selectedRow, !rows[index].action.isEmpty else { return }
-        let key = KeyCap(rows[index].key, theme: theme)
-        key.frame.origin = NSPoint(x: bar.bounds.width - 12 - key.frame.width, y: (Self.barHeight - 22) / 2)
-        let label = NSTextField(labelWithString: rows[index].action)
-        label.font = theme.font(13, .medium)
-        label.textColor = theme.foreground
+        var right = bar.bounds.width - 12
+        if actions != nil { right = addKey("Actions", "⌘K", #selector(toggleActions), right: right, isMain: false) - 14 }
+        _ = addKey(rows[index].action, rows[index].key, #selector(doMain), right: right, isMain: true)
+    }
+
+    @objc private func doMain() { onActivate?(selectedRow) }
+
+    /// Adds a name with its key to the bar, and returns where it starts.
+    private func addKey(_ title: String, _ keyText: String, _ action: Selector, right: CGFloat, isMain: Bool) -> CGFloat {
+        let key = KeyCap(keyText, theme: theme)
+        let label = NSTextField(labelWithString: title)
+        label.font = theme.font(13, isMain ? .medium : .regular)
+        label.textColor = isMain ? theme.foreground : theme.secondary
         label.sizeToFit()
-        label.frame.origin = NSPoint(x: key.frame.minX - 8 - label.frame.width, y: (Self.barHeight - label.frame.height) / 2)
-        for view in [label, key] as [NSView] {
-            view.autoresizingMask = .minXMargin
-            bar.addSubview(view)
-        }
+        let button = KeyButton(title: "", target: self, action: action)
+        button.isBordered = false
+        button.setAccessibilityLabel(title)
+        let width = label.frame.width + 8 + key.frame.width
+        button.frame = NSRect(x: right - width, y: (Self.barHeight - 22) / 2, width: width, height: 22)
+        label.frame.origin = NSPoint(x: 0, y: (22 - label.frame.height) / 2)
+        key.frame.origin = NSPoint(x: label.frame.width + 8, y: 0)
+        button.addSubview(label)
+        button.addSubview(key)
+        button.autoresizingMask = .minXMargin
+        bar.addSubview(button)
+        return button.frame.minX
     }
 
     /// The selected row, `nil` when the list is empty. Headers are not rows: every index here counts the rows alone.
@@ -579,7 +695,8 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         select(((current + delta) % rows.count + rows.count) % rows.count)
     }
 
-    @objc private func clicked() {
+    /// One click selects, as the table does; two run the row.
+    @objc private func doubleClicked() {
         if !closing, items.indices.contains(table.clickedRow), case let .row(index) = items[table.clickedRow] { onActivate?(index) }
     }
 
@@ -591,7 +708,11 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
 
     public func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         if closing { return true }
+        let isEmpty = field.stringValue.isEmpty
         switch selector {
+        // With Option they change the filter with text too. Without filters they stay keys of the text.
+        case #selector(NSResponder.moveLeft(_:)) where isEmpty && !filters.isEmpty, #selector(NSResponder.moveWordLeft(_:)) where !filters.isEmpty: stepFilter(-1)
+        case #selector(NSResponder.moveRight(_:)) where isEmpty && !filters.isEmpty, #selector(NSResponder.moveWordRight(_:)) where !filters.isEmpty: stepFilter(1)
         case #selector(NSResponder.moveUp(_:)): move(-1)
         case #selector(NSResponder.moveDown(_:)): move(1)
         case #selector(NSResponder.insertNewline(_:)): onActivate?(selectedRow)
@@ -628,9 +749,12 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
     public func numberOfRows(in tableView: NSTableView) -> Int { items.count }
 
     public func tableViewSelectionDidChange(_ notification: Notification) {
+        closeActions()
         updateBar()
+        // A click on a row takes the keyboard from the field.
+        if let panel, panel.firstResponder === table { focusField() }
         for line in items.indices {
-            (table.view(atColumn: 0, row: line, makeIfNecessary: false) as? RowCell)?.setSelected(line == table.selectedRow, theme: theme)
+            (table.view(atColumn: 0, row: line, makeIfNecessary: false) as? RowCell)?.setSelected(line == table.selectedRow)
         }
     }
 
@@ -682,11 +806,16 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         accessory.textColor = theme.secondary
         accessory.lineBreakMode = .byTruncatingMiddle
         accessory.sizeToFit()
+        let key = KeyCap(data.key, theme: theme)
+        key.frame.origin = NSPoint(x: listWidth - 14 - key.frame.width, y: (rowHeight - 22) / 2)
+        key.autoresizingMask = .minXMargin
+        cell.addSubview(key)
+        cell.key = key
         let accessoryWidth = min(accessory.frame.width, listWidth / 3)
-        accessory.frame = NSRect(x: listWidth - 16 - accessoryWidth, y: (rowHeight - accessory.frame.height) / 2, width: accessoryWidth, height: accessory.frame.height)
+        accessory.frame = NSRect(x: key.frame.minX - 10 - accessoryWidth, y: (rowHeight - accessory.frame.height) / 2, width: accessoryWidth, height: accessory.frame.height)
         accessory.autoresizingMask = .minXMargin
         let picture = NSImageView(frame: NSRect(x: left, y: (rowHeight - 22) / 2, width: 22, height: 22))
-        picture.image = data.icon
+        picture.image = data.icon()
         picture.imageScaling = .scaleProportionallyUpOrDown
         let textX = left + 22 + 12
         let room = accessory.frame.minX - 12 - textX
@@ -698,20 +827,18 @@ public final class PalettePanel: NSObject, NSTextFieldDelegate, NSTableViewDataS
         title.frame = NSRect(x: textX, y: (rowHeight - title.frame.height) / 2, width: min(title.frame.width, room), height: title.frame.height)
         cell.addSubview(picture)
         cell.addSubview(title)
-        if !data.subtitle.isEmpty, room - title.frame.width > 40 {
+        if !data.subtitle.isEmpty, room - title.frame.width > 100 {
             let subtitle = NSTextField(labelWithString: data.subtitle)
             subtitle.font = theme.font(14)
             subtitle.textColor = theme.secondary
-            subtitle.lineBreakMode = .byTruncatingMiddle
+            subtitle.lineBreakMode = .byTruncatingTail
             subtitle.sizeToFit()
             let x = title.frame.maxX + 12
             subtitle.frame = NSRect(x: x, y: (rowHeight - subtitle.frame.height) / 2, width: min(subtitle.frame.width, accessory.frame.minX - 12 - x), height: subtitle.frame.height)
             cell.addSubview(subtitle)
-            cell.texts.append((subtitle, theme.secondary))
         }
         cell.addSubview(accessory)
-        cell.texts += [(title, theme.foreground), (accessory, theme.secondary)]
-        cell.setSelected(selected, theme: theme)
+        cell.setSelected(selected)
         return cell
     }
 }

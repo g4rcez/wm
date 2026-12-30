@@ -18,7 +18,7 @@ final class InputRouter {
     var longPressBinds: [String: [Chord: BindAction]] = [:]
     /// Binds that run for each repeat of a held key (`repeating = true`).
     var holdBinds: [String: [Chord: BindAction]] = [:]
-    var noRepeat: [String: Set<Chord>] = [:]
+    var noRepeat: [String: Set<[Chord]>] = [:]
     /// The options of the modes that have some (`wm.mode`).
     var modeOptions: [String: ModeOptions] = [:]
     /// Seconds of the `long_press` binds that name their own, by mode name.
@@ -45,6 +45,8 @@ final class InputRouter {
     private var pendingMode = "main"
     /// Runs while a persistent sequence (`wm.commands.mode`) waits for its next command; when it fires, the sequence ends.
     private var repeatTimer: Timer?
+    /// The key that ran the last command of a persistent sequence, while it is down: its repeats run the command again.
+    private var heldStep: (code: Int, steps: [Chord])?
     /// Runs while a mode with `timeout` waits for its next command; when it fires, the mode ends.
     private var modeTimer: Timer?
     /// Set by the app: the switcher takes over the keys while it is open.
@@ -66,7 +68,7 @@ final class InputRouter {
     var card: CardController?
     /// Set by the app: text expansion sees the keys that go to the app in front, and takes them all while its form or list is open.
     var expander: ExpandController?
-    /// While set (the Shortcuts window records a shortcut), every key press goes to this closure and nothing else: no bind, remap
+    /// While set (the Shortcuts page of the Settings window records a shortcut), every key press goes to this closure and nothing else: no bind, remap
     /// or sequence runs, and the app under the window does not see the key. The hyper key counts, as in any chord.
     var capture: ((Chord) -> Void)?
     /// `wm pick`: while set, the next left click chooses a window (called with its location) and Escape or a right click cancels
@@ -109,6 +111,7 @@ final class InputRouter {
         }
         tap.onKeyUp = { [unowned self] code, flags in
             if hyperEnabled, code == KeyboardRemap.hyperKeyCode { return hyperKeyUp() }
+            if heldStep?.code == code { heldStep = nil }
             // A remap that a panel used up: the app never saw the key down, so it does not see the key up.
             if overlayHeld.remove(code) != nil { return true }
             let outcome = tracker.keyUp(keyCode: code)
@@ -213,9 +216,13 @@ final class InputRouter {
         if let handled = overlayKey(key, flags: flags) { return handled || chord.modifiers.contains(.hyper) }
 
         if !pending.isEmpty {
-            // A key held down after the prefix must not count as the second key.
-            if isRepeat { return true }
-            if let handled = continueSequence(with: chord, flags: flags) { return handled }
+            if isRepeat {
+                // A key held down after the prefix must not count as the second key.
+                if let heldStep, heldStep.code == code, !isNoRepeat(heldStep.steps, mode: pendingMode) { runStep(heldStep.steps, flags: flags) }
+                return true
+            }
+            heldStep = nil
+            if let handled = continueSequence(with: chord, code: code, flags: flags) { return handled }
         }
         let lookup = lookup(for: chord, mode: mode)
         if !lookup.isEmpty {
@@ -326,7 +333,11 @@ final class InputRouter {
             release: releaseBinds[mode]?[chord] ?? releaseBinds[universalMode]?[chord],
             longPress: longPressBinds[mode]?[chord] ?? longPressBinds[universalMode]?[chord],
             hold: holdBinds[mode]?[chord] ?? holdBinds[universalMode]?[chord],
-            noRepeat: (noRepeat[mode]?.contains(chord) ?? false) || (noRepeat[universalMode]?.contains(chord) ?? false))
+            noRepeat: isNoRepeat([chord], mode: mode))
+    }
+
+    private func isNoRepeat(_ steps: [Chord], mode: String) -> Bool {
+        [mode, universalMode].contains { noRepeat[$0]?.contains(steps) ?? false }
     }
 
     private func apply(_ effects: [BindTracker.Effect], flags: CGEventFlags) {
@@ -523,50 +534,59 @@ final class InputRouter {
     ///
     /// With `wm.commands.mode = "persistent"` the keys after the prefix stay active after a command, and end when `timeout` passes without
     /// one. In that window a key that is no command ends the sequence and goes on as a normal key (`nil`), so fast typing loses no key.
-    private func continueSequence(with chord: Chord, flags: CGEventFlags) -> Bool? {
-        if chord.key == "esc", chord.modifiers.subtracting(.hyper).isEmpty {
-            cancelSequence()
-            return true
-        }
-        // The hyper key may still be down for the next step: `hyper-w>1` takes `hyper-1` as well as `1`.
-        var candidates = [chord]
-        if chord.modifiers.contains(.hyper) { candidates.append(Chord(modifiers: chord.modifiers.subtracting(.hyper), key: chord.key)) }
-        for candidate in candidates {
-            let steps = pending + [candidate]
-            if let action = sequences[pendingMode]?[steps] ?? sequences[universalMode]?[steps] {
-                let commands = manager.settings.commands.resolved(forPrefix: pending[0].description)
-                if commands.mode == .persistent {
-                    pending = Array(steps.dropLast())
-                    updatePending()
-                    startRepeatTimer(seconds: commands.timeout)
-                    perform(action, flags: flags)
-                    // A command that goes to another mode ends the sequence: the keys of that mode are not the keys of the prefix.
-                    if manager.mode != pendingMode { cancelSequence() }
-                } else {
-                    cancelSequence()
-                    perform(action, flags: flags)
-                }
-                return true
-            }
-            if hasSequence(in: pendingMode, startingWith: steps) {
-                pending = steps
+    /// With `timeout = 0` only Escape or the prefix ends it.
+    private func continueSequence(with chord: Chord, code: Int, flags: CGEventFlags) -> Bool? {
+        let commands = manager.settings.commands.resolved(forPrefix: pending[0].description)
+        let step = SequenceStep.next(
+            after: pending, chord: chord, staysOpen: commands.staysOpen, isBound: { sequenceAction($0) != nil },
+            isStart: { hasSequence(in: pendingMode, startingWith: $0) })
+        switch step {
+        case .run(let steps):
+            if commands.mode == .persistent {
+                pending = Array(steps.dropLast())
                 updatePending()
-                return true
+                heldStep = (code, steps)
+                runStep(steps, flags: flags)
+            } else {
+                guard let action = sequenceAction(steps) else { return true }
+                cancelSequence()
+                perform(action, flags: flags)
             }
-        }
-        if chord.isScreenshotShortcut {
+            return true
+        case .wait(let steps):
+            pending = steps
+            updatePending()
+            return true
+        case .ignore, .end:
             // A screenshot of the key hints: macOS takes the keys, and the hints and the prefix stay as they are.
-            return false
+            if chord.isScreenshotShortcut { return false }
+            if step == .ignore { return true }
+            let repeating = repeatTimer != nil && chord.key != "esc"
+            cancelSequence()
+            return repeating ? nil : true
         }
-        let repeating = repeatTimer != nil
-        cancelSequence()
-        return repeating ? nil : true
+    }
+
+    private func sequenceAction(_ steps: [Chord]) -> BindAction? { sequences[pendingMode]?[steps] ?? sequences[universalMode]?[steps] }
+
+    /// Runs a command of a persistent sequence, which goes on after it.
+    private func runStep(_ steps: [Chord], flags: CGEventFlags) {
+        guard let action = sequenceAction(steps) else { return }
+        let commands = manager.settings.commands.resolved(forPrefix: steps[0].description)
+        if !commands.staysOpen { startRepeatTimer(seconds: commands.timeout) }
+        perform(action, flags: flags)
+        // A command that goes to another mode ends the sequence: the keys of that mode are not the keys of the prefix.
+        if manager.mode != pendingMode { cancelSequence() }
     }
 
     private func startRepeatTimer(seconds: Double) {
         repeatTimer?.invalidate()
         repeatTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.cancelSequence() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                // macOS waits before the first repeat, often longer than the timeout: a key that is down keeps the sequence.
+                if self.heldStep != nil { self.startRepeatTimer(seconds: seconds) } else { self.cancelSequence() }
+            }
         }
     }
 
@@ -575,6 +595,7 @@ final class InputRouter {
     private func resetHeldKeys() {
         hyperDown = false
         overlayHeld = []
+        heldStep = nil
         expander?.reset()
         tracker.reset()
         for timer in longPressTimers.values { timer.invalidate() }
@@ -597,6 +618,7 @@ final class InputRouter {
     func cancelSequence() {
         repeatTimer?.invalidate()
         repeatTimer = nil
+        heldStep = nil
         guard !pending.isEmpty else { return }
         pending = []
         onPending?(nil)

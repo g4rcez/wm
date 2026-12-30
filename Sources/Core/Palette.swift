@@ -38,8 +38,11 @@ public struct PaletteEntry: Sendable, Equatable {
     public var detail: String
     /// What the app needs to run the row: a window id, an app path, a command, a menu token.
     public var key: String
+    /// The same at each opening, for what the palette remembers. Empty: nothing is remembered of this row.
+    public var id: String
 
-    public init(kind: PaletteMode, title: String, detail: String = "", key: String) {
+    public init(kind: PaletteMode, title: String, detail: String = "", key: String, id: String = "") {
+        self.id = id
         self.kind = kind
         self.title = title
         self.detail = detail
@@ -78,36 +81,56 @@ public func fuzzyScore(_ query: String, _ text: String) -> Int? {
     return score - min(haystack.count / 8, 10)
 }
 
-/// The entries that `query` finds, best first. Without text every entry of the mode stays, in the order given. A match in
-/// the title beats a match in the detail. The `all` list finds tabs too, but only once there is text: without text it is
-/// the apps with their windows. The `tabs` list has the tabs and the windows that the caller puts in it: a window is the
-/// tab of an app that has no tabs.
-public func rank(_ entries: [PaletteEntry], query: PaletteQuery) -> [PaletteEntry] {
-    let hasText = !query.text.trimmingCharacters(in: .whitespaces).isEmpty
+/// The entries that `query` finds, best first. Without text every entry of the mode stays, in the order given. A title that starts with
+/// the text comes first, then one with a word that does, then the other titles, then a match in the detail; among equals, an entry that
+/// this search found before goes first. The `all` list finds tabs, commands and apps that do not run too, but only once there is text:
+/// without text it is the running apps with their windows. It finds a command by the start of a word. The `tabs` list has the tabs and the windows that the caller puts in it: a
+/// window is the tab of an app that has no tabs.
+public func rank(_ entries: [PaletteEntry], query: PaletteQuery, memory: PaletteMemory = PaletteMemory()) -> [PaletteEntry] {
+    let text = query.text.trimmingCharacters(in: .whitespaces)
     let listed = entries.filter { entry in
         switch query.mode {
-        case .all: entry.kind == .windows || entry.kind == .apps || (entry.kind == .tabs && hasText)
+        case .all: entry.kind == .windows || entry.kind == .apps || (!text.isEmpty && (entry.kind == .tabs || entry.kind == .commands))
         case .apps: entry.kind == .windows || entry.kind == .apps
         case .tabs: entry.kind == .tabs || entry.kind == .windows
         default: entry.kind == query.mode
         }
     }
-    guard hasText else { return listed }
-    let scored: [(entry: PaletteEntry, score: Int, order: Int)] = listed.enumerated().compactMap { index, entry in
-        let title = fuzzyScore(query.text, entry.title)
-        let detail = fuzzyScore(query.text, entry.detail).map { $0 - 25 }
-        guard let best = [title, detail].compactMap({ $0 }).max() else { return nil }
-        return (entry, best, index)
+    guard !text.isEmpty else { return listed }
+    let scored: [(entry: PaletteEntry, score: [Int])] = listed.enumerated().compactMap { index, entry in
+        let title = fuzzyScore(text, entry.title)
+        guard let score = title ?? fuzzyScore(text, entry.detail) else { return nil }
+        let tier = title == nil ? 0 : entry.title.range(of: text, options: [.caseInsensitive, .anchored]) != nil ? 3 : startsWord(text, in: entry.title) ? 2 : 1
+        // Scattered letters are in nearly every command.
+        if query.mode == .all, entry.kind == .commands, tier < 2 { return nil }
+        return (entry, [tier, memory.knows(entry.id, search: text) ? 1 : 0, score, -index])
     }
-    return scored.sorted { ($1.score, $0.order) < ($0.score, $1.order) }.map(\.entry)
+    return scored.sorted { $1.score.lexicographicallyPrecedes($0.score) }.map(\.entry)
 }
+
+private func startsWord(_ text: String, in title: String) -> Bool {
+    var from = title.startIndex
+    while let found = title.range(of: text, options: .caseInsensitive, range: from..<title.endIndex) {
+        if found.lowerBound == title.startIndex || !(title[title.index(before: found.lowerBound)].isLetter || title[title.index(before: found.lowerBound)].isNumber) { return true }
+        from = title.index(after: found.lowerBound)
+    }
+    return false
+}
+
+/// The filters above the list, in their order, with the names that they show.
+public let paletteFilters: [(mode: PaletteMode, title: String)] = [
+    (.all, "All"), (.apps, "Apps"), (.windows, "Windows"), (.tabs, "Tabs"), (.commands, "Commands"), (.menu, "Menu"), (.clipboard, "Clipboard"),
+]
 
 /// A running app for the palette.
 public struct PaletteApp: Sendable, Equatable {
     public var pid: Int32
     public var name: String
+    /// Where the app is, the same at each start. See `PaletteEntry.id`.
+    public var path: String
 
-    public init(pid: Int32, name: String) {
+    public init(pid: Int32, name: String, path: String = "") {
+        self.path = path
         self.pid = pid
         self.name = name
     }
@@ -150,10 +173,10 @@ public func paletteAppGroups(apps: [PaletteApp], windows: [PaletteWindow], recen
         if let only = own.first, own.count == 1 {
             let title = only.title.caseInsensitiveCompare(app.name) == .orderedSame ? "" : only.title
             let detail = [title, only.place].filter { !$0.isEmpty }.joined(separator: " · ")
-            return [PaletteEntry(kind: .apps, title: app.name, detail: detail, key: String(app.pid))]
+            return [PaletteEntry(kind: .apps, title: app.name, detail: detail, key: String(app.pid), id: app.path)]
         }
         let windows = own.map { PaletteEntry(kind: .windows, title: $0.title, detail: app.name + " · " + $0.place, key: String($0.id)) }
-        return [PaletteEntry(kind: .apps, title: app.name, key: String(app.pid))] + windows
+        return [PaletteEntry(kind: .apps, title: app.name, key: String(app.pid), id: app.path)] + windows
     }
 }
 

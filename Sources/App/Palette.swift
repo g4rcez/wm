@@ -6,10 +6,10 @@ import Platform
 /// The command palette: one text field that finds running apps with their windows, the tabs of browsers and terminals, wm
 /// commands, the menu items of the frontmost app and the texts copied before. Every row has an icon: the icon of the app, or a small window drawn for the command.
 ///
-/// `palette` opens it. Without a prefix it lists the running apps, each followed by its windows, and typing finds tabs
-/// too, and gives the result of a sum; `>` lists the commands, `/` the menu items of the app that was in front and
-/// `;` the copied texts. Up and down move, Return runs the row, Tab completes a command, Escape
-/// closes.
+/// `palette` opens it. It starts with the favorites, what ran last, and the running apps, each followed by its windows. Typing finds
+/// tabs, commands and the other apps of the Mac too, and gives the result of a sum. The filters under the field show one kind; `>` is
+/// the filter of the commands, `/` of the menu items of the app that was in front and `;` of the copied texts. Up and down move,
+/// Return runs the row, Cmd-K lists what else it can do, Tab completes a command, Escape closes.
 @MainActor
 final class PaletteController {
     private let manager: WindowManager
@@ -18,7 +18,9 @@ final class PaletteController {
     private let cachedImage: (WindowID) -> CGImage?
     private let thumbnails = ThumbnailService()
     let clipboard = ClipboardWatcher()
-    private let run: ([String]) -> ServerAnswer
+    private let run: ([String], WindowID?) -> ServerAnswer
+    /// Opens the Settings window, or its form for a new shortcut that runs a command.
+    private let openSettings: (_ shortcutFor: String?) -> Void
     private let notify: (String) -> Void
 
     /// The modifiers that keep the `--cmdtab` palette open. `nil`: the palette is the normal one.
@@ -28,6 +30,15 @@ final class PaletteController {
     private var defaultMode: PaletteMode = .all
     private var input = ""
     private var entries: [PaletteEntry] = []
+    /// The apps of the Mac that do not run. The key of such an entry is the path of the app. They stay between openings, like the tabs.
+    private var installed: [PaletteEntry] = []
+    private var appIcons: [String: NSImage] = [:]
+    /// The section of each row of `shown`.
+    private var sections: [String] = []
+    private var memory = UserDefaults.standard.data(forKey: PaletteController.memoryKey).flatMap { try? JSONDecoder().decode(PaletteMemory.self, from: $0) } ?? PaletteMemory() {
+        didSet { if memory != oldValue { UserDefaults.standard.set(try? JSONEncoder().encode(memory), forKey: Self.memoryKey) } }
+    }
+    private static let memoryKey = "wm.paletteMemory"
     private var flatWindows: [PaletteEntry] = []
     private var shown: [PaletteEntry] = []
     private var icons: [pid_t: NSImage] = [:]
@@ -59,23 +70,26 @@ final class PaletteController {
 
     var isOpen: Bool { panel.isOpen }
 
-    init(manager: WindowManager, reader: MenuReader, cachedImage: @escaping (WindowID) -> CGImage?, run: @escaping ([String]) -> ServerAnswer, notify: @escaping (String) -> Void) {
+    init(manager: WindowManager, reader: MenuReader, cachedImage: @escaping (WindowID) -> CGImage?, run: @escaping ([String], WindowID?) -> ServerAnswer, openSettings: @escaping (String?) -> Void, notify: @escaping (String) -> Void) {
         self.manager = manager
         self.reader = reader
         self.cachedImage = cachedImage
         self.run = run
         self.notify = notify
+        self.openSettings = openSettings
         panel.style = { manager.settings.overlayStyle() }
         panel.onChange = { [unowned self] text in changed(text) }
         panel.onActivate = { [unowned self] row in activate(row) }
         panel.onTab = { [unowned self] row in complete(row) }
         panel.onSelect = { [unowned self] row in selected(row) }
+        panel.onFilter = { [unowned self] index in setFilter(paletteFilters[index].mode) }
+        panel.onCommandKey = { [unowned self] key, shift in commandKey(key, shift: shift) }
         panel.onCancel = { [unowned self] in close(animated: true) }
     }
 
     /// `palette [windows|apps|tabs|commands|menu|clipboard] [--cmdtab [--reverse]]`. Returns an error message for a word that is not a list.
     func command(_ arguments: [String]) -> String? {
-        let usage = "usage: palette [windows|apps|tabs|commands|menu|clipboard|reset|clear] [--cmdtab [--reverse]]"
+        let usage = "usage: palette [windows|apps|tabs|commands|menu|clipboard|reset|clear|forget] [--cmdtab [--reverse]]"
         // Like the command of Raycast that resets its window position: bind it, or run it from the `>` list.
         if arguments == ["reset"] {
             panel.resetPosition()
@@ -83,6 +97,11 @@ final class PaletteController {
         }
         if arguments == ["clear"] {
             clipboard.clear()
+            if isOpen { refresh() }
+            return nil
+        }
+        if arguments == ["forget"] {
+            memory.forget()
             if isOpen { refresh() }
             return nil
         }
@@ -117,7 +136,8 @@ final class PaletteController {
         input = ""
         previewsOn = false
         panel.previewsEnabled = false
-        panel.showsHints = false
+        panel.filters = []
+        panel.actions = nil
         panel.show(text: "", placeholder: prompt)
         refresh()
         panel.present()
@@ -168,20 +188,15 @@ final class PaletteController {
         if manager.settings.switcher.thumbnails, !ThumbnailService.hasPermission { ThumbnailService.requestOnce() }
         previewsOn = manager.settings.switcher.thumbnails && ThumbnailService.hasPermission
         panel.previewsEnabled = previewsOn
-        panel.showsHints = true
+        panel.filters = cmdTab ? [] : paletteFilters.map(\.title)
+        panel.actions = cmdTab ? nil : { [unowned self] row in shown.indices.contains(row) ? actions(of: shown[row]) : [] }
         menuPID = manager.focused.flatMap { manager.windows[$0]?.info.pid } ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
         menuEntries = []
         entries = appEntries() + commandEntries()
         flatWindows = windowEntries()
         rebuildTabsList()
-        let prefix = switch mode {
-        case .commands: "> "
-        case .menu: "/ "
-        case .clipboard: "; "
-        default: ""
-        }
-        input = prefix
-        panel.show(text: prefix, placeholder: cmdTab ? "Switch to an app" : mode == .tabs ? "Search tabs…" : "Search windows, apps and tabs…")
+        input = ""
+        panel.show(text: "", placeholder: cmdTab ? "Switch to an app" : Self.placeholder(mode))
         refresh()
         panel.present()
         if cmdTab {
@@ -200,6 +215,132 @@ final class PaletteController {
             }
         }
         loadTabs()
+        loadInstalledApps()
+    }
+
+    private static func placeholder(_ mode: PaletteMode) -> String {
+        switch mode {
+        case .all: "Search apps, windows, tabs and commands…"
+        case .menu: "Search menu items…"
+        case .clipboard: "Search copied texts…"
+        default: "Search \(mode.rawValue)…"
+        }
+    }
+
+    private func loadInstalledApps() {
+        Task { @MainActor in
+            // The folders of the apps can be on a slow disk.
+            let found = await Task.detached { AppLauncher.installed().map { (name: $0.name, path: $0.url.resolvingSymlinksInPath().path) } }.value
+            let next = found.map { PaletteEntry(kind: .apps, title: $0.name, key: $0.path, id: $0.path) }
+                .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+            guard next != installed else { return }
+            installed = next
+            if isOpen, choice == nil, holding == nil { refresh() }
+        }
+    }
+
+    // MARK: - Filters and keys
+
+    /// Shows one kind of rows. A prefix such as `>` goes away: the filter takes its place.
+    private func setFilter(_ mode: PaletteMode) {
+        input = PaletteQuery.parse(input, default: mode).text
+        defaultMode = mode
+        panel.setText(input, placeholder: Self.placeholder(mode))
+        refresh()
+    }
+
+    private func commandKey(_ key: String, shift: Bool) -> Bool {
+        guard choice == nil, holding == nil else { return false }
+        if key == ",", !shift {
+            close()
+            openSettings(nil)
+            return true
+        }
+        if key == "f", shift {
+            if let row = panel.selectedRow, shown.indices.contains(row) { toggleFavorite(shown[row]) }
+            return true
+        }
+        guard !shift, let number = Int(key), number > 0 else { return false }
+        // The keys work with text too: a favorite is one press away in any list.
+        if memory.favorites.indices.contains(number - 1), let entry = (entries + others).first(where: { $0.id == memory.favorites[number - 1] }) {
+            input = ""
+            activate(entry)
+        }
+        return true
+    }
+
+    /// What runs, for the favorites and the last used, but is not in the list without text.
+    private var others: [PaletteEntry] {
+        let running = Set(entries.filter { $0.kind == .apps }.map(\.id))
+        return installed.filter { !running.contains($0.id) } + entries.filter { $0.kind == .commands }
+    }
+
+    private func toggleFavorite(_ entry: PaletteEntry) {
+        guard !entry.id.isEmpty else { return notify("Only apps and commands can be favorites") }
+        guard memory.toggleFavorite(entry.id) else { return notify("There are \(PaletteMemory.maxFavorites) favorites already: remove one first") }
+        refresh()
+        if let row = shown.firstIndex(of: entry) { panel.select(row: row) }
+    }
+
+    /// What Cmd-K lists for a row. The first action is what Return does.
+    private func actions(of entry: PaletteEntry) -> [PalettePanel.Action] {
+        let copy = { [unowned self] (title: String, text: String) in
+            PalettePanel.Action(title) { [unowned self] in
+                close()
+                copyText(text)
+            }
+        }
+        let command = { [unowned self] (title: String, words: [String], id: WindowID, destructive: Bool) in
+            PalettePanel.Action(title, isDestructive: destructive) { [unowned self] in execute(words, target: id) }
+        }
+        var list = [PalettePanel.Action(row(for: entry, indent: false).action, key: "↩") { [unowned self] in activate(entry) }]
+        switch entry.kind {
+        case .apps:
+            let app = pid_t(entry.key).flatMap(NSRunningApplication.init(processIdentifier:))
+            if !entry.id.isEmpty {
+                list.append(.init("Show in Finder") { [unowned self] in
+                    close()
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: entry.id)])
+                })
+                list.append(copy("Copy Path", entry.id))
+            }
+            if let id = app?.processIdentifier, let window = recentWindow(of: id) { list.append(command("Close Window", ["window", "close"], window, true)) }
+            if let app {
+                list.append(.init("Quit \(entry.title)", isDestructive: true) { [unowned self] in
+                    close()
+                    app.terminate()
+                })
+            }
+        case .windows:
+            if let id = WindowID(entry.key) {
+                list.append(command("Minimize Window", ["window", "minimize"], id, false))
+                list.append(command("Close Window", ["window", "close"], id, true))
+            }
+            list.append(copy("Copy Title", entry.title))
+        case .tabs:
+            if let index = Int(entry.key), tabs.indices.contains(index), case .browser = tabs[index].source { list.append(copy("Copy Address", tabs[index].detail)) }
+            list.append(copy("Copy Title", entry.title))
+        case .commands:
+            list.append(copy("Copy Command", "wm " + entry.key.drop { $0 != ":" }.dropFirst()))
+        case .clipboard:
+            if let index = Int(entry.key), clipboard.history.items.indices.contains(index) { list.append(copy("Copy", clipboard.history.items[index])) }
+        case .menu, .answer, .choice, .all: break
+        }
+        if !entry.id.isEmpty {
+            list.append(.init(memory.favorites.contains(entry.id) ? "Remove from Favorites" : "Add to Favorites", key: "⇧⌘F") { [unowned self] in toggleFavorite(entry) })
+            let words = entry.kind == .apps ? "focus app \"\(entry.title)\" --launch" : String(entry.key.drop { $0 != ":" }.dropFirst())
+            list.append(.init("Record Shortcut…") { [unowned self] in
+                close()
+                openSettings(words)
+            })
+        }
+        return list
+    }
+
+    private func copyText(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        notify("Copied \(text.prefix(60))")
     }
 
     /// What one source gave. Each source is shown as soon as it is there: tmux and Rex answer at once, and a browser can
@@ -333,7 +474,7 @@ final class PaletteController {
     /// (a menu bar app, for example), is listed too.
     private func appEntries() -> [PaletteEntry] {
         var apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
-            .map { PaletteApp(pid: $0.processIdentifier, name: $0.localizedName ?? "App") }
+            .map { PaletteApp(pid: $0.processIdentifier, name: $0.localizedName ?? "App", path: $0.bundleURL?.resolvingSymlinksInPath().path ?? "") }
         for window in manager.windows.values where !apps.contains(where: { $0.pid == window.info.pid }) {
             apps.append(PaletteApp(pid: window.info.pid, name: window.info.appName))
         }
@@ -350,7 +491,7 @@ final class PaletteController {
     /// A command that needs arguments completes into the field (`fill:`); one that needs none runs (`run:`).
     private func commandEntries() -> [PaletteEntry] {
         commandSpecs.map {
-            PaletteEntry(kind: .commands, title: $0.signature, detail: $0.summary, key: ($0.args.isEmpty ? "run:" : "fill:") + $0.path)
+            PaletteEntry(kind: .commands, title: $0.signature, detail: $0.summary, key: ($0.args.isEmpty ? "run:" : "fill:") + $0.path, id: "command:" + $0.path)
         }
     }
 
@@ -363,35 +504,49 @@ final class PaletteController {
 
     private func refresh() {
         let query = PaletteQuery.parse(input, default: defaultMode)
-        var found: [PaletteEntry]
+        let typed = !query.text.trimmingCharacters(in: .whitespaces).isEmpty
+        panel.filter = paletteFilters.firstIndex { $0.mode == query.mode } ?? 0
+        let title = sectionTitle(query)
+        sections = []
         if query.mode == .commands, let suggestions = argumentEntries(for: query.text) {
-            found = suggestions
+            shown = suggestions
+        } else if !typed, query.mode == .all, holding == nil {
+            let home = paletteHome(rank(entries, query: query), others: others, memory: memory)
+            shown = home.map(\.entry)
+            sections = home.map(\.section)
         } else {
+            let running = Set(entries.filter { $0.kind == .apps }.map(\.id))
+            let resting = holding == nil && (typed || query.mode == .apps) ? installed.filter { !running.contains($0.id) } : []
             let source = switch query.mode {
             case .windows: flatWindows
             case .tabs: tabsList
             case .clipboard: clipboard.history.entries
             case .choice: choice?.entries ?? []
-            default: entries + tabEntries + menuEntries
+            default: entries + resting + tabEntries + menuEntries
             }
-            found = rank(source, query: query)
-            if query.mode == .all, let result = calculate(query.text, decimalComma: Locale.current.decimalSeparator == ",") {
-                found.insert(PaletteEntry(kind: .answer, title: result, detail: query.text, key: result), at: 0)
+            shown = rank(source, query: query, memory: memory)
+            // The Cmd+Tab list is the apps only, as in macOS.
+            if holding != nil { shown = shown.filter { $0.kind == .apps } }
+            if query.mode == .all, typed {
+                shown = paletteSections(shown, limit: 8)
+                sections = shown.map { Self.kindTitle($0.kind) }
+                if let result = calculate(query.text, decimalComma: Locale.current.decimalSeparator == ",") {
+                    shown.insert(PaletteEntry(kind: .answer, title: result, detail: query.text, key: result), at: 0)
+                    sections.insert("Calculator", at: 0)
+                }
+            } else if query.mode == .apps, !typed {
+                sections = shown.map { $0.kind == .apps && pid_t($0.key) == nil ? "Not Running" : title }
             }
         }
-        // The Cmd+Tab list is the apps only, as in macOS.
-        if holding != nil { found = found.filter { $0.kind == .apps } }
-        // The tabs of a browser can be many; the list of tabs shows all of them.
-        shown = Array(found.prefix(query.mode == .tabs || query.mode == .choice ? 1000 : query.mode == .clipboard ? ClipboardHistory.limit : 50))
-        let grouped = query.text.isEmpty && (query.mode == .all || query.mode == .apps)
+        shown = Array(shown.prefix(1000))
+        let grouped = !typed && (query.mode == .all || query.mode == .apps)
         // Tab completes a command in the commands list; in the other lists Tab and Shift-Tab cycle the rows.
         panel.cyclesWithTab = query.mode != .commands
         let ofWindows = query.mode == .all || query.mode == .apps || query.mode == .windows
-        let typed = !query.text.trimmingCharacters(in: .whitespaces).isEmpty
-        let title = sectionTitle(query)
-        let rows = shown.map { entry in
+        let rows = shown.enumerated().map { index, entry in
             var row = row(for: entry, indent: grouped && entry.kind == .windows)
-            row.section = typed ? "Results" : query.mode == .tabs ? tabSections[sectionKey(entry)] ?? title : title
+            row.section = sections.indices.contains(index) ? sections[index] : typed ? "Results" : query.mode == .tabs ? tabSections[sectionKey(entry)] ?? title : title
+            if row.section == "Favorites" { row.accessory = "⌘\((memory.favorites.firstIndex(of: entry.id) ?? 0) + 1)" }
             // In the list of tabs a page shows the host of its address, at the right.
             if query.mode == .tabs, entry.kind == .tabs, let index = Int(entry.key), case .browser = tabs[index].source,
                let host = URL(string: tabs[index].detail)?.host() {
@@ -402,6 +557,8 @@ final class PaletteController {
         }
         panel.setRows(rows, title: barTitle(query), preview: ofWindows, emptyText: typed ? (query.mode == .choice ? "Return uses the typed text" : "No Results") : query.mode == .clipboard ? clipboardHint : nil)
     }
+
+    private static func kindTitle(_ kind: PaletteMode) -> String { paletteFilters.first { $0.mode == kind }?.title ?? "" }
 
     private var clipboardHint: String {
         clipboard.isOn ? "Nothing Copied Yet" : "Off: set palette.clipboard_history in the config"
@@ -438,7 +595,7 @@ final class PaletteController {
         guard previewsOn, shown.indices.contains(row) else { return }
         guard let id = previewWindow(of: shown[row]), let window = manager.windows[id] else {
             let tab = shown[row].kind == .tabs ? Int(shown[row].key).map { tabs[$0] } : nil
-            panel.setPreview(nil, placeholder: shown[row].kind == .apps ? icon(pid: pid_t(shown[row].key)) : tab.flatMap(tabIcon))
+            panel.setPreview(nil, placeholder: shown[row].kind == .apps ? icon(of: shown[row]) : tab.flatMap(tabIcon))
             return
         }
         let app = icon(pid: window.info.pid)
@@ -472,34 +629,43 @@ final class PaletteController {
         return image
     }
 
+    /// The icon of an app entry, that runs or not.
+    private func icon(of entry: PaletteEntry) -> NSImage? {
+        if let pid = pid_t(entry.key) { return icon(pid: pid) }
+        if let known = appIcons[entry.key] { return known }
+        let image = NSWorkspace.shared.icon(forFile: entry.key)
+        appIcons[entry.key] = image
+        return image
+    }
+
     private func row(for entry: PaletteEntry, indent: Bool) -> PalettePanel.Row {
         switch entry.kind {
         case .apps:
-            return .init(title: entry.title, subtitle: entry.detail, accessory: "Application", icon: icon(pid: pid_t(entry.key)), action: "Switch to App")
+            return .init(title: entry.title, subtitle: entry.detail, accessory: "Application", icon: self.icon(of: entry), action: pid_t(entry.key) == nil ? "Open App" : "Switch to App")
         case .windows:
             let window = WindowID(entry.key).flatMap { manager.windows[$0] }
             // Under its app the name of the app is not repeated.
             let subtitle = indent ? entry.detail.split(separator: "·").dropFirst().joined(separator: "·").trimmingCharacters(in: .whitespaces) : entry.detail
-            return .init(title: entry.title, subtitle: subtitle, accessory: "Window", icon: icon(pid: window?.info.pid), indent: indent, action: "Focus Window")
+            return .init(title: entry.title, subtitle: subtitle, accessory: "Window", icon: self.icon(pid: window?.info.pid), indent: indent, action: "Focus Window")
         case .tabs:
-            return .init(title: entry.title, subtitle: entry.detail, accessory: "Tab", icon: Int(entry.key).flatMap { tabIcon(tabs[$0]) }, action: "Switch to Tab")
+            return .init(title: entry.title, subtitle: entry.detail, accessory: "Tab", icon: Int(entry.key).flatMap { self.tabs.indices.contains($0) ? self.tabIcon(self.tabs[$0]) : nil }, action: "Switch to Tab")
         case .menu:
             let parts = entry.title.components(separatedBy: " > ")
             return .init(
                 title: parts.last ?? entry.title, subtitle: parts.dropLast().joined(separator: " › "), accessory: entry.detail.isEmpty ? "Menu Item" : entry.detail,
-                icon: icon(pid: menuPID), action: "Press Menu Item")
+                icon: self.icon(pid: self.menuPID), action: "Press Menu Item")
         case .commands:
             let words = entry.key.drop { $0 != ":" }.dropFirst().split(separator: " ").map(String.init)
             let fills = entry.key.hasPrefix("fill:")
             return .init(
                 title: entry.title, subtitle: entry.detail, accessory: "Command", icon: CommandIcon.image(commandGlyph(for: words)),
-                action: fills ? "Complete" : "Run Command", key: fills ? "⇥" : "↵")
+                action: fills ? "Complete" : "Run Command", key: fills ? "⇥" : "↩")
         case .clipboard:
-            return .init(title: entry.title, subtitle: entry.detail, accessory: "Text", icon: symbol("doc.on.clipboard"), action: "Paste")
+            return .init(title: entry.title, subtitle: entry.detail, accessory: "Text", icon: self.symbol("doc.on.clipboard"), action: "Paste")
         case .answer:
-            return .init(title: entry.title, subtitle: entry.detail, accessory: "Result", icon: symbol("equal.square"), action: "Copy Result")
+            return .init(title: entry.title, subtitle: entry.detail, accessory: "Result", icon: self.symbol("equal.square"), action: "Copy Result")
         case .choice:
-            return .init(title: entry.title, subtitle: entry.detail, icon: symbol("text.alignleft"), action: "Choose")
+            return .init(title: entry.title, subtitle: entry.detail, icon: self.symbol("text.alignleft"), action: "Choose")
         case .all:
             return .init(title: entry.title)
         }
@@ -530,11 +696,15 @@ final class PaletteController {
 
     /// Tab: the row goes into the field.
     private func complete(_ row: Int) {
-        guard shown.indices.contains(row), shown[row].kind == .commands else { return }
-        let key = shown[row].key
+        if shown.indices.contains(row), shown[row].kind == .commands { complete(shown[row]) }
+    }
+
+    private func complete(_ entry: PaletteEntry) {
+        let key = entry.key
         let text = key.hasPrefix("fill:") ? String(key.dropFirst(5)) + " " : String(key.dropFirst(4))
-        input = "> " + text
-        panel.setText(input)
+        input = text
+        defaultMode = .commands
+        panel.setText(input, placeholder: Self.placeholder(.commands))
         refresh()
     }
 
@@ -546,14 +716,27 @@ final class PaletteController {
             if query.mode == .commands, !query.text.isEmpty { execute(query.text.split(separator: " ").map(String.init)) }
             return
         }
-        let entry = shown[row]
+        activate(shown[row])
+    }
+
+    private func activate(_ entry: PaletteEntry) {
+        if choice == nil { memory.record(entry.id, search: PaletteQuery.parse(input, default: defaultMode).text) }
         switch entry.kind {
         case .windows:
             close()
             if let id = WindowID(entry.key) { manager.focus(id) }
         case .apps:
             close()
-            guard let pid = pid_t(entry.key) else { return }
+            guard let pid = pid_t(entry.key) else {
+                Task { @MainActor in
+                    do {
+                        _ = try await NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: entry.key), configuration: NSWorkspace.OpenConfiguration())
+                    } catch {
+                        notify("Cannot open \(entry.title): \(error.localizedDescription)")
+                    }
+                }
+                return
+            }
             if let id = recentWindow(of: pid) {
                 manager.focus(id)
             } else {
@@ -569,7 +752,7 @@ final class PaletteController {
             let reader = reader
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { reader.press(token: token) }
         case .commands:
-            if entry.key.hasPrefix("fill:") { complete(row); return }
+            if entry.key.hasPrefix("fill:") { return complete(entry) }
             execute(String(entry.key.dropFirst(4)).split(separator: " ").map(String.init))
         case .clipboard:
             let items = clipboard.history.items
@@ -585,9 +768,7 @@ final class PaletteController {
             if let index = Int(entry.key), let line = choice?.lines[index] { answer(line) }
         case .answer:
             close()
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(entry.key, forType: .string)
-            notify("Copied \(entry.key)")
+            copyText(entry.key)
         case .all:
             break
         }
@@ -652,10 +833,10 @@ final class PaletteController {
         return nil
     }
 
-    private func execute(_ words: [String]) {
+    private func execute(_ words: [String], target: WindowID? = nil) {
         close()
         guard !words.isEmpty else { return }
-        let answer = run(words)
+        let answer = run(words, target)
         if answer.exitCode != 0 { notify(answer.stderr.isEmpty ? "wm: the command failed" : answer.stderr) }
     }
 }

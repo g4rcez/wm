@@ -141,6 +141,8 @@ final class WindowManager {
     var modeNames: Set<String> = ["main"]
 
     let events = EventHub()
+    /// The pills of the menu bar and what stands before them. `nil`: the style is `text`, or `menubar set` replaces the workspaces.
+    var onPills: ((lead: String, pills: [WorkspacePill])?) -> Void = { _ in }
     var onRelayout: ((_ workspace: String?, _ layout: LayoutKind?, _ label: [StatusSegment]) -> Void)?
     var onWorkspacesShown: ((_ shown: [UInt32: (workspace: String, special: String?)]) -> Void)?
     private(set) var menuLabelOverride: String?
@@ -1876,6 +1878,40 @@ final class WindowManager {
         windows[id]?.floatFrame = frame
     }
 
+    /// wm hears of no move or resize, so a floating window that its app or a drag moved is not where wm thinks: a command would start
+    /// from the old frame, and the applier would skip a frame that it sent before. Takes the frame that the window has now.
+    func adoptRealFrame(_ id: WindowID) {
+        guard let managed = windows[id], managed.floating, !managed.isOutOfLayout, managed.workspaceVisible(self),
+              workspace(managed.workspace).fullscreen != id, modifierDrag?.window != id, dragDrop?.dragged != id,
+              !applier.isBusy(id), !applier.isGliding(id), animator.isSettled(id),
+              let frame = WindowList.bounds(of: id), !MonitorGeometry.isParked(frame, corner: hiddenCorner()),
+              !sameFrame(frame, managed.floatFrame ?? managed.info.frame) || !sameFrame(frame, applier.sentFrame(id) ?? frame) else { return }
+        setFloatFrame(id, frame)
+        windows[id]?.info.frame = frame
+        animator.place(id, at: frame)
+        applier.resend(id, pid: managed.info.pid)
+    }
+
+    /// Puts a floating window in the middle of `area`, and once more when its app keeps another size than the one it got.
+    func centerFloating(_ id: WindowID, _ frame: CGRect, in area: CGRect) {
+        let sent = FloatGeometry.centered(frame, in: area)
+        setFloatFrame(id, sent)
+        relayout()
+        Task { @MainActor [weak self] in
+            // The app may draw the move itself, and can be slow.
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard let self, windows[id] != nil else { return }
+                if !applier.isBusy(id), !applier.isGliding(id), animator.isSettled(id) { break }
+            }
+            guard let self, windows[id]?.floating == true, let actual = WindowList.bounds(of: id),
+                  let better = FloatGeometry.recentered(actual, sent: sent, in: area) else { return }
+            adoptRealFrame(id)
+            setFloatFrame(id, better)
+            relayout()
+        }
+    }
+
     func setFloatRestore(_ id: WindowID, _ frame: CGRect?) { windows[id]?.floatRestore = frame }
 
     func setFloating(_ id: WindowID, _ floating: Bool) {
@@ -2545,6 +2581,7 @@ final class WindowManager {
         let shown = focusedWorkspace
         let floating = focused.flatMap { windows[$0] }.map { $0.floating && !$0.isOutOfLayout && ($0.sticky || $0.workspace == shown?.name) } ?? false
         var label = menuLabelOverride.map { [StatusSegment($0)] }
+        var pills: (lead: String, pills: [WorkspacePill])?
         if label == nil, let shown {
             var counts: [String: Int] = [:]
             for managed in windows.values where !managed.sticky && !SpecialWorkspace.isSpecial(managed.workspace) {
@@ -2557,7 +2594,15 @@ final class WindowManager {
             }
             let current = WorkspaceStatus(name: shown.name, layout: shown.kind, count: counts[shown.name] ?? 0)
             label = StatusLabel.segments(workspaces: all, current: current, floating: floating, settings: settings.menuBar)
+            if settings.menuBar.style == .pills {
+                let shownWindows = windows.sorted { $0.key < $1.key }.filter { !$0.value.sticky }
+                    .map { (workspace: $0.value.workspace, pid: $0.value.info.pid, isFocused: $0.key == focused) }
+                pills = (
+                    StatusLabel.letter(layout: shown.kind, floating: floating, modes: settings.menuBar.modes),
+                    WorkspacePill.list(all.filter { $0.name != current.name } + [current], current: current.name, windows: shownWindows, settings: settings.menuBar))
+            }
         }
+        onPills(pills)
         onRelayout?(shown?.name, shown?.kind, label ?? [])
     }
 

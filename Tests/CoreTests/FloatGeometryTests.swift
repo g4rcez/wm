@@ -71,6 +71,16 @@ struct FloatGeometryTests {
         #expect(FloatGeometry.centered(frame, in: area) == CGRect(x: 300, y: 150, width: 400, height: 300))
     }
 
+    /// An app with a smallest size stayed as wide as it was, with its left edge where the smaller window would have it.
+    @Test func aWindowThatKeepsItsSizeIsCenteredAgain() {
+        let sent = CGRect(x: 300, y: 150, width: 400, height: 300)
+        let kept = CGRect(x: 300, y: 150, width: 600, height: 300)
+        #expect(FloatGeometry.recentered(kept, sent: sent, in: area) == CGRect(x: 200, y: 150, width: 600, height: 300))
+        #expect(FloatGeometry.recentered(sent, sent: sent, in: area) == nil)
+        // The user moved it since.
+        #expect(FloatGeometry.recentered(kept.offsetBy(dx: 40, dy: 0), sent: sent, in: area) == nil)
+    }
+
     @Test func centeringWorksOnAMonitorThatDoesNotStartAtZero() {
         let right = CGRect(x: 1000, y: 0, width: 1000, height: 600)
         #expect(FloatGeometry.centered(frame, in: right) == CGRect(x: 1300, y: 150, width: 400, height: 300))

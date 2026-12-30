@@ -64,8 +64,10 @@ struct PaletteTests {
         #expect(rank(entries, query: PaletteQuery(mode: .commands, text: "")).map(\.key) == ["layout set"])
     }
 
-    @Test func theCommandsAreOnlyFoundInTheCommandsMode() {
-        #expect(rank(entries, query: PaletteQuery(mode: .all, text: "layout")).isEmpty)
+    @Test func theAllListFindsTheCommandsOnlyWithText() {
+        #expect(!rank(entries, query: PaletteQuery(mode: .all, text: "")).map(\.key).contains("layout set"))
+        #expect(rank(entries, query: PaletteQuery(mode: .all, text: "layout")).map(\.key) == ["layout set"])
+        #expect(rank(entries, query: PaletteQuery(mode: .apps, text: "layout")).isEmpty)
         #expect(rank(entries, query: PaletteQuery(mode: .commands, text: "layout")).map(\.key) == ["layout set"])
     }
 

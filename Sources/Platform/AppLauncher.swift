@@ -2,8 +2,9 @@ import AppKit
 
 /// Starts an app by its bundle id or its name, for `wm focus app <name> --launch`.
 public enum AppLauncher {
+    /// Safari is in the last one: the link to it in /Applications is hidden.
     private static var folders: [URL] {
-        ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities"]
+        ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", "/System/Cryptexes/App/System/Applications"]
             .map { URL(fileURLWithPath: $0) } + [FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications")]
     }
 
