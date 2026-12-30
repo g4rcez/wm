@@ -3,9 +3,10 @@ import Core
 import Foundation
 import Scripting
 
-/// The pages of the Settings window: the settings of `wm.config` by topic, then the rules, the workspaces and the shortcuts.
+/// The pages of the Settings window: the settings of `wm.config` by topic, then the rules, the workspaces, the shortcuts and the text
+/// expansions, then the setup and the doctor.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, layout, appearance, animations, mouse, rules, workspaces, shortcuts
+    case general, layout, appearance, animations, mouse, rules, workspaces, shortcuts, expand, setup, doctor
 
     var id: String { rawValue }
 
@@ -19,6 +20,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .rules: "Rules"
         case .workspaces: "Workspaces"
         case .shortcuts: "Shortcuts"
+        case .expand: "Text Expansion"
+        case .setup: "Setup"
+        case .doctor: "Doctor"
         }
     }
 
@@ -32,6 +36,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .rules: "list.bullet.rectangle"
         case .workspaces: "square.grid.3x3"
         case .shortcuts: "keyboard"
+        case .expand: "text.cursor"
+        case .setup: "checklist"
+        case .doctor: "stethoscope"
         }
     }
 
@@ -45,7 +52,10 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .mouse: "Swipes, and windows that you move with the pointer."
         case .rules: "Where the windows of an app open, and which ones float."
         case .workspaces: "The monitor, the layout and the apps of each workspace."
-        case .shortcuts: "The keys that run commands."
+        case .shortcuts: "The keys that run commands, and the layers that stay open."
+        case .expand: "Short triggers that turn into text while you type."
+        case .setup: "The permissions of macOS and the first config."
+        case .doctor: "What does not work, and a button that repairs it."
         }
     }
 
@@ -60,16 +70,34 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .rules: .systemOrange
         case .workspaces: .systemGreen
         case .shortcuts: .systemIndigo
+        case .expand: .systemBrown
+        case .setup: .systemMint
+        case .doctor: .systemRed
         }
     }
 
-    /// The pages of settings, then those of apps, workspaces and keys: the two groups of the sidebar.
-    static let groups: [[SettingsPage]] = [[.general, .layout, .appearance, .animations, .mouse], [.rules, .workspaces, .shortcuts]]
+    /// The groups of the sidebar.
+    static let groups: [[SettingsPage]] = [[.general, .layout, .appearance, .animations, .mouse], [.rules, .workspaces, .shortcuts, .expand], [.setup, .doctor]]
 
     /// The page of `wm settings <name>`, or `nil`.
     init?(name: String) { self.init(rawValue: name.lowercased()) }
 
     var schemaPane: SettingsPane? { SettingsPane(rawValue: rawValue) }
+}
+
+/// What the Settings window needs from the daemon.
+@MainActor
+struct SettingsContext {
+    let configURL: URL
+    let provenance: () -> ConfigProvenance
+    let binds: () -> [BindRecord]
+    /// Every match in effect, those of the files last, and the files.
+    let expansions: () -> (all: [ExpandMatch], files: [MatchFile])
+    /// Records the keys that the user presses.
+    let input: InputRouter
+    let tapRunning: () -> Bool
+    /// The first Start: wm may manage windows from now on.
+    let start: () -> Void
 }
 
 /// An app that runs, for the cards of the rules and the lists of apps.
@@ -107,9 +135,11 @@ final class SettingsModel: ObservableObject {
     enum Source { case defaultValue, file, lua }
 
     let fileURL: URL
-    private let provenance: () -> ConfigProvenance
-    private let openShortcuts: () -> Void
-    private let shortcutsFile: URL
+    private let context: SettingsContext
+    let shortcuts: ShortcutsEditor
+    let expand: ExpandEditor
+    let setup: SetupModel
+    let doctor = DoctorModel()
 
     @Published private(set) var page: SettingsPage = .general
     /// The pages before and after this one, for Back and Forward.
@@ -117,9 +147,6 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var after: [SettingsPage] = []
     /// The text of the search field: while it has words, the window shows the settings of every page that match.
     @Published var search = ""
-    @Published private(set) var shortcuts: [Shortcut] = []
-    /// Why `shortcuts.toml` cannot be read.
-    @Published private(set) var shortcutsProblem: String?
     @Published private(set) var document = SettingsDocument()
     /// The error of the file: while it is there, nothing is written over the file.
     @Published private(set) var problem: String?
@@ -129,11 +156,12 @@ final class SettingsModel: ObservableObject {
     @Published private var luaConfig: [String: LuaValue] = [:]
     @Published private var luaWorkspaces: Set<String> = []
 
-    init(configURL: URL, provenance: @escaping () -> ConfigProvenance, openShortcuts: @escaping () -> Void) {
-        fileURL = settingsURL(for: configURL)
-        shortcutsFile = shortcutsURL(for: configURL)
-        self.provenance = provenance
-        self.openShortcuts = openShortcuts
+    init(_ context: SettingsContext) {
+        self.context = context
+        fileURL = settingsURL(for: context.configURL)
+        shortcuts = ShortcutsEditor(context)
+        expand = ExpandEditor(context)
+        setup = SetupModel(context)
         reload()
     }
 
@@ -142,16 +170,12 @@ final class SettingsModel: ObservableObject {
     /// Reads the file and what `init.lua` set, again.
     func reload() {
         apps = RunningApp.current()
-        let loaded = provenance()
+        let loaded = context.provenance()
         luaConfig = loaded.lua
         luaWorkspaces = loaded.luaWorkspaces
-        do {
-            shortcuts = try readShortcuts(at: shortcutsFile)
-            shortcutsProblem = nil
-        } catch {
-            shortcuts = []
-            shortcutsProblem = "\(error)"
-        }
+        // An open form keeps its place in the list.
+        if page == .shortcuts, shortcuts.form == nil { shortcuts.refresh() }
+        if page == .expand, expand.form == nil { expand.refresh() }
         do {
             document = try readSettings(at: fileURL)
             problem = nil
@@ -163,8 +187,6 @@ final class SettingsModel: ObservableObject {
             problem = "\(error)"
         }
     }
-
-    func showShortcuts() { openShortcuts() }
 
     // MARK: Pages
 
@@ -247,6 +269,62 @@ final class SettingsModel: ObservableObject {
     }
 
     func reset(_ descriptor: SettingDescriptor) { set(descriptor, nil) }
+
+    // MARK: Layers
+
+    /// `wm.commands` in words.
+    enum LayerBehavior: String, CaseIterable {
+        case once = "Close after one command"
+        case pause = "Close after a pause"
+        case open = "Stay open until Esc"
+    }
+
+    /// The first keys of the sequences that are bound, like `hyper-w`.
+    var layerPrefixes: [String] {
+        Set(context.binds().compactMap { bind in
+            guard let steps = try? parseChordSequence(bind.keys), steps.count > 1 else { return nil }
+            return steps[0].description
+        }).sorted()
+    }
+
+    /// Where the mode and the timeout are in `table`: of one layer, or of every layer for `nil`.
+    private func layerKeys(_ prefix: String?, in table: [String: LuaValue]) -> [String] {
+        guard let prefix else { return ["commands"] }
+        guard case .table(let named)? = lookup(table, ["commands", "layers"]) else { return ["commands", "layers", prefix] }
+        // The name of a layer can be written in more than one way: `shift-alt-x` is `alt-shift-x`.
+        let name = named.keys.first { (try? parseChord($0))?.description == prefix } ?? prefix
+        return ["commands", "layers", name]
+    }
+
+    /// `nil`: the layer does what every layer does.
+    func layerBehavior(_ prefix: String?) -> LayerBehavior? {
+        func value(_ prefix: String?, _ key: String) -> LuaValue? {
+            [luaConfig, document.config].lazy.compactMap { self.lookup($0, self.layerKeys(prefix, in: $0) + [key]) }.first
+        }
+        let mode = value(prefix, "mode"), timeout = value(prefix, "timeout")
+        if prefix != nil, mode == nil, timeout == nil { return nil }
+        guard (mode ?? value(nil, "mode")) == .string("persistent") else { return .once }
+        return (timeout ?? value(nil, "timeout")) == .number(0) ? .open : .pause
+    }
+
+    /// A `layers` table in init.lua replaces the one of the file.
+    func isLayerLocked(_ prefix: String?) -> Bool {
+        if prefix != nil { return lookup(luaConfig, ["commands", "layers"]) != nil || !isBareKey(prefix!) }
+        return ["mode", "timeout"].contains { lookup(luaConfig, ["commands", $0]) != nil }
+    }
+
+    func setLayer(_ prefix: String?, _ behavior: LayerBehavior?) {
+        guard !isLayerLocked(prefix) else { return }
+        let keys = layerKeys(prefix, in: document.config)
+        edit { text in
+            var text = try SettingsEditor.reset(SettingsEditor.reset(text, path: keys + ["mode"]), path: keys + ["timeout"])
+            guard let behavior else { return text }
+            text = try SettingsEditor.set(text, path: keys + ["mode"], value: .scalar(.string(behavior == .once ? "normal" : "persistent")))
+            if behavior == .once { return text }
+            let milliseconds = behavior == .open ? 0 : Int(CommandSettings().timeout * 1000)
+            return try SettingsEditor.set(text, path: keys + ["timeout"], value: .scalar(.int(milliseconds)))
+        }
+    }
 
     // MARK: Rules
 

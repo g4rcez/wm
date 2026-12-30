@@ -517,6 +517,7 @@ extension WindowManager {
         if let bad = unknownOption(flags, allowed: sub == "remember" || sub == "forget" ? ["--title"] : [], usage: "window " + sub) { return bad }
         // Needs no focused window: it is the way out when wm has lost track of them.
         if sub == "center-all" { return centerAll() }
+        if let id { adoptRealFrame(id) }
         guard let id, let managed = windows[id] else {
             guard id != nil else { return fail("there is no focused window") }
             return fail(
@@ -577,8 +578,7 @@ extension WindowManager {
             }
             setFloating(id, true)
             guard let frame = windows[id]?.floatFrame ?? currentFrame(of: id) else { return fail("this window has no frame") }
-            setFloatFrame(id, FloatGeometry.centered(frame, in: area))
-            relayout()
+            centerFloating(id, frame, in: area)
             return ok()
         case "fullscreen":
             guard !managed.isOutOfLayout else { return fail("this window is not in the layout (minimized or in native fullscreen)") }
@@ -850,6 +850,7 @@ extension WindowManager {
         var moved = 0
         for id in windows.keys.sorted() {
             guard let managed = windows[id], !managed.isOutOfLayout else { continue }
+            adoptRealFrame(id)
             setFloating(id, true)
             moveWindow(id, to: target.name)
             guard let frame = windows[id]?.floatFrame ?? currentFrame(of: id) else { continue }
@@ -1133,6 +1134,7 @@ extension WindowManager {
     }
 
     private func floatingFrame(_ id: WindowID) -> (frame: CGRect, area: CGRect)? {
+        adoptRealFrame(id)
         guard let managed = windows[id], managed.floating, !managed.isOutOfLayout, let area = floatArea(of: managed),
               let frame = managed.floatFrame ?? currentFrame(of: id) else { return nil }
         return (frame, area)

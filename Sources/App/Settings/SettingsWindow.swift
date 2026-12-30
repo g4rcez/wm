@@ -8,8 +8,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private let model: SettingsModel
     private var window: NSWindow?
 
-    init(configURL: URL, provenance: @escaping () -> ConfigProvenance, openShortcuts: @escaping () -> Void) {
-        model = SettingsModel(configURL: configURL, provenance: provenance, openShortcuts: openShortcuts)
+    init(_ context: SettingsContext) {
+        model = SettingsModel(context)
         super.init()
     }
 
@@ -21,6 +21,15 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }
+
+    /// Opens the form of a new shortcut that runs `command`.
+    func addShortcut(running command: String) {
+        show(page: .shortcuts)
+        model.shortcuts.add(action: command)
+    }
+
+    /// The key tap must not keep the keys when the window goes away during a recording.
+    func windowWillClose(_ notification: Notification) { model.shortcuts.stopRecording() }
 
     private func build() {
         let window = NSWindow(

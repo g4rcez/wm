@@ -293,7 +293,20 @@ public struct CommandSettings: Sendable, Equatable {
         case normal
         case persistent
     }
+    /// What the keys of one layer do.
+    public struct Resolved: Sendable, Equatable {
+        public var mode: Mode
+        public var timeout: Double
+        /// Only Escape or the first chord of the layer ends it.
+        public var staysOpen: Bool { mode == .persistent && timeout == 0 }
+        public init(mode: Mode, timeout: Double) {
+            self.mode = mode
+            self.timeout = timeout
+        }
+    }
+
     public var mode = Mode.normal
+    /// Seconds. 0: a persistent layer has no timeout.
     public var timeout = 0.8
     public var layers: [String: Layer] = [:]
 
@@ -306,9 +319,9 @@ public struct CommandSettings: Sendable, Equatable {
         }
     }
 
-    public func resolved(forPrefix prefix: String) -> (mode: Mode, timeout: Double) {
+    public func resolved(forPrefix prefix: String) -> Resolved {
         let layer = layers[prefix]
-        return (layer?.mode ?? mode, layer?.timeout ?? timeout)
+        return Resolved(mode: layer?.mode ?? mode, timeout: layer?.timeout ?? timeout)
     }
 
     public init() {}
@@ -503,6 +516,14 @@ public struct MenuBarSettings: Sendable, Equatable {
         case current
     }
 
+    public enum Style: String, Sendable, CaseIterable {
+        /// One picture: `T:1 2 5`.
+        case text
+        /// A pill for each workspace, with the icons of its apps. A click goes there.
+        case pills
+    }
+
+    public var style = Style.text
     public var workspaces: Workspaces = .occupied
     public var current = "{mode}:{name}"
     public var other = "{name}"

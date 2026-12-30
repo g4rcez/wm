@@ -60,14 +60,20 @@ struct SettingsView: View {
             RulesPage(model: model)
         } else if model.page == .workspaces {
             WorkspacesPage(model: model)
+        } else if model.page == .shortcuts {
+            ShortcutsPage(model: model, editor: model.shortcuts)
+        } else if model.page == .expand {
+            ExpandPage(editor: model.expand)
+        } else if model.page == .setup {
+            SetupPage(setup: model.setup)
         } else {
-            ShortcutsPage(model: model)
+            DoctorPage(doctor: model.doctor)
         }
     }
 }
 
 /// The symbol of a page, white on its color.
-private struct PageBadge: View {
+struct PageBadge: View {
     let page: SettingsPage
     let side: CGFloat
 
@@ -82,7 +88,7 @@ private struct PageBadge: View {
 }
 
 /// The large badge, the title and the summary at the top of a page.
-private struct PageHeader: View {
+struct PageHeader: View {
     let page: SettingsPage
 
     var body: some View {
@@ -480,54 +486,5 @@ private struct WorkspaceRowView: View {
             }
         }
         .disabled(disabled)
-    }
-}
-
-// MARK: Shortcuts
-
-/// The binds of shortcuts.toml. The Shortcuts window changes them: it records the keys.
-private struct ShortcutsPage: View {
-    @ObservedObject var model: SettingsModel
-
-    var body: some View {
-        Form {
-            Section { PageHeader(page: .shortcuts) }
-            Section {
-                LabeledContent {
-                    Button("Edit Shortcuts…") { model.showShortcuts() }
-                } label: {
-                    Text("shortcuts.toml")
-                    Text("The binds of init.lua are not listed here; `wm cheatsheet` shows them all.")
-                }
-                if let problem = model.shortcutsProblem {
-                    Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                } else if model.shortcuts.isEmpty {
-                    Text("No shortcuts yet").foregroundStyle(.secondary)
-                }
-                ForEach(Array(model.shortcuts.enumerated()), id: \.offset) { _, shortcut in
-                    ShortcutRow(shortcut: shortcut)
-                }
-            }
-        }
-        .formStyle(.grouped)
-    }
-}
-
-private struct ShortcutRow: View {
-    let shortcut: Shortcut
-
-    var body: some View {
-        let action = shortcut.action ?? shortcut.remap.map { "types \($0)" } ?? ""
-        LabeledContent {
-            Text(shortcut.keys)
-                .font(.callout.monospaced())
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
-        } label: {
-            Text(shortcut.description ?? action)
-            let details = [shortcut.description == nil ? "" : action, shortcut.mode == "main" ? "" : "mode \(shortcut.mode)"].filter { !$0.isEmpty }
-            if !details.isEmpty { Text(details.joined(separator: " · ")) }
-        }
     }
 }

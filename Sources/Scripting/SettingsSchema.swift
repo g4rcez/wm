@@ -150,6 +150,8 @@ public enum SettingsSchema {
             choice(look, "Overlays", "appearance.material", "Blur", "The material behind a panel; none is a flat color.", d.appearance.material),
             number(look, "Overlays", "appearance.radius", "Corner radius", "Automatic: the style decides.", AppearanceSettings.radiusRange, d.appearance.radius),
             number(look, "Overlays", "appearance.font_size", "Font size", "Automatic: the system size.", AppearanceSettings.fontSizeRange, d.appearance.fontSize),
+            choice(look, "Menu bar", "menubar.style", "Workspaces", "The names as text, or a pill for each workspace with the icons of its apps. A click on a pill goes there.", d.menuBar.style),
+            choice(look, "Menu bar", "menubar.workspaces", "Show", "Every workspace that has windows, or only the one in focus.", d.menuBar.workspaces),
             flag(look, "Focus border", "border.enabled", "Draw a border", "A ring around the focused window.", d.border.enabled),
             number(look, "Focus border", "border.width", "Width", "In points.", 0...20, Double(d.border.width)),
             number(look, "Focus border", "border.radius", "Corner radius", "In points.", 0...40, Double(d.border.radius)),

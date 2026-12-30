@@ -20,10 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowControlStarted = false
     /// macOS refused the taps although the permission is there: wm tries again, and says so once.
     private var keyTapRefused = false
-    private var setup: OnboardingWindow?
-    private var shortcutsWindow: ShortcutsWindow?
     private var settingsWindow: SettingsWindow?
-    private var doctorWindow: DoctorWindow?
     private let prefixLabel = PrefixLabel()
     /// The steps of a sequence that waits for its next key; the label lists the keys that can follow while it waits.
     private var pendingSteps: [Chord]?
@@ -40,13 +37,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu = MenuBar(
             configFolder: configURL.deletingLastPathComponent(),
             reload: { [controller] in Task.detached { _ = controller!.reload() } },
-            setup: { [weak self] in self?.showSetup() },
-            shortcuts: { [weak self] in self?.showShortcuts() },
             settings: { [weak self] in self?.showSettings() },
-            doctor: { [weak self] in self?.showDoctor() },
             templates: { [manager] in manager.templates(of: manager.focused) },
             tile: { [controller] name in Task.detached { _ = controller!.run(["layout", "tile", name]) } },
-            togglePause: { [controller] in Task.detached { _ = controller!.run(["pause", "toggle"]) } }
+            togglePause: { [controller] in Task.detached { _ = controller!.run(["pause", "toggle"]) } },
+            show: { [controller] name in Task.detached { _ = controller!.run(["workspace", name]) } },
+            duration: { [manager] in manager.settings.animations.enabled ? 0.3 : 0 }
         )
         menu.onChange = { [manager] segments in manager.menuSegments = segments }
         // While a key sequence waits for its next key: the menu bar icon and a small floating label show it.
@@ -69,8 +65,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [manager] _ in MainActor.assumeIsolated { manager.updateDisplayPause() } }
         controller.onConfigError = { [menu] message in menu?.setError(message) }
         controller.nativeMenu.setLength = { [menu] points in menu?.setLength(points) }
-        controller.onShowDoctor = { [weak self] in self?.showDoctor() }
+        controller.onShowDoctor = { [weak self] in self?.showSettings(page: .doctor) }
         controller.onShowSettings = { [weak self] name in self?.showSettings(page: name.flatMap(SettingsPage.init(name:))) }
+        controller.onNewShortcut = { [weak self] command in self?.settings().addShortcut(running: command) }
         controller.onConfigLoaded = { [weak self] in self?.settingsWindow?.configReloaded() }
         controller.showOwnMenu = { [menu] in menu?.popUp() }
         controller.onNotify = { [weak self] text, seconds in
@@ -87,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         controller.trayVisible = { [menu] in menu?.isVisible ?? false }
         controller.trayDebug = { [menu] in menu?.details ?? "" }
+        manager.onPills = { [menu] pills in menu?.setPills(pills) }
         manager.onRelayout = { [menu] workspace, layout, label in menu?.setWorkspace(workspace ?? "", layout: layout, label: label) }
         do {
             try controller.startServer()
@@ -105,55 +103,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let installWatcher = InstallWatcher { [weak self] change in self?.installChanged(change) }
         self.installWatcher = installWatcher
         installWatcher.start()
-        // wm moves no window until the user has pressed Start in the setup window, once.
+        // wm moves no window until the user has pressed Start in the Setup page, once.
         if Onboarding.isDone() {
             awaitAccessibility()
         } else {
             menu.setError("Finish the setup: wm moves no window yet")
-            showSetup()
+            showSettings(page: .setup)
         }
     }
 
-    private func showDoctor() {
-        if doctorWindow == nil { doctorWindow = DoctorWindow() }
-        doctorWindow?.show()
+    private func showSettings(page: SettingsPage? = nil) { settings().show(page: page) }
+
+    private func settings() -> SettingsWindow {
+        if let settingsWindow { return settingsWindow }
+        let window = SettingsWindow(SettingsContext(
+            configURL: defaultConfigURL(), provenance: { [controller] in controller?.provenance ?? ConfigProvenance() },
+            binds: { [controller] in controller?.bindRecords ?? [] },
+            expansions: { [controller] in (controller?.expansions ?? [], controller?.matchFiles ?? []) }, input: controller.input,
+            tapRunning: { [controller] in controller?.keyTapRunning ?? false }, start: { [weak self] in self?.finishSetup() }))
+        settingsWindow = window
+        return window
     }
 
-    private func showSettings(page: SettingsPage? = nil) {
-        if settingsWindow == nil {
-            settingsWindow = SettingsWindow(
-                configURL: defaultConfigURL(), provenance: { [controller] in controller?.provenance ?? ConfigProvenance() },
-                openShortcuts: { [weak self] in self?.showShortcuts() })
+    /// The first Start of the Setup page is the gate: wm moves no window before it.
+    private func finishSetup() {
+        do {
+            try Onboarding.markDone()
+        } catch {
+            Log.write(.error, "cannot write the setup marker: \(error)", source: "daemon")
         }
-        settingsWindow?.show(page: page)
-    }
-
-    private func showShortcuts() {
-        if shortcutsWindow == nil {
-            shortcutsWindow = ShortcutsWindow(
-                configURL: defaultConfigURL(), input: controller.input, tapRunning: { [controller] in controller?.keyTapRunning ?? false })
-        }
-        shortcutsWindow?.show()
-    }
-
-    /// The setup window. Before the first Start it is the gate; after it, the menu item opens it to look at the setup again.
-    private func showSetup() {
-        if setup == nil {
-            let configURL = defaultConfigURL()
-            setup = OnboardingWindow(configURL: configURL) { [weak self] in
-                guard let self else { return }
-                do {
-                    try Onboarding.markDone()
-                } catch {
-                    Log.write(.error, "cannot write the setup marker: \(error)", source: "daemon")
-                }
-                menu.setError(nil)
-                // A config that the window wrote may be there before the watcher sees the folder.
-                Task.detached { [controller] in _ = controller!.reload() }
-                awaitAccessibility()
-            }
-        }
-        setup?.show(gated: !Onboarding.isDone())
+        menu.setError(nil)
+        // A config that the page wrote may be there before the watcher sees the folder.
+        Task.detached { [controller] in _ = controller!.reload() }
+        awaitAccessibility()
     }
 
     /// What the label shows: a message from `wm notify`, else the sequence that waits for its next key, else the binding

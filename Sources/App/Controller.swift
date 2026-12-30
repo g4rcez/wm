@@ -25,6 +25,8 @@ final class AppController: HostBridge, @unchecked Sendable {
     /// Where each setting of the config that runs comes from, for the Settings window.
     @MainActor private(set) var provenance = ConfigProvenance()
     @MainActor var onShowSettings: ((String?) -> Void)?
+    /// Opens the form for a new shortcut that runs this command.
+    @MainActor var onNewShortcut: ((String) -> Void)?
     @MainActor var onConfigLoaded: (() -> Void)?
     /// The apps of the `launch` lists of the workspaces start once for each start of wm, with the first config.
     @MainActor private var launchedWorkspaceApps = false
@@ -116,6 +118,8 @@ final class AppController: HostBridge, @unchecked Sendable {
     @MainActor var onShowDoctor: () -> Void = {}
     @MainActor var showOwnMenu: () -> Void = {}
     @MainActor private(set) var bindRecords: [BindRecord] = []
+    @MainActor private(set) var expansions: [ExpandMatch] = []
+    @MainActor private(set) var matchFiles: [MatchFile] = []
 
     @MainActor init(manager: WindowManager, configURL: URL) {
         self.manager = manager
@@ -136,7 +140,10 @@ final class AppController: HostBridge, @unchecked Sendable {
         palette = PaletteController(
             manager: manager, reader: menuReader,
             cachedImage: { [unowned switcher = switcher!] id in switcher.cachedImage(id) },
-            run: { [unowned self] words in run(words) },
+            run: { [unowned self] words, target in run(words, target: target) },
+            openSettings: { [unowned self] command in
+                if let command { onNewShortcut?(command) } else { onShowSettings?(nil) }
+            },
             notify: { [unowned self] text in onNotify(text, 3) })
         input.palette = palette
         manager.privacy.onActive = { [unowned self] on in input.tap.setRedirecting(on) }
@@ -1147,6 +1154,8 @@ final class AppController: HostBridge, @unchecked Sendable {
         bar.configure(enabled: loaded.settings.bar.enabled, hideNative: loaded.settings.menuBar.hideNative)
         sidebar.configure()
         expander.configure(loaded.expansions)
+        expansions = loaded.expansions
+        matchFiles = loaded.matchFiles
         MenuBarSpacing.apply(loaded.settings.menuBar.compact)
         applySystemShortcuts()
         input.tap.setPointerTracking(loaded.settings.focusFollowsMouse.enabled)
