@@ -76,11 +76,11 @@ macOS keeps the Accessibility and Screen Recording grants of an app by its signa
 
 ### First run
 
-The first time wm starts, it opens a **setup window**. It moves no window until you press **Start managing windows**.
+The first time wm starts, it opens the **Setup** page of its Settings window. It moves no window until you press **Start managing windows**.
 
-- The window shows the permissions and checks them each second, so you can grant them in System Settings and come back. Start is enabled when Accessibility is granted.
+- The page shows the permissions and checks them each second, so you can grant them in System Settings and come back. Start is enabled when Accessibility is granted.
 - When you have no config, it offers a starter. Pick a preset (Omarchy is the first) and a modifier key. **Write config** saves `~/.config/wm/init.lua`.
-- Pressing Start writes `~/.local/state/wm/onboarded`. Delete the file to see the window again.
+- Pressing Start writes `~/.local/state/wm/onboarded`. Delete the file to start again. `wm settings setup` opens the page at any time.
 
 ### Permissions
 
@@ -92,7 +92,7 @@ The first time wm starts, it opens a **setup window**. It moves no window until 
 
 wm checks Accessibility for as long as it runs. When you remove it, wm stops listening for keys and gives macOS back Cmd+Tab and CapsLock; when you grant it again, wm listens again without a restart.
 
-The menu bar icon needs one more switch: System Settings > Menu Bar > "Allow in the Menu Bar" > `wm`. Its menu has **Doctor…**, which checks wm and repairs the common problems ([Troubleshooting](/docs/troubleshooting#without-a-terminal)).
+The menu bar icon needs one more switch: System Settings > Menu Bar > "Allow in the Menu Bar" > `wm`. Its menu has **Settings…**, and the **Doctor** page there checks wm and repairs the common problems ([Troubleshooting](/docs/troubleshooting#without-a-terminal)).
 
 ### Completion
 

@@ -5,6 +5,36 @@ refuses to release while `Unreleased` is empty.
 
 ## Unreleased
 
+### Added
+
+- **Layers that stay open.** `wm.commands = { mode = "persistent", timeout = 0 }`, for all layers or for one in `layers`, keeps the keys
+  after a prefix active until Escape or the prefix again. See [Sequences](https://wm.garcez.dev/docs/config#sequences).
+- **Hold a key to repeat its command in a persistent layer.** `repeating = false` on the bind runs it once per press.
+  See [Sequences](https://wm.garcez.dev/docs/config#sequences).
+- **Workspaces as pills in the menu bar of macOS.** `menubar = { style = "pills" }` shows each workspace with the icons of its apps, moves
+  when you change the workspace, and goes to the one that you click. See [Menu bar](https://wm.garcez.dev/docs/features#menu-bar).
+- **A palette with favorites, filters and actions.** It also finds the apps that do not run, and remembers what you use. Cmd-K lists what
+  a row can do, Shift-Cmd-F makes a favorite and Cmd-1 to Cmd-9 run them. New command: `palette forget`.
+  See [Palette](https://wm.garcez.dev/docs/features#palette).
+- **An editor for text expansions** in the Settings window, which saves in `match/wm.yml`.
+  See [In the Settings window](https://wm.garcez.dev/docs/expand#in-the-settings-window).
+- **An editor for shortcuts and layers** in the Settings window, which also lists the binds of `init.lua` and every command.
+  See [The Settings window](https://wm.garcez.dev/docs/config#the-settings-window).
+
+### Changed
+
+- Setup and Doctor are pages of the Settings window, and Shortcuts is edited there. The wm menu has only **Settings…** for them.
+- The palette is always dark, with the accent color of macOS. A click selects a row and a double click runs it; the pointer alone no longer
+  selects.
+
+### Fixed
+
+- `window center` centers a window that you or its app moved or resized since wm last placed it, and one whose app keeps its own size.
+  The other commands that move a floating window (`snap`, `place`, `move-to`, `move`, `resize`) start from its real place too.
+- An imported match file outside the config folder is loaded again when you save it.
+- `wm config check` and `wm doctor` say how many text expansions the config has, so a YAML file that wm does not read is easy to see.
+- `wm config show` and the Settings window know the values that `wm.commands = ...` sets.
+
 ## 1.7.0 - 2026-12-29
 
 ### Added

@@ -75,7 +75,7 @@
 ---| "window pseudo"
 ---| "workspace next" | "workspace prev" | "workspace empty" | "window send workspace next" | "window send workspace prev" | "window send workspace empty"
 ---| "layout tile" | "layout tile 2" | "layout tile 3" | "layout tile 2+1" | "layout tile 1+2" | "layout tile 4" | "layout tile 5" | "layout tile 6" | "layout tile 2/3" | "layout tile 3/4" | "layout tile 1/4" | "layout tile chain"
----| "menu" | "menu apple" | "menu wm" | "volume toggle" | "volume mute" | "volume unmute" | "palette" | "palette windows" | "palette apps" | "palette tabs" | "palette reset" | "palette commands" | "palette menu" | "palette clipboard" | "palette clear" | "palette --cmdtab" | "palette --cmdtab --reverse"
+---| "menu" | "menu apple" | "menu wm" | "volume toggle" | "volume mute" | "volume unmute" | "palette" | "palette windows" | "palette apps" | "palette tabs" | "palette reset" | "palette commands" | "palette menu" | "palette clipboard" | "palette clear" | "palette forget" | "palette --cmdtab" | "palette --cmdtab --reverse"
 ---| "switcher" | "switcher next" | "switcher prev" | "switcher commit" | "switcher cancel" | "switcher --all"
 ---| "overview" | "overview open" | "overview close" | "overview spread"
 ---| "hints" | "hints open" | "hints close"
@@ -308,7 +308,7 @@
 --- The options of a bind (third argument of `wm.bind`, or a table with the action first in `wm.mode`).
 ---@class (exact) wm.BindOptions
 ---@field description? string Text for `wm list binds` and the key panel.
----@field repeating? boolean `false`: run once per press. `true`: a bind that runs for each repeat of the held key (with a plain bind on the same chord, that one runs only on the press). Without it a held key repeats the action.
+---@field repeating? boolean `false`: run once per press. `true`: a bind that runs for each repeat of the held key (with a plain bind on the same chord, that one runs only on the press). Without it a held key repeats the action, also the last key of a sequence in a persistent layer.
 ---@field release? boolean Run when the key comes up. Not for sequences.
 ---@field long_press? boolean|number Run when the key is held (`binds.long_press_timeout`); a number is the seconds to wait for this bind, 0.1 to 3. Not for sequences.
 ---@field universal? boolean The bind works in every mode.
@@ -333,6 +333,7 @@
 --- focus while its focused window floats, `F`; `{name}` is the workspace name (cut at 7 characters), `{count}` its windows and `{layout}`
 --- its layout. For a text that you compute, call `wm.dispatch("menubar set <text>")` from a `wm.on` handler (and `menubar reset`).
 ---@class (exact) wm.MenuBarConfig
+---@field style? "text"|"pills" `text`: one text, as in `T:1 2 5`. `pills`: a pill for each workspace with the icons of its apps; a click goes there. `current`, `other`, `separator` and `modes` are for `text`. Default `text`.
 ---@field workspaces? "occupied"|"current" `occupied`: every workspace that has windows, in order (numbers first, then the other names), and the one in focus. `current`: only the one in focus. Default `occupied`.
 ---@field current? string The workspace in focus. Default `{mode}:{name}`, as in `T:1`.
 ---@field other? string Every other workspace of the list. Default `{name}`.
@@ -373,14 +374,14 @@
 ---@field templates? wm.ThemeTemplate[] Your own templates.
 
 ---@class (exact) wm.CommandsConfig
----@field mode? "normal"|"persistent" `normal`: the sequence ends after one command. `persistent`: the keys after the prefix stay active until `timeout` passes without a command. Default `normal`.
----@field timeout? number Milliseconds without a command after which a persistent sequence ends, 100 to 10000. Default 800.
+---@field mode? "normal"|"persistent" `normal`: the sequence ends after one command. `persistent`: the keys after the prefix stay active until `timeout` passes without a command, or with `timeout = 0` until Escape or the first key again. Default `normal`.
+---@field timeout? number Milliseconds without a command after which a persistent sequence ends, 100 to 10000. 0: no timeout, only Escape or the first key again ends it, and a key that is not bound does nothing. Default 800.
 ---@field layers? table<string, wm.CommandsLayer> Settings for one layer: the first chord of its sequences is the key, for example `["hyper-w"] = { mode = "persistent", timeout = 1200 }`. What a layer leaves out comes from `mode` and `timeout` above.
 
 --- What one layer does after a command (`wm.commands.layers`).
 ---@class (exact) wm.CommandsLayer
----@field mode? "normal"|"persistent" `persistent`: the keys of this layer stay active after a command, until `timeout` passes without one. Default: `wm.commands.mode`.
----@field timeout? number Milliseconds without a command after which the layer ends, 100 to 10000. Default: `wm.commands.timeout`.
+---@field mode? "normal"|"persistent" `persistent`: the keys of this layer stay active after a command, until `timeout` passes without one (0: until Escape or its first key). Default: `wm.commands.mode`.
+---@field timeout? number Milliseconds without a command after which the layer ends, 100 to 10000, or 0 for no timeout. Default: `wm.commands.timeout`.
 
 ---@class (exact) wm.SwallowConfig
 ---@field enabled? boolean A window that a program opens from a terminal takes the place of that terminal window, and the terminal comes back when it closes. Default false.
@@ -535,7 +536,7 @@
 ---@field passthrough? wm.PassthroughConfig The apps that get every key themselves, such as a virtual machine.
 ---@field palette? wm.PaletteConfig The command palette.
 ---@field theme? wm.ThemeFilesConfig The colors of `wm theme` for other apps.
----@field commands? wm.CommandsConfig What a key sequence does after a command: one command (`normal`) or many until a pause (`persistent`).
+---@field commands? wm.CommandsConfig What a key sequence does after a command: one command (`normal`) or many until a pause or Escape (`persistent`).
 
 -- wm.rule, wm.workspace ------------------------------------------------------------------------------------------
 
@@ -895,7 +896,7 @@ function wm.config(options) end
 ---@param options? wm.BindOptions
 function wm.bind(chord, action, options) end
 
---- Binds the `[[shortcut]]` entries of `shortcuts.toml`, the file next to this config that the Shortcuts window writes.
+--- Binds the `[[shortcut]]` entries of `shortcuts.toml`, the file next to this config that the Settings window writes.
 --- A `wm.bind` made after this call for the same keys replaces the shortcut (`wm doctor` warns about it): call it first to
 --- let this file win, or last to let `shortcuts.toml` win. A missing file binds nothing. Only while the config file loads.
 function wm.shortcuts() end

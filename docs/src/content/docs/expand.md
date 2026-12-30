@@ -71,9 +71,17 @@ matches:
 - It takes every `.yml` and `.yaml` file in `match/` and its subfolders. A file whose name starts with `_` loads only when another file names it in `imports`. A path in `imports` is relative to the file that has it.
 - A match has the same [keys](#match-keys) and [variables](#variables) as in Lua, except a function. `global_vars` work in every file.
 - Packages of Espanso go in `match/packages/`. `%CONFIG%`, `%PACKAGES%` and `%HOME%` work in commands, scripts and picture paths; `%CONFIG%` is the folder of `init.lua`.
-- wm loads the files again when you save them. After a change in an imported file outside the config folder, run `wm daemon reload`.
+- wm loads the files again when you save them, also an imported file outside the config folder.
+- `wm config check` and `wm doctor` say how many expansions the config has. When a file adds none, look at its place: wm does not read `~/.config/espanso`.
 - An error stops the config load and names the file, and wm keeps the config that it had. `wm config check` finds it too.
 - The options are those of [`wm.config`](#options): wm does not read the `config` folder of Espanso here.
+
+## In the Settings window
+
+The **Text Expansion** page of the [Settings window](/docs/config#the-settings-window) (`wm settings expand`) adds, changes and deletes matches without a file to edit. It lists the matches of `wm.expand` and of your other YAML files too, with a button that opens the file.
+
+- It saves in `match/wm.yml`, in the format above, and writes that file again at each change: comments in it are not kept. Your other files are never changed.
+- A match with keys that the form does not have shows **Open File** in place of the edit button.
 
 ## Move from Espanso
 

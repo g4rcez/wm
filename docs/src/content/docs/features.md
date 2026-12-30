@@ -42,7 +42,7 @@ wm.bind("alt-shift-o", "overview spread")
 
 ## Palette
 
-One text field above a list, to find windows, apps, browser tabs, wm commands and menu items.
+One text field above a list, to find windows, the apps of the Mac, browser tabs, wm commands and menu items. The panel is always dark, with the accent color of macOS.
 
 ```lua
 wm.bind("alt-p", "palette")
@@ -50,19 +50,26 @@ wm.bind("alt-p", "palette")
 
 | Input | Effect |
 | --- | --- |
-| nothing typed | the running apps, each followed by its windows |
-| text | finds windows (title, app, workspace, mark), apps and tabs; a fuzzy match is enough (`ffx` finds Firefox) |
+| nothing typed | your favorites, what ran last, and the running apps, each followed by its windows |
+| text | finds windows (title, app, workspace, mark), apps (also those that do not run), tabs and commands; a fuzzy match is enough (`ffx` finds Firefox) |
 | `>` | finds wm commands; Tab puts one in the field, then the list shows what can follow it |
 | `/` | the menu items of the app that was in front |
 | `;` | the texts that you copied, see [Clipboard history](#clipboard-history); Return pastes the text |
 | a sum | `12*1.5`, `(3+4)/2`, `2^10` or `200*10%` shows the result; Return copies it. With a decimal comma in the region of macOS, `1,5*2` works too |
-| `Up`, `Down` | move (in the app and window lists, Tab and Shift-Tab too) |
+| `Up`, `Down`, `Ctrl-K`, `Ctrl-J` | move (in the app and window lists, Tab and Shift-Tab too) |
+| `Option-Left`, `Option-Right` | the filter before or after; without text, `Left` and `Right` do it too |
 | `Return`, `Escape` | run the row, close |
+| `Cmd-K` | what else the row can do: close the window, quit the app, show it in Finder, copy, record a shortcut |
+| `Shift-Cmd-F` | make the app or the command a favorite, or remove it |
+| `Cmd-1` to `Cmd-9` | run a favorite |
+| `Cmd-,` | open the [Settings window](/docs/config#the-settings-window) |
 | `Cmd-0` | forget the moved spot |
 
+- The filters under the field (All, Apps, Windows, Tabs, Commands, Menu, Clipboard) show one kind of row.
+- The palette remembers what you run and what you typed to find it: it comes first the next time. `palette forget` forgets that, and keeps the favorites.
 - `palette commands` and `palette clipboard` start in those lists. `palette tabs` lists all tabs. `palette reset` forgets a moved spot.
 - With `switcher.thumbnails` on and Screen Recording given, the lists show a preview.
-- Rows are in sections; the list of tabs has one section for each app, and shows the host of a page. A line under the field moves while the tabs load. The mouse selects the row under it.
+- Rows are in sections; the list of tabs has one section for each app, and shows the host of a page. A line under the field moves while the tabs load. A click selects a row, and a double click runs it.
 - `appearance.animation` sets how long the panel takes to open and close; `0` turns it off. With Reduce Motion the panel only fades.
 
 **Tabs.** An app with tabs (a browser, Rex) shows its tabs, and Return focuses the tab and its window. wm reads tabs from Chromium browsers and Safari through Apple events, from Rex, and from tmux. Firefox is not read.
@@ -485,10 +492,12 @@ While the daemon runs, the menu bar icon shows the workspaces that have windows,
 - **Mode:** `T` is tiling, `S` scrolling, `M` master, `O` monocle and `G` grid. [Your own layout](/docs/layouts#your-own-layout) has the first letter of its name. `F` replaces it while the focused window floats.
 - **Order:** numbers first, from the lowest (`2` before `10`), then other names in ASCII order. The workspace in focus is always listed.
 - **Lock:** a small lock next to the icon means macOS Secure Event Input is on, usually because a password field has focus. macOS then hides the keys from every other app, so no wm bind runs until it ends. The tooltip and the menu say which app holds it, and `wm doctor` shows it. When it starts and when it ends, wm forgets held keys and half-typed key sequences, so the binds work again at once.
+- **Pills:** with `menubar.style = "pills"` each workspace is a pill with its name and the icons of its apps (4 at most, then `+2`). The pill in focus has the accent color, and the pills move when you change the workspace or open an app. A click goes to the workspace; a right click opens the wm menu. `animations.enabled = false` and Reduce Motion stop the movement.
 - Minimized windows and windows of hidden apps count. A sticky window belongs to no workspace. A special workspace is not listed.
 
 | Config key | Default | Meaning |
 | --- | --- | --- |
+| `menubar.style` | `"text"` | `"text"`: the text above. `"pills"`: a pill for each workspace, without `current`, `other`, `separator` and `modes` |
 | `menubar.workspaces` | `"occupied"` | `"occupied"`: every workspace with windows and the one in focus. `"current"`: only the one in focus |
 | `menubar.current` | `"{mode}:{name}"` | text of the workspace in focus |
 | `menubar.other` | `"{name}"` | text of every other workspace |
@@ -501,7 +510,7 @@ While the daemon runs, the menu bar icon shows the workspaces that have windows,
 
 **In a bar.** `bar:widget("indicator")` shows the same text in a bar of wm. See [Bar](/docs/bar#workspace-indicator).
 
-**With Lua.** `wm menubar set <text>` puts a text in the icon in place of the workspaces. `wm menubar reset` goes back to the automatic text. A config reload does not clear it. Build the text in a `wm.on` handler: see [Lua API](/docs/lua-api).
+**With Lua.** `wm menubar set <text>` puts a text in the icon in place of the workspaces, also of the pills. `wm menubar reset` goes back to the automatic text. A config reload does not clear it. Build the text in a `wm.on` handler: see [Lua API](/docs/lua-api).
 
 ## Status bar
 

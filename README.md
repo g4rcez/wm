@@ -92,20 +92,20 @@ that macOS does not use itself.
 ### Keys, modes and the key panel
 
 - **Chords and sequences:** `alt-h`, `cmd+ctrl-2`, and sequences such as `alt-space>h`. A sequence can stay active for
-  several commands (`wm.commands = { mode = "persistent" }`). See [Configuration](https://wm.garcez.dev/docs/config).
+  several commands (`wm.commands = { mode = "persistent" }`), and with `timeout = 0` until Escape or its first key. See [Configuration](https://wm.garcez.dev/docs/config).
 - **Binding modes:** a separate set of keys, for example a resize mode. Modes can end after one key (`once`) and go back to the
   mode before them (`mode back`).
 - **Key panel** (like which-key.nvim). It lists the keys that you can press in a mode or after a prefix,
   after a delay that you can set (1 second by default).
   See [Configuration](https://wm.garcez.dev/docs/config).
 - **Bind options:** `description`, `repeating`, `release`, `long_press` and `universal`.
-- **Shortcuts window:** the menu bar item **Shortcuts…** adds, edits and deletes binds (type the keys or record them), and
+- **Shortcut editor:** the **Shortcuts** page of the Settings window adds, edits and deletes binds (type the keys or record them), and
   saves them in `shortcuts.toml`.
-  `init.lua` loads the file with `wm.shortcuts()`, so you can use the window, Lua, or both. `wm doctor` reports errors in
+  `init.lua` loads the file with `wm.shortcuts()`, so you can use the page, Lua, or both. `wm doctor` reports errors in
   the file and binds that `init.lua` replaces. See [Configuration](https://wm.garcez.dev/docs/config).
 - **Settings window:** **Settings…** in the wm menu (or `wm settings`) changes the settings, the rules and the workspaces with
   controls and saves each change in `settings.toml`. Drag an app onto a workspace card to make a rule. A setting that
-  `init.lua` sets is locked, because `init.lua` wins. See [Configuration](https://wm.garcez.dev/docs/config).
+  `init.lua` sets is locked, because `init.lua` wins. The same window has the text expansions, the setup and the doctor. See [Configuration](https://wm.garcez.dev/docs/config).
 - **Window card:** `wm window card` (or holding `card.hold`, like `alt-shift`) dims the window under the pointer and shows its
   keys: a digit sends it to that workspace, `f` floats it, `s` makes it sticky, an arrow swaps it. See
   [Features](https://wm.garcez.dev/docs/features#window-card).
@@ -151,7 +151,7 @@ that macOS does not use itself.
 
 - **Switcher and overview:** an Alt+Tab switcher with a picture of each window, and an overview that shows every workspace as a
   small copy of its screen. You can drag a card to another workspace, and type the name of an app to open it on the workspace that you choose. `overview spread` shows all windows in one grid, with a label to type for each. See [Features](https://wm.garcez.dev/docs/features).
-- **Command palette:** one panel for windows, apps, browser tabs, tmux windows, wm commands (`>`), menu items (`/`) and copied texts (`;`, opt in). It also does sums, and
+- **Command palette:** one dark panel, with favorites, filters and actions (Cmd-K), for windows, all apps, browser tabs, tmux windows, wm commands (`>`), menu items (`/`) and copied texts (`;`, opt in). It also does sums, and
   works as a Cmd+Tab switcher. See [Features](https://wm.garcez.dev/docs/features).
 - **List picker for scripts:** `ls | wm choose` shows the lines in the panel of the palette and prints the one that you choose, as `dmenu` does. See [CLI](https://wm.garcez.dev/docs/cli#choose-from-a-list).
 - **Cheatsheet:** `wm cheatsheet [tui|gui]` lists the keys of your config in sections, with a filter, in the terminal or in a panel. `wm cheatsheet cli` prints the same keys as plain text, one per line, to use with `grep`, `less`, `more` or `cat`.
@@ -191,7 +191,7 @@ See [Layouts](https://wm.garcez.dev/docs/layouts) and [Features](https://wm.garc
 
 - **Expand what you type:** `wm.expand(";mail", "me@example.com")` in Lua, with functions, regular expressions, shell commands and
   forms, or in YAML files in the format of Espanso. `wm migrate espanso` turns your Espanso files into Lua. The
-  placeholders of Raycast (`{clipboard}`) and the snippets of VS Code (`${1:name}`) work in both. See [Text expansion](https://wm.garcez.dev/docs/expand).
+  placeholders of Raycast (`{clipboard}`) and the snippets of VS Code (`${1:name}`) work in both. The Settings window has an editor for them. See [Text expansion](https://wm.garcez.dev/docs/expand).
 
 ### Scripting and automation
 
@@ -267,7 +267,7 @@ wm daemon status   # whether it runs, the workspace, the mode, the window count
 wm daemon stop     # quits wm; hidden windows come back on screen
 wm doctor          # checks the config, the daemon and the permissions
 wm doctor fix      # repairs what it can by itself (--dry-run only says what)
-wm doctor show     # the same in a window: Doctor… in the wm menu
+wm doctor show     # the same in the Settings window
 ```
 
 ## Your first config

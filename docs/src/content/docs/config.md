@@ -47,7 +47,7 @@ To start from an example and change it in the browser, use the [Playground](/pla
 | `scrolling` | see below | |
 | `tab_indicator` | `{ enabled = true, position = "left", size = 6, spacing = 3, radius = 3, active = "#89b4fa", inactive = "#9999a599" }` | Tabs of a tabbed column (scrolling) or a [tab group](/docs/layouts#tab-groups) (tiling). `position`: left, right, top or bottom. |
 | `switcher` | `{ thumbnails = true, delay = 0.12, max_scale = 0.85 }` | |
-| `menubar` | `{ workspaces = "occupied", current = "{mode}:{name}", other = "{name}", separator = " ", modes = { tiling = "T" } }` | Menu bar icon; see [Features](/docs/features#menu-bar). `hide_native` and `compact` are for a [bar](/docs/bar#hide-the-menu-bar-of-macos). |
+| `menubar` | `{ style = "text", workspaces = "occupied", current = "{mode}:{name}", other = "{name}", separator = " ", modes = { tiling = "T" } }` | Menu bar icon; see [Features](/docs/features#menu-bar). `hide_native` and `compact` are for a [bar](/docs/bar#hide-the-menu-bar-of-macos). |
 | `bar` | `{ enabled = true }` | `enabled = false` turns the [bars](/docs/bar#turn-the-bar-off) off and keeps their config. |
 | `expand` | `{ enabled = true, backend = "auto", apps = {} }` | The options of `wm.expand`. See [Text expansion](/docs/expand#options). |
 | `prefix` | `{ menubar = true, label = { ... } }` | `menubar`: show "..." in the icon while a sequence waits. `label`: the key panel (below). |
@@ -165,18 +165,21 @@ wm workspaces launch 3 Slack com.apple.Notes
 
 ### The Settings window
 
-**Settings…** in the wm menu (⌘,), `wm settings [page]` and `wm://settings/<page>` open a window that changes the settings of `wm.config`, the window rules and the workspaces. Every change is saved at once in [`settings.toml`](#settingstoml), and wm loads it at once: there is no Save button.
+**Settings…** in the wm menu (⌘,), `wm settings [page]` and `wm://settings/<page>` open a window that changes the settings of `wm.config`, the window rules, the workspaces, the shortcuts and the text expansions. A change of a setting is saved at once in [`settings.toml`](#settingstoml), and wm loads it at once: there is no Save button. The forms for a shortcut and for an expansion have one.
 
 | Page | What it changes |
 |---|---|
 | General | Start at login, the focus (follows the mouse, wraps), pause on the laptop screen, the workspace card, the window card. |
 | Layout | The default layout, the gaps, and the options of tiling and scrolling. |
-| Appearance | The style of the panels, the focus border and the dimming. |
+| Appearance | The style of the panels, the menu bar (text or pills), the focus border and the dimming. |
 | Animations | The master switch, the frame rate, windows, workspaces and the fades of the panels. |
 | Mouse & Trackpad | The swipes, and the keys that move and resize a window with the mouse. |
 | Rules | Cards for the workspaces and for Floating: **drag an app onto a card** and its windows open there (or float). A right click on an app of a card removes the rule. Rules with a title or other matches are listed below the cards. |
 | Workspaces | The monitor, the layout, `persistent` and the apps that start with wm (`launch`) of each workspace. |
-| Shortcuts | The binds of `shortcuts.toml`, and a button that opens the Shortcuts window, which changes them. |
+| Shortcuts | Adds, changes and deletes the binds of [`shortcuts.toml`](#shortcutstoml), and lists the binds of `init.lua` and every command. **Layers** sets which [sequences](#sequences) stay open. |
+| Text Expansion | Adds, changes and deletes the matches of `match/wm.yml`, and lists those of Lua and of the other [YAML files](/docs/expand#yaml-files). |
+| Setup | The permissions, and a first config when there is none. It opens by itself the first time. |
+| Doctor | The checks of `wm doctor`, and a button that repairs what it can. |
 
 - **Search settings**, above the pages, finds a setting of any page by its name, its help or its key (`gaps.inner`). You change it there.
 - `⌘[` and `⌘]` go back and forward. `⌃Tab` and `⌃⇧Tab` go to the next and the previous page.
@@ -186,7 +189,7 @@ wm workspaces launch 3 Slack com.apple.Notes
 
 ### shortcuts.toml
 
-`shortcuts.toml` holds binds as data. The **Shortcuts…** window of the menu bar menu can add, edit and delete them (it rewrites the file and drops the comments). `wm.shortcuts()` in `init.lua` binds every entry; the starter configs have it near the top.
+`shortcuts.toml` holds binds as data. The **Shortcuts** page of the [Settings window](#the-settings-window) (`wm settings shortcuts`) can add, edit and delete them (it rewrites the file and drops the comments). `wm.shortcuts()` in `init.lua` binds every entry; the starter configs have it near the top.
 
 ```toml
 [[shortcut]]
@@ -197,7 +200,7 @@ description = "Focus left"
 
 - Each `[[shortcut]]` is one `wm.bind` (or `wm.remap`) call, with the same options (`mode`, `long_press`, `release`, `repeating`, `universal`, `hidden`). The file takes strings, booleans and numbers only.
 - An error stops the config load and names the line (`shortcuts.toml line 3: ...`).
-- In the window, type the keys or press **Record** (needs Accessibility).
+- In the form, type the keys or press **Record** (needs Accessibility).
 - When `init.lua` and the file bind the same keys, the later bind wins. With `wm.shortcuts()` at the top, `init.lua` wins. `wm doctor` lists such conflicts.
 
 ## Key binds
@@ -216,7 +219,7 @@ A chord is modifiers and a key joined by `-` or `+`: `alt-h`, `cmd+ctrl-2`.
 | Option | What it does |
 |---|---|
 | `description` | Text for `wm list binds` and the key panel. |
-| `repeating = false` | Run once per press. Without it, a held key repeats the action. |
+| `repeating = false` | Run once per press. Without it, a held key repeats the action, also in a [persistent layer](#sequences). |
 | `repeating = true` | A second bind of the same chord: it runs for each repeat while the key is held, and the plain bind runs only when the key goes down. |
 | `release = true` | Run when the key comes up. |
 | `long_press = true` | Run when the key is held for `binds.long_press_timeout` seconds. A short press runs the normal bind. |
@@ -260,7 +263,23 @@ wm.bind("alt-space>tab", "switcher")
 - In one mode, a chord cannot be a bind and also the start of a sequence, and a sequence cannot start a longer one (`a>b` and `a>b>c`). Both are config errors.
 - The macOS screenshot shortcuts (Cmd+Shift+3, 4, 5, 6) go to macOS.
 
-A sequence ends after one command. `wm.commands = { mode = "persistent", timeout = 800 }` (`mode`: `"normal"` or `"persistent"`; `timeout`: 100 to 10000 ms) keeps the keys after the prefix active until `timeout` ms pass without a command, or Escape. The first wait has no timeout. A key that is not a command of the prefix ends the sequence and goes on to the app. `layers = { ["hyper-w"] = { mode = "persistent", timeout = 500 } }` sets `mode` and `timeout` per first chord.
+A sequence ends after one command. `wm.commands = { mode = "persistent", timeout = 800 }` (`mode`: `"normal"` or `"persistent"`; `timeout`: 100 to 10000 ms, or 0) keeps the keys after the prefix active until `timeout` ms pass without a command, or Escape. The first wait has no timeout. A key that is not a command of the prefix ends the sequence and goes on to the app. `layers = { ["hyper-w"] = { mode = "persistent", timeout = 500 } }` sets `mode` and `timeout` per first chord.
+
+**Hold a key to repeat it.** In a persistent layer, a key that you hold runs its command again and again, at the key repeat speed of macOS, and the layer does not time out while the key is down. For a command that must run once, such as one that closes a window or opens an app, set `repeating = false`:
+
+```lua
+wm.bind("hyper-w>l", "resize width +50")                  -- hold l to grow the window
+wm.bind("hyper-w>q", "close", { repeating = false })      -- once per press
+```
+
+**A layer that stays open.** `timeout = 0` with `mode = "persistent"` has no timeout: only Escape, or the first key again, closes the layer. A key that the layer does not bind does nothing. For one layer or for all of them:
+
+```lua
+wm.commands = { layers = { ["hyper-w"] = { mode = "persistent", timeout = 0 } } }
+wm.commands = { mode = "persistent", timeout = 0 }
+```
+
+The first key closes the layer also when the layer binds it: after `hyper-w`, a second `hyper-w` closes it, and `w` without hyper runs `hyper-w>w`. **Layers** on the Shortcuts page of the Settings window sets the same.
 
 ### Key panel
 
