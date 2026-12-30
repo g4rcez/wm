@@ -373,7 +373,7 @@ public let commandSections: [CommandSection] = [
             example: "wm select"),
         CommandSpec(
             "palette", "[list]", "[--cmdtab] [--reverse]", "Search apps, windows, tabs, commands and menu items.",
-            details: "One text field. Without a prefix it lists the running apps with their windows, and typing also finds the tabs\nof Chromium browsers, of Rex and of tmux. `>` finds wm commands (Tab completes one, and after a command it lists\nwhat can follow) and `/` finds the menu items of the app that was in front. Up and down move, Return runs the row\nand Escape closes. `;` finds a text that you copied and pastes it (with `palette = { clipboard_history = true }`\nin the config), and a sum such as 12*1.5 shows its result, which Return copies.\nThe list to start in is windows, apps, tabs, commands, menu or clipboard. The tabs list holds the tabs of\nbrowsers, Rex and tmux, and the windows of the apps that have no tabs: a window is the tab of such an app.\n--cmdtab works like the Cmd+Tab of macOS: it lists the running apps, selects the previous one, Tab and Shift+Tab move while you hold\nthe modifier, and letting go of it switches to the app. wm swallows those keys, so the macOS switcher does not open.\n--reverse starts from the last app (bind it to cmd-shift-tab).",
+            details: "One text field over a list. It starts with your favorites, what ran last and the running apps with their windows. Typing finds\nthe windows, the apps of the Mac, the tabs of Chromium browsers, of Rex and of tmux, and the wm commands. A sum such as 12*1.5\nshows its result, which Return copies.\nThe filters under the field show one kind: a click, Option-Left and Option-Right, or the arrows without text change it.\n`>` is the filter of the commands (Tab completes one, and after a command it lists what can follow), `/` of the menu items of\nthe app that was in front, and `;` of the texts that you copied (with `palette = { clipboard_history = true }` in the config).\nUp and down (or Ctrl-J and Ctrl-K) move, Return or a double click runs the row and Escape closes. Cmd-K lists what else the row\ncan do, Shift-Cmd-F makes it a favorite, Cmd-1 to Cmd-9 run the favorites and Cmd-, opens the settings.\nThe list to start in is windows, apps, tabs, commands, menu or clipboard. The tabs list holds the tabs of\nbrowsers, Rex and tmux, and the windows of the apps that have no tabs: a window is the tab of such an app.\n--cmdtab works like the Cmd+Tab of macOS: it lists the running apps, selects the previous one, Tab and Shift+Tab move while you hold\nthe modifier, and letting go of it switches to the app. wm swallows those keys, so the macOS switcher does not open.\n--reverse starts from the last app (bind it to cmd-shift-tab).",
             example: "wm palette --cmdtab"),
         CommandSpec(
             "cheatsheet", "[tui|gui|cli]", "", "Show the keys of the config, grouped, with a filter.",
@@ -384,6 +384,10 @@ public let commandSections: [CommandSection] = [
             details: "It shows the lines in the panel of the palette, waits, and prints the line that you choose. Typing filters: the letters in order are enough. When no line matches, Return prints the text that you typed. A tab in a line starts a dimmer detail, and the whole line is printed. Blank lines are left out. The exit code is 1 when you close the panel without a choice. It takes up to 10000 lines and 1 MB, and shows the first 1000 that match. A second `choose` closes the first. It only works from the command line or a script, not from a bind, `batch` or Lua: bind `exec` with a script.",
             example: "git branch --format='%(refname:short)' | wm choose --prompt='Switch to' | xargs git switch"),
         CommandSpec("palette clear", "", "", "Forget the texts copied before."),
+        CommandSpec(
+            "palette forget", "", "", "Forget what ran in the palette.",
+            details: "The palette remembers the apps and commands that you run in it, and what you typed to find them: they are the Recent list, and\ncome first among equal matches. This forgets both. The favorites stay.",
+            example: "wm palette forget"),
         CommandSpec(
             "palette reset", "", "", "Put the palette back at its first place on the screen.",
             details: "The palette opens where you last dragged it. This forgets that spot: the palette opens centered, a little above the\nmiddle, again. Cmd-0 does the same while the palette is open.",
@@ -530,7 +534,7 @@ public let commandSections: [CommandSection] = [
     CommandSection(title: "Settings", specs: [
         CommandSpec(
             "settings", "[page]", "", "Open the Settings window.",
-            details: "The window changes the settings of wm.config, the window rules and the workspaces, and saves each change in settings.toml at once; the Settings… item of the wm menu opens it too. A setting that init.lua sets has a lock: init.lua wins. The page is general, layout, appearance, animations, mouse, rules, workspaces or shortcuts. It needs the daemon.",
+            details: "The window changes the settings of wm.config, the window rules, the workspaces, the shortcuts and the text expansions, and saves each change at once; the Settings… item of the wm menu opens it too. A setting that init.lua sets has a lock: init.lua wins. The page is general, layout, appearance, animations, mouse, rules, workspaces, shortcuts, expand, setup or doctor. It needs the daemon.",
             example: "wm settings rules"),
         CommandSpec(
             "config show", "", "[--json]", "Show the settings that init.lua and settings.toml set.",
@@ -580,8 +584,8 @@ public let commandSections: [CommandSection] = [
             details: "The `gestures` line lists the trackpad swipes that are off because macOS uses them.\nOne line for each check: ok, warn, fail or skip, and a hint when it is not ok. It exits with 1 when a check\nfailed (a warning is not a failure). It works without the daemon: the checks that need it are skipped.",
             example: "wm doctor"),
         CommandSpec(
-            "doctor show", "", "", "Open the Doctor window of wm.",
-            details: "The window shows the checks and has a button that repairs them, the same as Doctor… in the wm menu. It needs the\ndaemon: without it, run `wm doctor fix`.",
+            "doctor show", "", "", "Open the Doctor page of the Settings window.",
+            details: "The page shows the checks and has a button that repairs them, the same as `wm settings doctor`. It needs the\ndaemon: without it, run `wm doctor fix`.",
             example: "wm doctor show"),
         CommandSpec(
             "doctor fix", "", "[--dry-run] [--json] [--show]", "Repair the known problems that wm can repair by itself.",

@@ -88,7 +88,7 @@ public let commandOptions: [String: [CommandOption]] = [
     "doctor fix": [
         CommandOption("--dry-run", "Say what it would repair, and change nothing."),
         CommandOption("--json", "With --dry-run, print the checks and the repairs as JSON."),
-        CommandOption("--show", "Open the Doctor window when done, unless a permission was reset (the window uses it)."),
+        CommandOption("--show", "Open the Doctor page when done, unless a permission was reset (the page uses it)."),
     ],
     "lsp": [
         CommandOption("--write", "Save .luarc.json next to the config file."),

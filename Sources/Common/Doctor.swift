@@ -81,7 +81,7 @@ public struct NativeFacts: Codable, Equatable, Sendable {
 
 public func shortcutsCheck(fileExists: Bool, imported: Bool, count: Int, problem: String?, overrides: [String]) -> DoctorCheck {
     if let problem {
-        return DoctorCheck("shortcuts", .fail, problem, hint: "fix the line, or open Shortcuts… in the wm menu to save the file again")
+        return DoctorCheck("shortcuts", .fail, problem, hint: "fix the line, or open the file in Settings… > Shortcuts of the wm menu")
     }
     guard fileExists else { return DoctorCheck("shortcuts", .skip, "no shortcuts.toml: init.lua is the only source of binds") }
     guard imported else {
@@ -103,7 +103,7 @@ public func daemonChecks(_ facts: DoctorFacts) -> [DoctorCheck] {
     checks.append(
         facts.onboarded
             ? DoctorCheck("setup", .ok, "done")
-            : DoctorCheck("setup", .warn, "not finished: wm moves no window yet", hint: "choose Setup… in the wm menu bar menu, then press Start"))
+            : DoctorCheck("setup", .warn, "not finished: wm moves no window yet", hint: "run `wm settings setup`, then press Start"))
     checks.append(
         facts.accessibility
             ? DoctorCheck("accessibility", .ok, "granted")

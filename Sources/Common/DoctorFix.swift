@@ -63,7 +63,7 @@ public struct DoctorState: Equatable, Sendable {
     }
 }
 
-/// What `wm doctor fix --dry-run --json` prints, and what the Doctor window shows.
+/// What `wm doctor fix --dry-run --json` prints, and what the Doctor page shows.
 public struct DoctorReport: Codable, Equatable, Sendable {
     public var checks: [DoctorCheck]
     /// What `wm doctor fix` would do, one sentence each.

@@ -21,7 +21,7 @@ func diagnose() -> Diagnosis {
         switch checkConfig(at: config) {
         case .success(let result):
             summary = result
-            checks.append(DoctorCheck("config", .ok, "\(config.path) (\(result.binds) binds)"))
+            checks.append(DoctorCheck("config", .ok, "\(config.path) (\(result.counts))"))
         case .failure(let error):
             configLoads = false
             checks.append(DoctorCheck("config", .fail, error.message, hint: "fix the line, then save: wm loads the file again"))
@@ -201,13 +201,13 @@ private func resetPermissions(screenRecording: Bool) {
     print(granted ? "      granted" : "      not granted yet: wm starts managing the windows as soon as you grant it")
 }
 
-/// `wm doctor show`: asks the daemon to open its Doctor window.
+/// `wm doctor show`: asks the daemon to open its Doctor page.
 func showDoctorWindow() -> Never {
     guard let answer = try? sendRequest(ClientRequest(args: ["doctor", "show"])) else {
         die("wm does not run", hint: "run `wm doctor fix`, or `wm daemon start`")
     }
     // A daemon from before the window answers `doctor` with its facts.
-    if answer.stdout.hasPrefix("{") { die("the running wm has no Doctor window: it is older than this wm", hint: "run `wm daemon reload`") }
+    if answer.stdout.hasPrefix("{") { die("the running wm has no Doctor page: it is older than this wm", hint: "run `wm daemon reload`") }
     write(answer.stdout, to: .standardOutput)
     printError(answer.stderr)
     exit(answer.exitCode)
@@ -215,7 +215,7 @@ func showDoctorWindow() -> Never {
 
 /// `wm doctor fix`: runs the fixes one at a time, looks again after each, then prints what is left for the user.
 func doctorFix(dryRun: Bool, json: Bool, show: Bool) -> Never {
-    // The Doctor window starts this command, and a fix may quit that wm: a session of its own keeps this process running.
+    // The Doctor page starts this command, and a fix may quit that wm: a session of its own keeps this process running.
     if show {
         _ = setsid()
         signal(SIGHUP, SIG_IGN)

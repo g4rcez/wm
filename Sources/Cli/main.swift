@@ -310,7 +310,7 @@ if arguments.first == "config" {
     let url = arguments.count == 3 ? URL(fileURLWithPath: arguments[2]) : defaultConfigURL()
     switch checkConfig(at: url) {
     case .success(let summary):
-        print("ok: \(url.path) (\(summary.binds) binds)")
+        print("ok: \(url.path) (\(summary.counts))")
         for conflict in summary.overrides { print("warn: \(conflict)") }
         exit(0)
     case .failure(let error):

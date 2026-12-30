@@ -1,6 +1,6 @@
 import Foundation
 
-/// The first-run gate. wm moves no window until the user has pressed Start in the setup window, and that press leaves a marker
+/// The first-run gate. wm moves no window until the user has pressed Start in the Setup page, and that press leaves a marker
 /// file in the state folder. A marker from any version is enough: the setup is not shown again after an upgrade.
 public enum Onboarding {
     /// `$XDG_STATE_HOME/wm/onboarded`, else `~/.local/state/wm/onboarded`: next to the log and the saved state.
@@ -15,7 +15,7 @@ public enum Onboarding {
         FileManager.default.fileExists(atPath: marker.path)
     }
 
-    /// Writes the marker with the version that wrote it. Delete the file to see the setup window again.
+    /// Writes the marker with the version that wrote it. Delete the file to see the Setup page again.
     public static func markDone(marker: URL = markerURL()) throws {
         try FileManager.default.createDirectory(at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data((wmVersion + "\n").utf8).write(to: marker, options: .atomic)

@@ -159,7 +159,7 @@ struct DoctorTests {
 
         #expect(checks[0] == DoctorCheck(
             "setup", .warn, "not finished: wm moves no window yet",
-            hint: "choose Setup… in the wm menu bar menu, then press Start"))
+            hint: "run `wm settings setup`, then press Start"))
         #expect(doctorExitCode(checks) == 0)
     }
 
