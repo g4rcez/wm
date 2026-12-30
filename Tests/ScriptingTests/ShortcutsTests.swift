@@ -45,7 +45,7 @@ struct ShortcutsTests {
         ])
 
         #expect(text == """
-            # Managed by wm: the Shortcuts window rewrites this file and drops the comments.
+            # Managed by wm: the Shortcuts page rewrites this file and drops the comments.
             # init.lua loads it with wm.shortcuts(); a wm.bind in init.lua for the same keys replaces the shortcut.
 
             [[shortcut]]

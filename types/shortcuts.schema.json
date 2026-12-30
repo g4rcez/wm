@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "wm shortcuts.toml",
-  "description": "The binds that the Shortcuts window of wm manages. init.lua loads them with wm.shortcuts(). Keep it in step with Sources/Scripting/Shortcuts.swift.",
+  "description": "The binds that the Settings window of wm manages. init.lua loads them with wm.shortcuts(). Keep it in step with Sources/Scripting/Shortcuts.swift.",
   "type": "object",
   "additionalProperties": false,
   "properties": {

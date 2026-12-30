@@ -238,13 +238,16 @@ public struct LoadedConfig: Sendable {
     public var provenance = ConfigProvenance()
     /// The matches of `wm.expand`, then those of the `match` folder.
     public var expansions: [ExpandMatch] = []
+    /// The files of the `match` folder that `expansions` ends with.
+    public var matchFiles: [MatchFile] = []
     public var settings: Settings
     public var binds: [String: [Chord: BindAction]]
     public var sequences: [String: [[Chord]: BindAction]]
     public var releaseBinds: [String: [Chord: BindAction]]
     public var longPressBinds: [String: [Chord: BindAction]]
     public var holdBinds: [String: [Chord: BindAction]]
-    public var noRepeat: [String: Set<Chord>]
+    /// The steps of the binds with `repeating = false`: one chord, or a sequence.
+    public var noRepeat: [String: Set<[Chord]>]
     public var bindRecords: [BindRecord]
     public var overrides: [BindOverride]
     public var shortcutsImported: Bool
@@ -266,7 +269,7 @@ public struct LoadedConfig: Sendable {
         releaseBinds: [String: [Chord: BindAction]] = [:],
         longPressBinds: [String: [Chord: BindAction]] = [:],
         holdBinds: [String: [Chord: BindAction]] = [:],
-        noRepeat: [String: Set<Chord>] = [:],
+        noRepeat: [String: Set<[Chord]>] = [:],
         bindRecords: [BindRecord] = [],
         gestures: [Gesture] = [],
         modeOptions: [String: ModeOptions] = [:],

@@ -47,7 +47,7 @@ function wm.bind(chord, action, options)
   done(native.bind("main", chord, action, options))
 end
 
--- Binds the [[shortcut]] entries of shortcuts.toml (next to this file; the Shortcuts window writes it). A `wm.bind` made
+-- Binds the [[shortcut]] entries of shortcuts.toml (next to this file; the Shortcuts page of the Settings window writes it). A `wm.bind` made
 -- after this call for the same keys replaces the shortcut, so call it first to let the config win, or last to let the file win.
 function wm.shortcuts()
   local list, err = native.shortcuts()
@@ -371,7 +371,7 @@ final class LuaState {
     /// Chords whose entry in `binds` is the action of a `repeating = true` bind, made because no plain bind exists. A plain
     /// bind, in any order, takes its place.
     fileprivate var pressFromHold: [String: Set<Chord>] = [:]
-    fileprivate var noRepeat: [String: Set<Chord>] = [:]
+    fileprivate var noRepeat: [String: Set<[Chord]>] = [:]
     fileprivate var bindRecords: [BindRecord] = []
     fileprivate var overrides: [BindOverride] = []
     fileprivate var shortcutsImported = false
@@ -524,7 +524,8 @@ final class LuaState {
             gestures: gestures, modeOptions: modeOptions, longPressTimeouts: longPressTimeouts,
             overrides: overrides, shortcutsImported: shortcutsImported, idleThresholds: idleThresholds.sorted())
         loaded.provenance = provenance
-        loaded.expansions = expansions + (try readMatchFolder(nextTo: configURL))
+        loaded.matchFiles = try readMatchFolder(nextTo: configURL)
+        loaded.expansions = expansions + loaded.matchFiles.flatMap(\.matches)
         return loaded
     }
 
@@ -536,8 +537,10 @@ final class LuaState {
         defer { lua_settop(L, -2) }
         guard lua_type(L, -1) != LUA_TNIL else { return }
         var settings = settings
-        try applyConfig(.table(["commands": readValue(L, -1)]), to: &settings)
+        let commands = try ["commands": readValue(L, -1)]
+        try applyConfig(.table(commands), to: &settings)
         self.settings = settings
+        luaConfig = mergeConfigValues(luaConfig, commands)
     }
 
     func call(ref: Int32) {
@@ -943,13 +946,13 @@ private func nativeBind(_ L: OpaquePointer?) -> Int32 {
             if chords.count == 1 {
                 state.binds[target, default: [:]][chords[0]] = action
                 state.pressFromHold[target]?.remove(chords[0])
-                if options.repeating == false {
-                    state.noRepeat[target, default: []].insert(chords[0])
-                } else {
-                    state.noRepeat[target]?.remove(chords[0])
-                }
             } else {
                 state.sequences[target, default: [:]][chords] = action
+            }
+            if options.repeating == false {
+                state.noRepeat[target, default: []].insert(chords)
+            } else {
+                state.noRepeat[target]?.remove(chords)
             }
         case .hold:
             state.holdBinds[target, default: [:]][chords[0]] = action

@@ -78,7 +78,7 @@ public func tomlString(_ text: String) -> String {
     return result + "\""
 }
 
-func isBareKey(_ text: String) -> Bool {
+public func isBareKey(_ text: String) -> Bool {
     !text.isEmpty && text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
 }
 

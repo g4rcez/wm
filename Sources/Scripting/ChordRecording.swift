@@ -1,6 +1,6 @@
 import Foundation
 
-/// The chords that the Shortcuts window collects while the user presses keys to record a shortcut.
+/// The chords that the Shortcuts page of the Settings window collects while the user presses keys to record a shortcut.
 public struct ChordRecording: Sendable {
     public enum Outcome: Equatable, Sendable {
         /// The chord is in the recording, and more can follow.

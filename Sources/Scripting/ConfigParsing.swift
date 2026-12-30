@@ -22,7 +22,7 @@ struct Fields {
 
     private func dotted(_ key: String) -> String { (path + [key]).joined(separator: ".") }
 
-    private func wrong(_ key: String, _ expected: String) -> ConfigError {
+    func wrong(_ key: String, _ expected: String) -> ConfigError {
         ConfigError(message: "\(owner): '\(dotted(key))' must be \(expected)")
     }
 
@@ -259,6 +259,13 @@ private func applyRemovedKeys(_ value: LuaValue, owner: String, to settings: ino
     }
 }
 
+/// Seconds from the milliseconds of `timeout`. 0 is no timeout.
+private func commandTimeout(_ fields: Fields) throws -> Double? {
+    guard let milliseconds = try fields.number("timeout"), milliseconds != 0 else { return try fields.number("timeout") }
+    guard (100...10_000).contains(milliseconds) else { throw fields.wrong("timeout", "between 100 and 10000, or 0 for no timeout") }
+    return milliseconds / 1000
+}
+
 func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
     let owner = "wm.config"
     let top = try Fields(value, owner: owner, allowed: topLevelConfigKeys)
@@ -474,9 +481,10 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
         }
     }
 
-    if let menubar = try top.table("menubar", allowed: ["workspaces", "current", "other", "separator", "modes", "hide_native", "compact"]) {
+    if let menubar = try top.table("menubar", allowed: ["style", "workspaces", "current", "other", "separator", "modes", "hide_native", "compact"]) {
         if let flag = try menubar.bool("hide_native") { settings.menuBar.hideNative = flag }
         if let flag = try menubar.bool("compact") { settings.menuBar.compact = flag }
+        if let value = try menubar.choice("style", MenuBarSettings.Style.self) { settings.menuBar.style = value }
         if let value = try menubar.choice("workspaces", MenuBarSettings.Workspaces.self) { settings.menuBar.workspaces = value }
         for (key, assign) in [("current", \MenuBarSettings.current), ("other", \MenuBarSettings.other)] {
             guard let text = try menubar.string(key) else { continue }
@@ -496,7 +504,7 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
 
     if let commands = try top.table("commands", allowed: ["mode", "timeout", "layers"]) {
         if let value = try commands.choice("mode", CommandSettings.Mode.self) { settings.commands.mode = value }
-        if let milliseconds = try commands.number("timeout", min: 100, max: 10_000) { settings.commands.timeout = milliseconds / 1000 }
+        if let seconds = try commandTimeout(commands) { settings.commands.timeout = seconds }
         if case .table(let named)? = commands.values["layers"], let layers = try commands.table("layers", allowed: Array(named.keys)) {
             settings.commands.layers = [:]
             for name in named.keys.sorted() {
@@ -505,7 +513,7 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
                 guard let layer = try layers.table(name, allowed: ["mode", "timeout"]) else { continue }
                 settings.commands.layers[chord.description] = CommandSettings.Layer(
                     mode: try layer.choice("mode", CommandSettings.Mode.self),
-                    timeout: try layer.number("timeout", min: 100, max: 10_000).map { $0 / 1000 })
+                    timeout: try commandTimeout(layer))
             }
         } else if commands.values["layers"] != nil {
             _ = try commands.table("layers", allowed: [])

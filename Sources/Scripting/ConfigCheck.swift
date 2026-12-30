@@ -14,13 +14,19 @@ public final class NoopBridge: HostBridge, @unchecked Sendable {
 
 public struct ConfigSummary: Equatable, Sendable {
     public var binds: Int
+    /// The matches of `wm.expand` and of the `match` folder.
+    public var expansions = 0
     /// `init.lua` calls `wm.shortcuts()`.
     public var shortcutsImported = false
     /// Binds that replaced a bind from the other source.
     public var overrides: [BindOverride] = []
 
-    public init(binds: Int, shortcutsImported: Bool = false, overrides: [BindOverride] = []) {
+    /// `12 binds, 3 text expansions`.
+    public var counts: String { "\(binds) binds" + (expansions == 0 ? "" : ", \(expansions) text expansions") }
+
+    public init(binds: Int, expansions: Int = 0, shortcutsImported: Bool = false, overrides: [BindOverride] = []) {
         self.binds = binds
+        self.expansions = expansions
         self.shortcutsImported = shortcutsImported
         self.overrides = overrides
     }
@@ -33,7 +39,7 @@ public func checkConfig(at url: URL) -> Result<ConfigSummary, ConfigError> {
     }
     do {
         let loaded = try LuaHost(bridge: NoopBridge()).load(configURL: url)
-        return .success(ConfigSummary(binds: loaded.bindRecords.count, shortcutsImported: loaded.shortcutsImported, overrides: loaded.overrides))
+        return .success(ConfigSummary(binds: loaded.bindRecords.count, expansions: loaded.expansions.count, shortcutsImported: loaded.shortcutsImported, overrides: loaded.overrides))
     } catch let error as ConfigError {
         return .failure(error)
     } catch {

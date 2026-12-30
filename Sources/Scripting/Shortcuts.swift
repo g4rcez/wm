@@ -1,6 +1,6 @@
 import Foundation
 
-/// The file that the Shortcuts window writes and that `wm.shortcuts()` loads, next to `init.lua`.
+/// The file that the Shortcuts page writes and that `wm.shortcuts()` loads, next to `init.lua`.
 public let shortcutsFileName = "shortcuts.toml"
 
 public func shortcutsURL(for configURL: URL) -> URL {
@@ -133,7 +133,7 @@ func firstPrefixConflict(in list: [Shortcut]) -> (Int, Int)? {
     return nil
 }
 
-/// Checks every shortcut and that none is the same bind as another. The Shortcuts window calls it before a save.
+/// Checks every shortcut and that none is the same bind as another. The Shortcuts page calls it before a save.
 public func validateShortcuts(_ list: [Shortcut]) throws {
     for (index, shortcut) in list.enumerated() {
         do { try shortcut.validate() } catch { throw ConfigError(message: "shortcut \(index + 1): \(error)") }
@@ -210,7 +210,7 @@ func parseShortcuts(_ text: String) throws -> [Shortcut] {
 /// The text of `shortcuts.toml` for `list`. The key order is fixed, so a save changes only what the user changed.
 public func renderShortcuts(_ list: [Shortcut]) -> String {
     var text = """
-        # Managed by wm: the Shortcuts window rewrites this file and drops the comments.
+        # Managed by wm: the Shortcuts page rewrites this file and drops the comments.
         # init.lua loads it with wm.shortcuts(); a wm.bind in init.lua for the same keys replaces the shortcut.
 
         """

@@ -70,6 +70,7 @@ struct ConfigDir {
     @discardableResult
     func write(_ name: String, _ text: String) throws -> URL {
         let file = url.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try text.write(to: file, atomically: true, encoding: .utf8)
         return file
     }
@@ -320,7 +321,7 @@ struct LuaHostTests {
         let a = try parseChord("alt-a"), b = try parseChord("alt-b"), c = try parseChord("alt-c"), d = try parseChord("alt-d")
 
         #expect(config.binds["main"]?[a] == .command("focus left"))
-        #expect(config.noRepeat["main"] == [a])
+        #expect(config.noRepeat["main"] == [[a]])
         #expect(config.releaseBinds["main"]?[b] == .command("focus right"))
         #expect(config.binds["main"]?[b] == nil)
         #expect(config.longPressBinds["main"]?[c] == .command("focus up"))

@@ -66,9 +66,43 @@ struct SequenceConfigTests {
         """)
         let commands = config.settings.commands
 
-        #expect(commands.resolved(forPrefix: "hyper-w") == (.persistent, 1.2))
-        #expect(commands.resolved(forPrefix: "ctrl-p") == (.persistent, 0.5))
-        #expect(commands.resolved(forPrefix: "alt-space") == (.normal, 0.5))
+        #expect(commands.resolved(forPrefix: "hyper-w") == .init(mode: .persistent, timeout: 1.2))
+        #expect(commands.resolved(forPrefix: "ctrl-p") == .init(mode: .persistent, timeout: 0.5))
+        #expect(commands.resolved(forPrefix: "alt-space") == .init(mode: .normal, timeout: 0.5))
+    }
+
+    @Test func aPersistentLayerWithTheTimeoutZeroStaysOpen() throws {
+        let commands = try load("""
+        wm.commands = { mode = 'persistent', timeout = 500, layers = { ['hyper-w'] = { timeout = 0 }, ['ctrl-p'] = { mode = 'normal', timeout = 0 } } }
+        """).settings.commands
+
+        #expect(commands.resolved(forPrefix: "hyper-w").staysOpen)
+        #expect(!commands.resolved(forPrefix: "ctrl-p").staysOpen)
+        #expect(!commands.resolved(forPrefix: "alt-space").staysOpen)
+    }
+
+    /// The layer `hyper-w` with the binds `1`, `w` and `a>b`.
+    private func step(_ chord: String, after pending: [String] = ["hyper-w"], staysOpen: Bool = true) throws -> SequenceStep {
+        let binds = try [["hyper-w", "1"], ["hyper-w", "w"], ["hyper-w", "a", "b"]].map { try $0.map { try parseChord($0) } }
+        return SequenceStep.next(
+            after: try pending.map { try parseChord($0) }, chord: try parseChord(chord), staysOpen: staysOpen,
+            isBound: { binds.contains($0) }, isStart: { steps in binds.contains { $0.count > steps.count && $0.starts(with: steps) } })
+    }
+
+    @Test func aLayerThatStaysOpenEndsWithEscapeOrItsFirstChord() throws {
+        #expect(try step("esc") == .end)
+        #expect(try step("hyper-w") == .end)
+        #expect(try step("hyper-w", after: ["hyper-w", "a"]) == .end)
+        // Without hyper it is the bind of the layer.
+        #expect(try step("w") == .run([parseChord("hyper-w"), parseChord("w")]))
+        #expect(try step("x") == .ignore)
+        #expect(try step("hyper-1") == .run([parseChord("hyper-w"), parseChord("1")]))
+        #expect(try step("a") == .wait([parseChord("hyper-w"), parseChord("a")]))
+    }
+
+    @Test func anotherLayerEndsWithAnyKeyThatItDoesNotBind() throws {
+        #expect(try step("x", staysOpen: false) == .end)
+        #expect(try step("hyper-w", staysOpen: false) == .run([parseChord("hyper-w"), parseChord("w")]))
     }
 
     @Test(arguments: [
@@ -138,6 +172,17 @@ struct SequenceConfigTests {
 
     @Test func noSequencesGivesAnEmptyDictionary() throws {
         #expect(try load("wm.bind('alt-a', 'x')").sequences == [:])
+    }
+
+    @Test func aSequenceCanTurnTheRepeatsOff() throws {
+        let config = try load("""
+        wm.bind("ctrl-p>h", "focus left")
+        wm.bind("ctrl-p>q", "close", { repeating = false })
+        wm.bind("ctrl-p>z", "zen", { repeating = false })
+        wm.bind("ctrl-p>z", "focus right")
+        """)
+
+        #expect(config.noRepeat["main"] == [try parseChordSequence("ctrl-p>q")])
     }
 
     @Test func rebindingTheSameSequenceReplacesIt() throws {
