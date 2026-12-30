@@ -76,6 +76,29 @@ struct ExpandYamlTests {
         }
     }
 
+    @Test func theFilesOutsideTheConfigFolderAreKnownSoThatTheirChangesLoad() throws {
+        let other = try ConfigDir()
+        let mine = other.url.appendingPathComponent("mine.yml"), linked = other.url.appendingPathComponent("linked")
+        try other.write("mine.yml", "matches: [")
+        try FileManager.default.createDirectory(at: linked, withIntermediateDirectories: true)
+        try other.write("linked/b.yml", "matches: [{trigger: ;b, replace: b}]")
+        let match = dir.url.appendingPathComponent("match")
+        try FileManager.default.createDirectory(at: match, withIntermediateDirectories: true)
+        try dir.write("match/a.yml", "imports: ['\(mine.path)']")
+        try FileManager.default.createSymbolicLink(at: match.appendingPathComponent("linked"), withDestinationURL: linked)
+
+        let real = { (url: URL) in url.resolvingSymlinksInPath().path }
+        #expect(outsideMatchPaths(nextTo: dir.url.appendingPathComponent("init.lua"))
+            == [real(mine), real(linked), real(linked.appendingPathComponent("b.yml"))])
+    }
+
+    @Test func aMatchFolderThatIsALinkLoads() throws {
+        let other = try ConfigDir()
+        try other.write("base.yml", "matches: [{trigger: ;b, replace: b}]")
+        try FileManager.default.createSymbolicLink(at: dir.url.appendingPathComponent("match"), withDestinationURL: other.url)
+        #expect(try load([:]).expansions.map(\.name) == [";b"])
+    }
+
     @Test(arguments: [
         ("matches: [", "match/a.yml: line 1"),
         ("matches: [{trigger: ;b}]", "match/a.yml ';b': needs a 'replace'"),

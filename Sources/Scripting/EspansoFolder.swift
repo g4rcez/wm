@@ -31,11 +31,36 @@ func readEspanso(folder: URL) throws -> EspansoFolder {
 
 /// The matches of the `match` folder next to the config file: the YAML files of Espanso, read at each load. A mistake is an error, as
 /// in the other files of the config.
-func readMatchFolder(nextTo configURL: URL) throws -> [ExpandMatch] {
+public func readMatchFolder(nextTo configURL: URL) throws -> [MatchFile] {
     let folder = configURL.deletingLastPathComponent().resolvingSymlinksInPath()
     guard FileManager.default.fileExists(atPath: folder.appendingPathComponent("match").path) else { return [] }
     var reader = EspansoReader(folder: folder)
     return try reader.readMatches()
+}
+
+/// What a change outside the config folder must reload: the files that the `match` folder imports or links to, and the linked folders.
+/// The paths have no links. A file with a mistake is in the list too, so that its fix is seen.
+public func outsideMatchPaths(nextTo configURL: URL) -> Set<String> {
+    let folder = configURL.deletingLastPathComponent().resolvingSymlinksInPath()
+    var reader = EspansoReader(folder: folder)
+    let match = folder.path + "/match"
+    var paths: Set<String> = []
+    for file in reader.readPaths() + [match] {
+        let url = URL(fileURLWithPath: file), real = url.resolvingSymlinksInPath()
+        guard !real.path.hasPrefix(folder.path + "/") else { continue }
+        paths.insert(real.path)
+        // A new file in a linked folder counts. The folder of an imported file is not ours: it can be the home folder.
+        if file.hasPrefix(match + "/"), !url.deletingLastPathComponent().resolvingSymlinksInPath().path.hasPrefix(folder.path + "/") {
+            paths.insert(real.deletingLastPathComponent().path)
+        }
+    }
+    return paths
+}
+
+/// A YAML file with matches, read from the `match` folder or imported by a file there.
+public struct MatchFile: Equatable, Sendable {
+    public var path: String
+    public var matches: [ExpandMatch]
 }
 
 /// Puts `root` in the place of the names that Espanso has for its folders.
@@ -55,7 +80,7 @@ private let replacedOptions = [
 ]
 
 private struct EspansoReader {
-    private struct MatchFile {
+    private struct ParsedFile {
         var matches: [ExpandMatch] = []
         var globals: [ExpandVar] = []
         var imports: [String] = []
@@ -63,7 +88,7 @@ private struct EspansoReader {
 
     let folder: URL
     private var result = EspansoFolder()
-    private var files: [String: MatchFile] = [:]
+    private var files: [String: ParsedFile] = [:]
 
     init(folder: URL) { self.folder = folder }
 
@@ -84,11 +109,14 @@ private struct EspansoReader {
     }
 
     /// The matches alone, with whole paths. The options are those of `wm.config`, so the `config` folder is not read.
-    mutating func readMatches() throws -> [ExpandMatch] {
+    mutating func readMatches() throws -> [MatchFile] {
         addFiles(allPaths([:]))
         guard result.problems.isEmpty else { throw ConfigError(message: result.problems.joined(separator: "\n")) }
-        return result.files.flatMap(\.matches).map(placed)
+        return result.files.map { MatchFile(path: $0.path, matches: $0.matches.map(placed)) }
     }
+
+    /// Every file that `readMatches` reads.
+    mutating func readPaths() -> [String] { allPaths([:]) }
 
     private mutating func addFiles(_ paths: [String]) {
         let globals = paths.flatMap { load($0).globals }
@@ -254,11 +282,11 @@ private struct EspansoReader {
         for path in load(path).imports { visit(path, into: &order, visited: &visited) }
     }
 
-    private mutating func load(_ path: String) -> MatchFile {
+    private mutating func load(_ path: String) -> ParsedFile {
         if let known = files[path] { return known }
         let table = table(at: path)
         let label = label(path)
-        var file = MatchFile()
+        var file = ParsedFile()
         var notes: [String] = []
         func list(_ key: String) -> [LuaValue] {
             switch table[key] {
