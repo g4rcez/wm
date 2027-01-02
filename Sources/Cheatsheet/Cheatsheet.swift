@@ -182,7 +182,7 @@ func cheatCaps(_ chord: Chord) -> [CheatCap] {
     for (modifier, symbol) in [(Modifiers.hyper, "✦"), (.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")] where chord.modifiers.contains(modifier) {
         caps.append(CheatCap(symbol, isModifier: true))
     }
-    return caps + [CheatCap(keyText(chord.key))]
+    return caps + (chord.isDoubleTap ? caps : [CheatCap(keyText(chord.key))])
 }
 
 private let legendNames: [(String, String)] = [("✦", "hyper"), ("⌃", "ctrl"), ("⌥", "alt"), ("⇧", "shift"), ("⌘", "cmd")]
@@ -223,7 +223,7 @@ private func rows(of entries: [Entry]) -> [(category: String, row: CheatRow)] {
     var order: [String] = []
     var familyOf: [Int: String] = [:]
     for (index, entry) in entries.enumerated() {
-        guard let chords = entry.chords, chords.count == 1, entry.bind.trigger != .longPress else { continue }
+        guard let chords = entry.chords, chords.count == 1, !chords[0].isDoubleTap, entry.bind.trigger != .longPress else { continue }
         let words = entry.bind.command.split(separator: " ").map(String.init)
         guard let last = words.last, words.count > 1 || Int(last) != nil else { continue }
         let family: Family
@@ -336,7 +336,8 @@ public func renderPlainCheatsheet(_ sheet: Cheatsheet) -> String {
         row.steps.map { step in
             // `alt+L+H+K+J` is one row for four binds: the modifiers, then the keys that differ, as `alt+L/H/K/J`.
             let modifiers = step.filter(\.isModifier).map { names[$0.text] ?? $0.text }
-            return (modifiers + [step.filter { !$0.isModifier }.map(\.text).joined(separator: "/")]).joined(separator: "+")
+            let keys = step.filter { !$0.isModifier }.map(\.text).joined(separator: "/")
+            return (modifiers + (keys.isEmpty ? [] : [keys])).joined(separator: "+")
         }.joined(separator: " > ")
     }
     var lines: [String] = []

@@ -91,6 +91,8 @@ order: 2
   [Your own layout](/docs/layouts#your-own-layout).
 - `wm.expand(trigger, replace [, options])` puts `replace` in the place of a trigger that you type. `replace` is text or a
   function. See [Text expansion](/docs/expand).
+- `wm.bind(keys, action [, options])` takes a chord (`"alt-h"`), a [sequence](/docs/config#sequences) (`"ctrl-p>h"`) or a
+  [double tap](/docs/config#double-tap) of a modifier (`"alt-alt"`).
 - `wm.shortcuts()` binds the `[[shortcut]]` entries of `shortcuts.toml`, the file that the Shortcuts page of the Settings window writes. See
   [shortcuts.toml](/docs/config#shortcutstoml). A `wm.bind` for the same keys after the call replaces the shortcut.
 - `wm.press(key)` types a key now (`"play"`, `"cmd-shift-4"`). `wm.remap(chord, key)` makes a chord type another key. See

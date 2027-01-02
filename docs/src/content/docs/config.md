@@ -193,7 +193,7 @@ wm workspaces launch 3 Slack com.apple.Notes
 
 ```toml
 [[shortcut]]
-keys = "alt-h"                 # a chord, or a sequence: "ctrl-p>h"
+keys = "alt-h"                 # a chord, a sequence: "ctrl-p>h", or a double tap: "alt-alt"
 action = "focus left"          # a wm command; use `remap = "left"` to type a key instead
 description = "Focus left"
 ```
@@ -210,6 +210,7 @@ A chord is modifiers and a key joined by `-` or `+`: `alt-h`, `cmd+ctrl-2`.
 - Modifiers: `alt` (or `opt`), `cmd`, `ctrl`, `shift` and `hyper`.
 - Key: a letter, a digit, or one of `esc`, `space`, `tab`, `enter`, `backspace`, `left`, `right`, `up`, `down`, `minus`, `equal`, `comma`, `period`, `slash`, `backslash`, `semicolon`, `quote`, `backtick`, `leftsquarebracket`, `rightsquarebracket`, `f1` to `f20`, `home`, `end`, `pageup` and `pagedown`.
 - The last key can also be the symbol: `"cmd-shift-["` is `"cmd-shift-leftsquarebracket"`. `+` is always a separator, so type `shift-equal`.
+- The same modifier twice is a [double tap](#double-tap): `alt-alt`, `shift-shift`.
 - `wm.bind("cmd-h", "")` swallows a key. `wm list binds` (and `--json`) shows every bind.
 
 ### Bind options
@@ -230,6 +231,19 @@ A chord is modifiers and a key joined by `-` or `+`: `alt-h`, `cmd+ctrl-2`.
 `release`, `long_press` and `repeating = true` need a single chord, and `release` and `long_press` cannot be combined with each other or with `repeating`.
 
 If the macOS app switcher opens on top of yours, set `binds = { disable_system_cmd_tab = true }`. wm turns off the macOS Cmd+Tab while it runs. If wm is killed with `kill -9`, Cmd+Tab stays off until you log out.
+
+### Double tap
+
+```lua
+wm.bind("alt-alt", "palette")                -- tap Option twice; "Option+Option" is the same
+wm.bind("shift-shift>h", "focus left")       -- tap Shift twice, then h
+```
+
+- It works with `alt`, `cmd`, `ctrl` and `shift`, left or right, not with `hyper`.
+- The bind runs when the second tap comes up. A key, a click or a scroll between the taps cancels it, so typing capitals does not run it.
+- The two taps must be as quick as a double click: **Double-click speed** in the Mouse or Trackpad settings of macOS.
+- The app in front also sees the taps. An app with its own double tap (Shift twice in the JetBrains apps) runs it too.
+- `release`, `long_press` and `repeating = true` do not apply, and a double tap cannot be the target of a remap.
 
 ### Modes
 
@@ -325,7 +339,7 @@ wm.config { passthrough = {
 } }
 ```
 
-- `keep` takes single chords. A chord that starts a sequence (`alt-space` of `alt-space>h`) keeps the whole sequence. Without `keep`, you
+- `keep` takes single chords, also a double tap (`alt-alt`). A chord that starts a sequence (`alt-space` of `alt-space>h`) keeps the whole sequence. Without `keep`, you
   leave the app with the mouse or with a shortcut of macOS.
 - A panel of wm that is open (the palette, the overview) still gets its keys. Swipes and the mouse work as always.
 - CapsLock stays the hyper key when `binds.capslock` makes it one: the app gets Esc from a tap, and no other hyper chord.

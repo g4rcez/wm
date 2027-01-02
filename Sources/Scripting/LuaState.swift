@@ -902,6 +902,9 @@ private func nativeBind(_ L: OpaquePointer?) -> Int32 {
             // `repeating = true` on a single chord is a hold bind: it runs for each repeat of the held key. On a sequence it
             // stays as it always was (the option has no effect there).
             if trigger == .press, options.repeating == true, chords.count == 1 { trigger = .hold }
+            if trigger != .press, chords[0].isDoubleTap {
+                throw ConfigError(message: "mode '\(mode)': '\(text)' is a double tap; 'release', 'long_press' and 'repeating = true' need a key")
+            }
         default:
             throw ConfigError(message: "mode '\(mode)': the options for '\(text)' must be a table")
         }

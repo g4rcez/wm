@@ -94,6 +94,8 @@ that macOS does not use itself.
 
 - **Chords and sequences:** `alt-h`, `cmd+ctrl-2`, and sequences such as `alt-space>h`. A sequence can stay active for
   several commands (`wm.commands = { mode = "persistent" }`), and with `timeout = 0` until Escape or its first key. See [Configuration](https://wm.garcez.dev/docs/config).
+- **Double taps:** `alt-alt` or `shift-shift` runs a command when you tap the modifier twice.
+  See [Double tap](https://wm.garcez.dev/docs/config#double-tap).
 - **Binding modes:** a separate set of keys, for example a resize mode. Modes can end after one key (`once`) and go back to the
   mode before them (`mode back`).
 - **Key panel** (like which-key.nvim). It lists the keys that you can press in a mode or after a prefix,

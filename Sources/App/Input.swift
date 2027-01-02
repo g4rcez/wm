@@ -38,6 +38,7 @@ final class InputRouter {
     private static let titleBarPause = 0.25
     private var tracker = BindTracker()
     private var longPressTimers: [Int: Timer] = [:]
+    private var doubleTap = DoubleTap()
     /// Called with the steps pressed so far while a sequence waits for its next key (`ctrl-p`), and with `nil` when it ends.
     var onPending: (([Chord]?) -> Void)?
     /// The steps pressed so far of a sequence that is waiting for its next key.
@@ -96,6 +97,7 @@ final class InputRouter {
     func start() -> Bool {
         tap.onKey = { [unowned self] code, flags, isRepeat in
             if !isRepeat { card?.keyDown() }
+            doubleTap.cancel()
             var used = handleKey(code, flags, isRepeat: isRepeat)
             if used || overlayIsOpen {
                 expander?.reset()
@@ -118,18 +120,27 @@ final class InputRouter {
             apply(outcome.effects, flags: flags)
             return outcome.swallow
         }
-        tap.onScroll = { [unowned self] dx, dy, flags, phase in handleScroll(dx, dy, flags, phase) }
+        tap.onScroll = { [unowned self] dx, dy, flags, phase in
+            doubleTap.cancel()
+            return handleScroll(dx, dy, flags, phase)
+        }
         tap.onPointer = { [unowned self] location in manager.pointerMoved(to: location) }
         tap.onFlags = { [unowned self] flags in
             switcher?.flagsChanged(flags)
             palette?.flagsChanged(flags)
             card?.flagsChanged(flags)
+            // The double-click speed of macOS, which the user can set.
+            if let modifier = doubleTap.flagsChanged(
+                Self.modifiers(of: flags), time: ProcessInfo.processInfo.systemUptime, interval: NSEvent.doubleClickInterval) {
+                handleDoubleTap(.doubleTap(of: modifier), flags: flags)
+            }
         }
         // The key ups of the hyper key are lost while the tap is off, and a hyper key that stays down would eat every key.
         tap.onReenabled = { [unowned self] in resetHeldKeys() }
         tap.onFence = { [unowned self] in expander?.fencePassed() }
         tap.onButton = { [unowned self] isDown in manager.mouseButton(isDown: isDown) }
         tap.onMouse = { [unowned self] event in
+            doubleTap.cancel()
             if let pick = pickDone, event.kind == .down {
                 pickDone = nil
                 pickButton = event.button
@@ -240,6 +251,29 @@ final class InputRouter {
         if modeOptions[mode]?.swallow == true { return true }
         // A hyper chord that nothing uses is not typed: the keys are not for the app.
         return chord.modifiers.contains(.hyper)
+    }
+
+    /// Two taps of a modifier (`alt-alt`). The app in front has seen them: a modifier alone types nothing.
+    private func handleDoubleTap(_ chord: Chord, flags: CGEventFlags) {
+        if let capture { return capture(chord) }
+        guard !hyperDown, !overlayIsOpen, !passesThrough(chord) else { return }
+        if !pending.isEmpty {
+            // A double tap that the sequence does not know leaves it as it is.
+            let steps = pending + [chord]
+            guard sequenceAction(steps) != nil || hasSequence(in: pendingMode, startingWith: steps) || chord == pending[0] else { return }
+            _ = continueSequence(with: chord, code: -1, flags: flags)
+            // No key is down that could repeat the step.
+            heldStep = nil
+            return
+        }
+        let mode = manager.mode
+        if let action = lookup(for: chord, mode: mode).press {
+            expander?.reset()
+            perform(action, flags: flags)
+        } else if hasSequence(in: mode, startingWith: [chord]) {
+            expander?.reset()
+            beginSequence(chord, mode: mode)
+        }
     }
 
     /// Whether the key belongs to the app in front (`passthrough.apps`). The panels of wm and a sequence that waits come first.
@@ -596,6 +630,7 @@ final class InputRouter {
         hyperDown = false
         overlayHeld = []
         heldStep = nil
+        doubleTap = DoubleTap()
         expander?.reset()
         tracker.reset()
         for timer in longPressTimers.values { timer.invalidate() }

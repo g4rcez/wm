@@ -292,7 +292,7 @@ final class SettingsModel: ObservableObject {
         guard let prefix else { return ["commands"] }
         guard case .table(let named)? = lookup(table, ["commands", "layers"]) else { return ["commands", "layers", prefix] }
         // The name of a layer can be written in more than one way: `shift-alt-x` is `alt-shift-x`.
-        let name = named.keys.first { (try? parseChord($0))?.description == prefix } ?? prefix
+        let name = named.keys.first { (try? parseChord($0, allowDoubleTap: true))?.description == prefix } ?? prefix
         return ["commands", "layers", name]
     }
 

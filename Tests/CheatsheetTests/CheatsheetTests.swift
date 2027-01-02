@@ -133,6 +133,12 @@ struct CheatsheetTests {
         #expect(text.contains("# Swap left  [focus swap left]"))
     }
 
+    @Test func aDoubleTapShowsTheModifierTwice() {
+        let sheet = buildCheatsheet([bind("alt-alt", "palette")])
+        #expect(texts(sheet.pages[0].sections[0].rows[0]) == [["⌥", "⌥"]])
+        #expect(renderPlainCheatsheet(sheet).contains("alt+alt  #"))
+    }
+
     @Test func plainTextHasNoEscapeCodesAndKeepsTheLinesShort() {
         let sheet = buildCheatsheet((1...9).map { bind("hyper-\($0)", "workspace \($0)") } + [bind("alt-w", "window close", description: "Close the window")])
         let text = renderStatic(sheet, width: 80, palette: CheatPalette(enabled: false))

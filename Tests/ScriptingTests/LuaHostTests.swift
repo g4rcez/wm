@@ -338,6 +338,17 @@ struct LuaHostTests {
         })
     }
 
+    @Test func aDoubleTapIsABindAndTheStartOfASequence() throws {
+        let config = try host.load(configURL: dir.write("init.lua", """
+        wm.bind("Option+Option", "palette")
+        wm.bind("shift+shift>h", "focus left")
+        wm.config { commands = { layers = { ["shift-shift"] = { mode = "persistent" } } } }
+        """))
+        #expect(config.binds["main"]?[.doubleTap(of: .option)] == .command("palette"))
+        #expect(config.sequences["main"]?[try parseChordSequence("shift-shift>h")] == .command("focus left"))
+        #expect(config.settings.commands.layers["shift-shift"]?.mode == .persistent)
+    }
+
     @Test func aPressBindAndALongPressBindCanShareAChord() throws {
         let config = try host.load(configURL: dir.write("init.lua", """
         wm.bind("alt-a", "focus left")
@@ -406,6 +417,7 @@ struct LuaHostTests {
         ("wm.mode('back', {})", "'back' is reserved"),
         ("wm.mode('a', {}, { sticky = true })", "unknown key 'sticky'"),
         ("wm.mode('a', {}, { once = 'yes' })", "'once' must be true or false"),
+        ("wm.bind('alt-alt', 'x', { release = true })", "'alt-alt' is a double tap"),
         ("wm.bind('alt-a', 'x', { long_press = 9 })", "'long_press' for 'alt-a' must be between 0.1 and 3 seconds"),
         ("wm.bind('alt-a', 'x', { long_press = 'long' })", "'long_press' for 'alt-a' must be true, false or a number of seconds"),
     ])

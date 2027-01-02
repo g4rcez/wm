@@ -7,6 +7,8 @@ refuses to release while `Unreleased` is empty.
 
 ### Added
 
+- **Double tap a modifier to run a command:** `wm.bind("alt-alt", "palette")`, or `shift-shift`, `ctrl-ctrl` and `cmd-cmd`. It can also start a
+  sequence. See [Double tap](https://wm.garcez.dev/docs/config#double-tap).
 - **Layers that stay open.** `wm.commands = { mode = "persistent", timeout = 0 }`, for all layers or for one in `layers`, keeps the keys
   after a prefix active until Escape or the prefix again. See [Sequences](https://wm.garcez.dev/docs/config#sequences).
 - **Hold a key to repeat its command in a persistent layer.** `repeating = false` on the bind runs it once per press.
@@ -20,13 +22,13 @@ refuses to release while `Unreleased` is empty.
   See [In the Settings window](https://wm.garcez.dev/docs/expand#in-the-settings-window).
 - **An editor for shortcuts and layers** in the Settings window, which also lists the binds of `init.lua` and every command.
   See [The Settings window](https://wm.garcez.dev/docs/config#the-settings-window).
-
-### Changed
 - **Go from emulated to native workspaces with one line.** Set `workspaces = "native"`: wm makes the desktops, moves the windows of each
   workspace to its desktop and shows the workspace that you were on. It works back to `"emulated"` too, and after a restart.
   See [Change from emulated to native](https://wm.garcez.dev/docs/config#change-from-emulated-to-native).
 - **Native workspaces with a name need no `space` rule.** wm gives each one a desktop and remembers it.
   See [Native workspaces](https://wm.garcez.dev/docs/config#native-workspaces).
+
+### Changed
 
 - Setup and Doctor are pages of the Settings window, and Shortcuts is edited there. The wm menu has only **Settings…** for them.
 - The palette is always dark, with the accent color of macOS. A click selects a row and a double click runs it; the pointer alone no longer
@@ -34,8 +36,6 @@ refuses to release while `Unreleased` is empty.
 
 ### Fixed
 
-- `window center` centers a window that you or its app moved or resized since wm last placed it, and one whose app keeps its own size.
-  The other commands that move a floating window (`snap`, `place`, `move-to`, `move`, `resize`) start from its real place too.
 - **Native workspaces make their desktops on macOS 26 and older**, with the + button of Mission Control. Before, a workspace without a
   desktop was an error there.
 - Native workspaces keep their desktops when macOS rearranges them by recent use.
@@ -47,6 +47,8 @@ refuses to release while `Unreleased` is empty.
 - A second display no longer takes a workspace of another desktop when *Displays have separate Spaces* is off.
 - A switch between native workspaces is no longer dropped now and then, which left the focus behind or skipped the last of several quick
   switches.
+- `window center` centers a window that you or its app moved or resized since wm last placed it, and one whose app keeps its own size.
+  The other commands that move a floating window (`snap`, `place`, `move-to`, `move`, `resize`) start from its real place too.
 - An imported match file outside the config folder is loaded again when you save it.
 - `wm config check` and `wm doctor` say how many text expansions the config has, so a YAML file that wm does not read is easy to see.
 - `wm config show` and the Settings window know the values that `wm.commands = ...` sets.

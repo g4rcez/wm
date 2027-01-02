@@ -16,8 +16,8 @@
         "properties": {
           "keys": {
             "type": "string",
-            "description": "A chord such as \"alt-h\" or \"cmd+ctrl-2\", or a sequence of chords joined by >, such as \"ctrl-p>h\". Modifiers: alt, cmd, ctrl, shift, hyper.",
-            "examples": ["alt-h", "hyper-k", "ctrl-p>h"]
+            "description": "A chord such as \"alt-h\" or \"cmd+ctrl-2\", or a sequence of chords joined by >, such as \"ctrl-p>h\". The same modifier twice is a double tap: \"alt-alt\" (not hyper). Modifiers: alt, cmd, ctrl, shift, hyper.",
+            "examples": ["alt-h", "hyper-k", "ctrl-p>h", "alt-alt"]
           },
           "action": {
             "type": "string",

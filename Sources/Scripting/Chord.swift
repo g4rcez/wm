@@ -38,6 +38,11 @@ public struct Chord: Hashable, Sendable, CustomStringConvertible {
         self.key = key
     }
 
+    /// Two quick taps of one modifier (`alt-alt`): the key is the name of the only modifier.
+    public var isDoubleTap: Bool { modifiers.names == [key] }
+
+    public static func doubleTap(of modifier: Modifiers) -> Chord { Chord(modifiers: modifier, key: modifier.names.joined(separator: "-")) }
+
     /// The screenshot shortcuts of macOS: Cmd+Shift+3, 4, 5 or 6, also with Ctrl (the picture goes to the clipboard).
     public var isScreenshotShortcut: Bool {
         modifiers.isSuperset(of: [.command, .shift]) && !modifiers.contains(.option) && ["3", "4", "5", "6"].contains(key)
@@ -92,7 +97,8 @@ private let functionKeys: Set<String> = Set((1...20).map { "f\($0)" })
 
 /// Parses `alt-shift-h`, `cmd + ctrl - 2`, `esc`. Modifiers and key are joined by `-` or `+`; the last token is the key.
 /// `allowMedia`: the key can also be a media key such as `play`; only for keys that wm types, not for keys that it binds.
-public func parseChord(_ text: String, allowMedia: Bool = false) throws -> Chord {
+/// `allowDoubleTap`: `alt-alt` is two taps of a modifier; only for keys that it binds.
+public func parseChord(_ text: String, allowMedia: Bool = false, allowDoubleTap: Bool = false) throws -> Chord {
     func fail(_ reason: String) -> ChordError {
         ChordError(message: "invalid chord '\(text)': \(reason)")
     }
@@ -113,6 +119,10 @@ public func parseChord(_ text: String, allowMedia: Bool = false) throws -> Chord
         .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }) + (symbolKey.map { [$0] } ?? [])
     guard tokens.allSatisfy({ !$0.isEmpty }) else {
         throw fail(text.trimmingCharacters(in: .whitespaces).isEmpty ? "it is empty" : "a modifier or key name is missing")
+    }
+
+    if allowDoubleTap, tokens.count == 2, let modifier = modifierNames[tokens[0]], modifierNames[tokens[1]] == modifier {
+        return .doubleTap(of: modifier)
     }
 
     var modifiers: Modifiers = []
@@ -145,14 +155,14 @@ public func parseModifiers(_ text: String) throws -> Modifiers {
     return modifiers
 }
 
-/// Parses `ctrl-p>h` or `alt-space > t > n`: chords separated by `>`. A lone chord gives an array of 1.
+/// Parses `ctrl-p>h`, `alt-space > t > n` or `alt-alt`: chords separated by `>`. A lone chord gives an array of 1.
 public func parseChordSequence(_ text: String) throws -> [Chord] {
     let steps = text.split(separator: ">", omittingEmptySubsequences: false)
-    if steps.count == 1 { return [try parseChord(text)] }
+    if steps.count == 1 { return [try parseChord(text, allowDoubleTap: true)] }
     return try steps.map { step in
         guard !step.trimmingCharacters(in: .whitespaces).isEmpty else {
             throw ChordError(message: "invalid key sequence '\(text)': a step is empty (use chords separated by a single '>')")
         }
-        return try parseChord(String(step))
+        return try parseChord(String(step), allowDoubleTap: true)
     }
 }

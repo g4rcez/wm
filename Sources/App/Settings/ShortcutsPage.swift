@@ -133,6 +133,8 @@ final class ShortcutsEditor: ObservableObject {
 
     private func captured(_ chord: Chord) {
         guard var current = recording, let field = recordingField else { return }
+        // wm cannot type a double tap.
+        if field != .keys, chord.isDoubleTap { return }
         let outcome = current.add(chord)
         recording = current
         if outcome == .cancelled { return stopRecording() }
@@ -313,7 +315,7 @@ private struct ShortcutForm: View {
             Form {
                 Section(editor.form?.index == nil ? "New shortcut" : "Edit shortcut") {
                     HStack {
-                        TextField("Keys", text: $editor.draft.keys, prompt: Text(editor.recordingField == .keys ? "Press the keys…" : "alt-h, or a sequence: ctrl-p>h"))
+                        TextField("Keys", text: $editor.draft.keys, prompt: Text(editor.recordingField == .keys ? "Press the keys…" : "alt-h, a sequence: ctrl-p>h, or a double tap: alt-alt"))
                         record(.keys)
                     }
                     Picker("Does", selection: $editor.draft.typesKey) {

@@ -509,7 +509,7 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
             settings.commands.layers = [:]
             for name in named.keys.sorted() {
                 let chord: Chord
-                do { chord = try parseChord(name) } catch { throw ConfigError(message: "wm.commands.layers: '\(name)': \(error)") }
+                do { chord = try parseChord(name, allowDoubleTap: true) } catch { throw ConfigError(message: "wm.commands.layers: '\(name)': \(error)") }
                 guard let layer = try layers.table(name, allowed: ["mode", "timeout"]) else { continue }
                 settings.commands.layers[chord.description] = CommandSettings.Layer(
                     mode: try layer.choice("mode", CommandSettings.Mode.self),
@@ -548,7 +548,7 @@ func applyConfig(_ value: LuaValue, to settings: inout Settings) throws {
         if let apps = try passthrough.strings("apps") { settings.passthrough.apps = apps }
         if let keep = try passthrough.strings("keep") {
             settings.passthrough.keep = Set(try keep.map { text in
-                do { return try parseChord(text).description } catch { throw ConfigError(message: "wm.config: 'passthrough.keep': \(error)") }
+                do { return try parseChord(text, allowDoubleTap: true).description } catch { throw ConfigError(message: "wm.config: 'passthrough.keep': \(error)") }
             })
         }
     }

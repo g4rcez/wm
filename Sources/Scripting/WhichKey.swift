@@ -15,7 +15,7 @@ public enum WhichKey {
     /// A chord as it is drawn on its chip: modifiers as symbols, then the key as it was written (`⌥h`, `⇧y`) or its glyph
     /// (`⌘[`, `←`).
     public static func display(_ chord: Chord) -> String {
-        chord.modifiers.symbols + (glyphs[chord.key] ?? chord.key)
+        chord.modifiers.symbols + (chord.isDoubleTap ? chord.modifiers.symbols : glyphs[chord.key] ?? chord.key)
     }
 
     /// The keys of `mode` (and the universal ones) that can be pressed after the `pending` steps of a sequence (none at

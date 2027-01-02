@@ -104,6 +104,7 @@
 ---| "f11" | "f12" | "f13" | "f14" | "f15" | "f16" | "f17" | "f18" | "f19" | "f20"
 
 --- A chord such as `"alt-h"` or a key sequence such as `"ctrl-p>h"` or `"alt-space > t > n"`.
+--- The same modifier twice is a double tap: `"alt-alt"`, `"shift-shift"` (not hyper).
 --- In one mode a chord cannot be both a bind by itself and the first step of a sequence, and a sequence
 --- cannot be the start of a longer one (`a>b` and `a>b>c`).
 ---@alias wm.Chord string

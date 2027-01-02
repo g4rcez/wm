@@ -79,6 +79,9 @@ public struct Shortcut: Equatable, Sendable {
             if chords.count > 1 { throw ConfigError(message: "'\(keys)' is a key sequence; 'release' and 'long_press' need a single chord") }
             if repeating != nil { throw ConfigError(message: "'repeating' does not apply to '\(keys)': it does not run when the key goes down") }
         }
+        if trigger != .press, chords[0].isDoubleTap {
+            throw ConfigError(message: "'\(keys)' is a double tap; 'release', 'long_press' and 'repeating = true' need a key")
+        }
         if let remap {
             guard chords.count == 1, trigger == .press, repeating != true else {
                 throw ConfigError(message: "'\(keys)' is a remap: it needs a single chord that runs when the key goes down")
