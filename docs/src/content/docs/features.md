@@ -404,7 +404,7 @@ wm session delete dev
   more, and wm cannot reopen a document or a tab: that is up to the app.
 - **Events:** `session_open` (`name`, `matched`, `waiting`) and, when every window is placed or the 60 seconds end, `session_done`
   (`name`, `missing`: the bundle ids still without a window).
-- A session saved with other `workspaces` mode (emulated or native) does not open. The files are in
+- A session saved with the other `workspaces` mode (emulated or native) opens too. The files are in
   `~/.local/state/wm/sessions/` (`$XDG_STATE_HOME/wm/sessions/`).
 
 ## Swallowing

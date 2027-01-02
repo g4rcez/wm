@@ -6,6 +6,8 @@
 #include <stdint.h>
 
 AXError _AXUIElementGetWindow(AXUIElementRef element, uint32_t *identifier);
+/// The element with the id in the token (pid, 0, "coco", id). It works for a window on a desktop that does not show.
+AXUIElementRef _AXUIElementCreateWithRemoteToken(CFDataRef token) CF_RETURNS_RETAINED;
 
 typedef struct {
     int32_t id;
@@ -25,6 +27,10 @@ CGImageRef wm_capture_window(uint32_t window_id, bool full_resolution) CF_RETURN
 int32_t wm_window_space(uint32_t window_id);
 
 void wm_set_system_cmd_tab(bool enabled);
+
+/// Presses "Switch to Desktop N" of macOS (1 to 16), also when it is off in System Settings: the Dock slides straight to that
+/// desktop, past the ones between. `false` when it cannot. The key events carry the tag.
+bool wm_press_desktop_shortcut(int number, int64_t event_tag);
 
 /// Blurs what is behind the see-through pixels of a window of this process. 0 is no blur.
 void wm_set_window_blur(uint32_t window_id, int32_t radius);

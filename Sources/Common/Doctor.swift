@@ -212,7 +212,7 @@ public func nativeChecks(_ facts: NativeFacts) -> [DoctorCheck] {
                 ? DoctorCheck("desktops needed", .ok, "no desktop yet for workspace \(names): wm makes it when the workspace is shown")
                 : DoctorCheck(
                     "desktops needed", .warn, "no desktop for workspace \(names)",
-                    hint: "add desktops in Mission Control (Control-Up): this macOS does not let wm make them"))
+                    hint: "grant Accessibility to wm, so that it can make them, or add desktops in Mission Control (Control-Up)"))
     }
     checks.append(
         facts.canMoveWindows
@@ -221,14 +221,14 @@ public func nativeChecks(_ facts: NativeFacts) -> [DoctorCheck] {
     checks.append(
         facts.rearrangesSpaces
             ? DoctorCheck(
-                "desktop order", .warn, "macOS rearranges the desktops by use: workspace 2 may not stay desktop 2",
+                "desktop order", .warn, "macOS rearranges the desktops by use: workspace 2 may not be the second desktop in Mission Control",
                 hint: "turn off Automatically rearrange Spaces based on most recent use in \(mission)")
             : DoctorCheck("desktop order", .ok, "the desktops keep their order"))
     checks.append(
         facts.separateSpaces
             ? DoctorCheck("separate spaces", .ok, "each display has its own desktops")
             : DoctorCheck(
-                "separate spaces", .warn, "the displays share their desktops: wm cannot tell the displays apart",
+                "separate spaces", .warn, "the displays share their desktops: only the main display has workspaces",
                 hint: "turn on Displays have separate Spaces in \(mission), then log out"))
     return checks
 }

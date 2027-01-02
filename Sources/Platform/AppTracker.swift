@@ -132,11 +132,14 @@ public final class AppTracker {
 
     /// Windows of every watched app, read in parallel. Apps that are hidden report no windows: `hidden` holds them. `unread`
     /// holds the apps that could not be read. The windows of both are not known to be gone.
-    public func snapshot() async -> (windows: [WindowInfo], unread: Set<pid_t>, hidden: Set<pid_t>) {
+    ///
+    /// `otherDesktops`: also the windows of the desktops that do not show, once for each window.
+    public func snapshot(otherDesktops: Bool = false) async -> (windows: [WindowInfo], unread: Set<pid_t>, hidden: Set<pid_t>) {
         let hidden = hiddenProcesses()
         let active = visibleWatchers(besides: hidden)
-        return await withTaskGroup(of: (pid_t, [WindowInfo]?).self) { group in
-            for watcher in active { group.addTask { (watcher.pid, await watcher.snapshot()) } }
+        let elsewhere = otherDesktops ? windowsElsewhere() : [:]
+        let result = await withTaskGroup(of: (pid_t, [WindowInfo]?).self) { group in
+            for watcher in active { group.addTask { (watcher.pid, await watcher.snapshot(elsewhere: elsewhere[watcher.pid] ?? [])) } }
             var all: [WindowInfo] = []
             var unread: Set<pid_t> = []
             for await (pid, windows) in group {
@@ -144,6 +147,21 @@ public final class AppTracker {
             }
             return (all, unread, hidden)
         }
+        for watcher in active where !result.1.contains(watcher.pid) { sought.formUnion(elsewhere[watcher.pid] ?? []) }
+        return result
+    }
+
+    /// The windows on other desktops that wm looked for before.
+    private var sought: Set<WindowID> = []
+
+    private func windowsElsewhere() -> [pid_t: Set<WindowID>] {
+        let all = WindowList.normal()
+        sought.formIntersection(all.map(\.id))
+        var result: [pid_t: Set<WindowID>] = [:]
+        for window in all where watchers[window.pid] != nil && !sought.contains(window.id) && WindowSpace.place(of: window.id) == .elsewhere {
+            result[window.pid, default: []].insert(window.id)
+        }
+        return result
     }
 
     /// The frames of every window of the same apps as `snapshot`, with far fewer AX calls. For the mouse gesture,

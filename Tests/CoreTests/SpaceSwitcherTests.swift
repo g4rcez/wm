@@ -7,6 +7,7 @@ struct SpaceSwitcherTests {
         var spaces: [UInt64] = [10, 11, 12, 13]
         var current: UInt64 = 10
         var swipes: [(Int32, Int32)] = []
+        var jumps: [UInt64]?
         var now: UInt64 = 0
         var accept = true
         var dock: Int32? = 1
@@ -14,6 +15,10 @@ struct SpaceSwitcherTests {
         func switcher(batch: Bool) -> SpaceSwitcher {
             SpaceSwitcher(
                 currentSpace: { _ in self.current }, spaceIDs: { _ in self.spaces },
+                jump: { _, to in
+                    self.jumps?.append(to)
+                    return self.jumps != nil
+                },
                 swipe: { from, to, _ in
                     self.swipes.append((from, to))
                     return self.accept
@@ -54,6 +59,59 @@ struct SpaceSwitcherTests {
         fake.current = 12
         switcher.poll()
         #expect(landed)
+    }
+
+    @Test func aJumpGoesPastTheDesktopsBetween() {
+        let fake = Fake()
+        fake.jumps = []
+        let switcher = fake.switcher(batch: false)
+        var landed = false
+        switcher.request(13, on: "d") { landed = true }
+        #expect(fake.jumps == [13])
+        #expect(switcher.destination(on: "d") == 13)
+        fake.current = 13
+        switcher.poll()
+        #expect(landed)
+        #expect(fake.jumps == [13])
+        #expect(fake.swipes.isEmpty)
+    }
+
+    /// An app can take the shortcut for itself, and a later macOS can ignore it.
+    @Test func aJumpThatDoesNotStartBecomesSwipes() {
+        let fake = Fake()
+        fake.jumps = []
+        let switcher = fake.switcher(batch: false)
+        var covered: [Bool] = []
+        var landed = false
+        switcher.onSteps = { covered.append($1) }
+        switcher.request(12, on: "d") { landed = true }
+        fake.now = SpaceSwitcher.jumpPatience
+        switcher.poll()
+        #expect(fake.swipes.isEmpty)
+        fake.now += 1
+        switcher.poll()
+        #expect(fake.jumps == [12])
+        #expect(fake.swipes.map(\.1) == [2])
+        #expect(covered == [true])
+        fake.current = 11
+        switcher.poll()
+        fake.current = 12
+        switcher.poll()
+        #expect(landed)
+        #expect(fake.swipes.map(\.1) == [2, 3])
+        #expect(covered == [true, false])
+    }
+
+    @Test func aStepToTheNextDesktopIsNotCovered() {
+        let fake = Fake()
+        let switcher = fake.switcher(batch: false)
+        var covered: [Bool] = []
+        switcher.onSteps = { covered.append($1) }
+        switcher.request(11, on: "d")
+        fake.current = 11
+        switcher.poll()
+        #expect(covered.isEmpty)
+        #expect(!switcher.switching)
     }
 
     @Test func aNewRequestRetargetsWithoutPostingAgainWhileOneIsInFlight() {
@@ -107,6 +165,24 @@ struct SpaceSwitcherTests {
         switcher.poll()
         #expect(settled)
         #expect(!switcher.switching)
+    }
+
+    /// macOS can say for a moment that no Dock runs: the switch goes on, whenever that happens.
+    @Test func aDockThatMacOSDoesNotListForAMomentKeepsTheFlight() {
+        for missingAtPost in [true, false] {
+            let fake = Fake()
+            let switcher = fake.switcher(batch: true)
+            var landed = false
+            if missingAtPost { fake.dock = nil }
+            switcher.request(12, on: "d") { landed = true }
+            fake.dock = missingAtPost ? 1 : nil
+            switcher.poll()
+            #expect(switcher.switching)
+            fake.dock = 1
+            fake.current = 12
+            switcher.poll()
+            #expect(landed)
+        }
     }
 
     @Test func aSpaceThatIsNotOnTheDisplayFails() {

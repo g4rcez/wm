@@ -208,7 +208,7 @@ public let commandSections: [CommandSection] = [
     CommandSection(title: "Workspaces", specs: [
         CommandSpec(
             "workspace", "<name|back>", "", "Show a workspace on the focused monitor.",
-            details: "Names with a meaning: back (the previous workspace), next and prev (the workspaces in use, wrapping around)\nand empty (the lowest free number).\nWith workspaces = \"native\" this switches to the macOS desktop of the workspace, and makes the desktop first when it does not exist\n(macOS 27 or later); next and prev walk the desktops of the focused display.\nA name needs more than spaces. With a `workspaces` limit in the config, a number is 1 to that limit.\nFloating windows keep their place relative to the monitor: on another monitor they move along.",
+            details: "Names with a meaning: back (the previous workspace), next and prev (the workspaces in use, wrapping around)\nand empty (the lowest free number).\nWith workspaces = \"native\" this switches to the macOS desktop of the workspace, and makes the desktop first when it does not exist\n(before macOS 27, Mission Control shows for a moment); next and prev walk the desktops of the focused display.\nA name needs more than spaces. With a `workspaces` limit in the config, a number is 1 to that limit.\nFloating windows keep their place relative to the monitor: on another monitor they move along.",
             example: "wm workspace next"),
         CommandSpec(
             "workspace all", "<layout>", "", "Give every workspace this layout.",

@@ -495,7 +495,7 @@
 --- Every key is optional. Two `wm.config` calls merge: a key that is absent keeps its value. An unknown key is an error.
 ---@class (exact) wm.Config
 ---@field layout? wm.Layout Default layout of a workspace. Default "tiling".
----@field workspaces? wm.WorkspaceMode|integer|wm.WorkspacesConfig The mode, the limit, or both. "emulated" (default): wm hides the windows of other workspaces at a screen corner. "native": each workspace is a macOS desktop, made when the workspace is first shown (macOS 27 and later; before it the desktop must exist; see `space` of `wm.WorkspaceSpec`). A number (1 to 999) is the most workspaces there can be: a numbered workspace above it is refused, and `workspaces balance` spreads the windows over that many.
+---@field workspaces? wm.WorkspaceMode|integer|wm.WorkspacesConfig The mode, the limit, or both. "emulated" (default): wm hides the windows of other workspaces at a screen corner. "native": each workspace is a macOS desktop, made when the workspace is first used (see `space` of `wm.WorkspaceSpec`). A change of the mode moves the windows along. A number (1 to 999) is the most workspaces there can be: a numbered workspace above it is refused, and `workspaces balance` spreads the windows over that many.
 ---@field gaps? wm.Gaps
 ---@field animations? wm.Animations
 ---@field border? wm.Border
@@ -589,7 +589,7 @@
 ---@field layout_options? wm.LayoutOptions Tiling and scrolling options of this workspace only.
 ---@field on_empty? string|wm.OnEmpty A command that runs when the workspace is shown with no window on it. The window that it opens goes to this workspace.
 ---@field wallpaper? string An image (an absolute path, or `~/...`) that the monitor shows while it shows this workspace. The other workspaces keep the picture that the monitor had. See the limits in the docs: it changes the desktop of the current Space only.
----@field space? integer With `workspaces = "native"`: the number of the desktop that this workspace is (1 is the first desktop of the leftmost display). Ignored with emulated workspaces.
+---@field space? integer With `workspaces = "native"`: the number of the desktop that this workspace is (1 is the first desktop of the leftmost display). Without it wm chooses one. Ignored with emulated workspaces.
 ---@field persistent? boolean The workspace exists without windows: it shows in the menu bar and `workspace next|prev` stops there. Default false.
 ---@field launch? string[] Apps (names or bundle ids) that start when wm starts, if they do not run. The first window of each opens on this workspace, without taking the focus. It runs once for each start of wm, not at a reload.
 

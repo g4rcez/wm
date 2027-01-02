@@ -74,7 +74,8 @@ that macOS does not use itself.
 
 - **Emulated workspaces** (like AeroSpace). wm hides the windows of other workspaces, so it needs no macOS desktops. You can
   have any number of workspaces with any name.
-- **Native workspaces** (opt in with `workspaces = "native"`, like Dinky). Each workspace is a macOS desktop and SIP stays on. See
+- **Native workspaces** (opt in with `workspaces = "native"`, like Dinky). Each workspace is a macOS desktop and SIP stays on.
+  wm makes the desktops and moves your windows there when you change the mode. See
   [Native workspaces](https://wm.garcez.dev/docs/config#native-workspaces).
 - **Several monitors.** A workspace shows on one monitor at a time. Name a monitor by role (`main`, `secondary`), by number or
   by part of its name.

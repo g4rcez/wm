@@ -50,4 +50,26 @@ struct NativeSpacesTests {
         #expect(binding.workspaces(on: "a") == ["1", "2"])
         #expect(binding.workspaces(on: "b") == ["3", "web"])
     }
+
+    @Test func aNumberGetsItsOwnDesktopAndANameTheNextOne() {
+        let binding = NativeSpaceBinding(displays: [display("a", minX: 0, current: 1, [1, 2, 3])])
+        #expect(binding.number(for: "2") == 2)
+        #expect(binding.number(for: "7") == 7)
+        #expect(binding.number(for: "web") == 4)
+        // Names that are no plain number, or above what a display can have.
+        #expect(binding.number(for: "07") == 4)
+        #expect(binding.number(for: "0") == 4)
+        #expect(binding.number(for: "40") == 4)
+    }
+
+    @Test func aNumberWhoseDesktopHasANameGetsAnotherDesktop() {
+        let binding = NativeSpaceBinding(displays: [display("a", minX: 0, current: 1, [1, 2, 3])], rules: ["web": 2, "mail": 6])
+        #expect(binding.number(for: "mail") == 6)
+        #expect(binding.number(for: "2") == 7)
+    }
+
+    @Test func aRuleOfTheConfigWinsOverADesktopThatWmGave() {
+        let numbers = NativeSpaceBinding.numbers(rules: ["web": 2], given: ["web": 5, "mail": 2, "chat": 4])
+        #expect(numbers == ["web": 2, "chat": 4])
+    }
 }

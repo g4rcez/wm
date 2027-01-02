@@ -85,6 +85,16 @@ public enum WindowList {
         }
     }
 
+    /// The windows of every desktop at the level of app windows.
+    static func normal() -> [(id: WindowID, pid: pid_t)] {
+        let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.compactMap { entry in
+            guard (entry[kCGWindowLayer as String] as? Int) == 0, let id = entry[kCGWindowNumber as String] as? Int,
+                  let pid = entry[kCGWindowOwnerPID as String] as? Int else { return nil }
+            return (WindowID(id), pid_t(pid))
+        }
+    }
+
     public static func bounds(of id: WindowID) -> CGRect? {
         if hiddenLock.withLock({ hidden.contains(id) }) { return ownFrame(of: id) }
         let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(id)) as? [[String: Any]] ?? []

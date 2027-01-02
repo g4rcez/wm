@@ -41,6 +41,8 @@ struct SavedState: Codable {
     var configLayouts: [String: LayoutKind]
     var bootTime: Double?
     var monitorNames: [String: String]?
+    /// The desktops that wm gave to workspaces whose name is not their number (`workspaces = "native"`).
+    var desktops: [String: Int]? = nil
 }
 
 enum StateStore {

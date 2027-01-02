@@ -13,11 +13,17 @@ public final class SpaceSwitcher {
         var posted: UInt64?
         var postedAt: UInt64 = 0
         var dockProcess: Int32?
+        /// Where a jump started. `nil`: the last move was a swipe.
+        var jumpedFrom: UInt64?
+        /// A jump did not start: the rest of the way goes with swipes.
+        var swipesOnly = false
+        var steps = false
     }
 
     private let currentSpace: (String) -> UInt64
     private let dockProcess: () -> Int32?
     private let spaceIDs: (String) -> [UInt64]
+    private let jump: (UInt64, UInt64) -> Bool
     private let swipe: (Int32, Int32, String) -> Bool
     private let clock: () -> UInt64
     private let pollAutomatically: Bool
@@ -29,16 +35,21 @@ public final class SpaceSwitcher {
 
     public var onTarget: ((String, UInt64) -> Void)?
     public var onSettled: ((String) -> Void)?
+    /// `true`: the swipes go past other desktops now. `false`: that is over.
+    public var onSteps: ((String, Bool) -> Void)?
+    /// A jump lands in about 0.4 seconds.
+    public static let jumpPatience: UInt64 = 900_000_000
     public var log: (String) -> Void = { _ in }
 
     public init(
         currentSpace: @escaping (String) -> UInt64, spaceIDs: @escaping (String) -> [UInt64],
-        swipe: @escaping (Int32, Int32, String) -> Bool, clock: @escaping () -> UInt64 = SpaceSwitcher.uptime,
+        jump: @escaping (UInt64, UInt64) -> Bool = { _, _ in false }, swipe: @escaping (Int32, Int32, String) -> Bool, clock: @escaping () -> UInt64 = SpaceSwitcher.uptime,
         pollAutomatically: Bool = true, batchMovement: Bool, timeout: UInt64 = 2_000_000_000,
         dockProcess: @escaping () -> Int32? = { nil }
     ) {
         self.currentSpace = currentSpace
         self.spaceIDs = spaceIDs
+        self.jump = jump
         self.swipe = swipe
         self.clock = clock
         self.pollAutomatically = pollAutomatically
@@ -77,11 +88,18 @@ public final class SpaceSwitcher {
             return finish(uuid, "switch: Space \(request.target) is not on display \(uuid)")
         }
         guard from != target else { return finish(uuid, "switch: display \(uuid) reached Space \(current)", landed: true) }
-        let to = batchMovement ? target : from + (target > from ? 1 : -1)
+        // A jump shows no desktop between the two. Without it, the swipes pass over each of them.
+        let jumped = !flight.swipesOnly && jump(current, request.target)
+        let to = jumped || batchMovement ? target : from + (target > from ? 1 : -1)
         flight.posted = spaces[to]
         flight.postedAt = clock()
         flight.dockProcess = dockProcess()
+        flight.jumpedFrom = jumped ? current : nil
+        let steps = !jumped && !flight.steps && abs(target - from) > 1
+        if steps { flight.steps = true }
         flights[uuid] = flight
+        if steps { onSteps?(uuid, true) }
+        if jumped { return }
         posting = true
         let ok = swipe(Int32(from + 1), Int32(to + 1), uuid)
         posting = false
@@ -94,7 +112,8 @@ public final class SpaceSwitcher {
         for uuid in Array(flights.keys) {
             guard var flight = flights[uuid] else { continue }
             if let posted = flight.posted {
-                guard dock == flight.dockProcess, spaceIDs(uuid).contains(posted) else {
+                // macOS sometimes lists no Dock for a moment: only another process is a new Dock.
+                guard dock == nil || flight.dockProcess == nil || dock == flight.dockProcess, spaceIDs(uuid).contains(posted) else {
                     finish(uuid, "switch: the desktops changed while waiting for Space \(posted) on display \(uuid)")
                     continue
                 }
@@ -103,9 +122,18 @@ public final class SpaceSwitcher {
                 flight.posted = nil
                 flights[uuid] = flight
             }
+            if let start = flight.jumpedFrom, flight.posted != nil, flight.request != nil, currentSpace(uuid) == start,
+               clock() - flight.postedAt > Self.jumpPatience
+            {
+                log("switch: the jump did not start on display \(uuid): swiping")
+                flight.posted = nil
+                flight.swipesOnly = true
+                flights[uuid] = flight
+            }
             if flight.posted == nil {
                 if flight.request == nil {
                     flights.removeValue(forKey: uuid)
+                    if flight.steps { onSteps?(uuid, false) }
                 } else {
                     post(on: uuid)
                 }
@@ -126,6 +154,7 @@ public final class SpaceSwitcher {
     private func finish(_ uuid: String, _ message: String, landed: Bool = false) {
         guard let flight = flights.removeValue(forKey: uuid) else { return }
         log(message)
+        if flight.steps { onSteps?(uuid, false) }
         if flight.request != nil { onSettled?(uuid) }
         if landed { flight.request?.landed?() }
     }

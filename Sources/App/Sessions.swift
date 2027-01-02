@@ -122,9 +122,7 @@ extension WindowManager {
         guard file.version == SessionFile.currentVersion, saved.version == SavedState.currentVersion else {
             return fail("the session '\(name)' is from another version of wm", 1, hint: "save it again")
         }
-        guard saved.mode == settings.workspaceMode.rawValue else {
-            return fail("the session '\(name)' was saved with workspaces = \"\(saved.mode)\"", 1, hint: "save it again")
-        }
+        makeDesktops(for: Set(saved.windows.map(\.workspace)).union(saved.monitors.values))
 
         // Which monitor shows each saved workspace now: the one with the saved name, else with the saved id.
         var shown: [(workspace: String, monitor: Monitor)] = []

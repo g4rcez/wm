@@ -127,12 +127,25 @@ final class WindowManager {
     private var nativeListings: [NativeSpaces.Listing] = []
     private var placedSpace: [WindowID: UInt64] = [:]
     private var movingUntil: [WindowID: TimeInterval] = [:]
+    /// The desktops of workspaces that have no `space` rule and are not desktop N for workspace N.
+    private var givenDesktops: [String: Int] = [:]
+    /// Set while `workspaces` goes from emulated to native: what each display showed before.
+    private var movesToDesktops: [UInt32: String]?
     private lazy var switcher: SpaceSwitcher = {
         let switcher = NativeSpaces.makeSwitcher()
         switcher.log = { Log.write(.debug, $0, source: "spaces") }
         switcher.onSettled = { [weak self] _ in self?.scheduleRefresh() }
+        switcher.onSteps = { [weak self] uuid, on in
+            guard let self else { return }
+            guard on, let display = nativeListings.first(where: { $0.display.uuid == uuid })?.display.displayID else { return switchCover.hide() }
+            switchCover.show(on: display)
+        }
         return switcher
     }()
+    private let switchCover = SwitchCover()
+    private lazy var dockSwipes = DockSwipes(
+        onMove: { [weak self] forward in self?.desktopSwipeMoves(forward: forward) },
+        onEnd: { [weak self] in self?.desktopSwipeEnded() })
     var isNative: Bool { settings.workspaceMode == .native }
 
     private(set) var specials: [UInt32: String] = [:]
@@ -237,6 +250,7 @@ final class WindowManager {
     init() {
         pendingRestore = StateStore.load()
         workspaceLayouts = pendingRestore?.configLayouts ?? [:]
+        givenDesktops = pendingRestore?.desktops ?? [:]
     }
 
     func start() {
@@ -253,12 +267,15 @@ final class WindowManager {
     ) {
         let layoutChanged = new.layout != settings.layout
         let leavesNative = isNative && new.workspaceMode != .native
+        let entersNative = hasConfig && !isNative && new.workspaceMode == .native
         let previousKinds = workspaces.mapValues(\.kind)
         if leavesNative { gatherWindows() }
         if new.scriptLayouts != settings.scriptLayouts { scriptRequests.reset() }
         settings = new
         hasConfig = true
-        if let saved = pendingRestore, saved.mode != new.workspaceMode.rawValue { pendingRestore = nil }
+        dockSwipes.setEnabled(isNative)
+        if entersNative { movesToDesktops = Dictionary(uniqueKeysWithValues: monitors.map { ($0.id, $0.workspace) }) }
+        if let saved = pendingRestore, saved.mode != new.workspaceMode.rawValue { changeMode(of: saved) }
         self.rules = rules
         updateTitleWatching()
         updateBadgeWatching()
@@ -342,7 +359,7 @@ final class WindowManager {
         guard let tracker, !tracker.isPaused else { return }
         tracker.syncWatchers()
         let started = ProcessInfo.processInfo.systemUptime
-        let (infos, unread, hidden) = await tracker.snapshot()
+        let (infos, unread, hidden) = await tracker.snapshot(otherDesktops: isNative)
         // Every change reads the windows of every app: a slow read says how much that costs here, before it is made smarter.
         let took = ProcessInfo.processInfo.systemUptime - started
         if took > Self.slowSnapshot {
@@ -356,6 +373,7 @@ final class WindowManager {
         beginRebootRestore()
         reconcile(infos, unread: unread, hidden: hidden)
         finishRestore()
+        moveToDesktops()
         #if DEBUG
         checkLayoutInvariants()
         #endif
@@ -414,7 +432,7 @@ final class WindowManager {
         }
         let before = monitors
         monitors = next
-        if isNative { announceNativeChanges(from: before) }
+        if isNative, movesToDesktops == nil { announceNativeChanges(from: before) }
         announceDisplays(next)
         setSpecials(specials.filter { shown in next.contains { $0.id == shown.key } })
         if !monitors.contains(where: { $0.id == focusedMonitorID }) {
@@ -726,7 +744,10 @@ final class WindowManager {
         windows[info.id] = ManagedWindow(
             info: info, workspace: workspaceName, floating: floating, minimized: info.isMinimized, nativeFullscreen: info.isFullscreen,
             floatFrame: info.isFullscreen ? nil : placed)
-        if isNative { placedSpace[info.id] = NativeSpaces.space(of: info.id) }
+        if isNative {
+            placedSpace[info.id] = NativeSpaces.space(of: info.id)
+            if !info.isFullscreen { _ = nativeDesktop(of: workspaceName, create: true) }
+        }
         if didFirstScan, floating, !info.isMinimized, !info.isFullscreen, let placed, !sameFrame(placed, info.frame) { holdOpeningPlace(of: info.id) }
         let dynamic = dynamicRuleIndices(for: info)
         if !dynamic.isEmpty {
@@ -857,8 +878,20 @@ final class WindowManager {
         return chosen
     }
 
-    private var activeRestore: SavedState? {
-        pendingRestore.flatMap { $0.mode == settings.workspaceMode.rawValue ? $0 : nil }
+    private var activeRestore: SavedState? { hasConfig ? pendingRestore : nil }
+
+    /// The config changed `workspaces` while wm was not running: the saved windows keep their workspaces in the new mode.
+    private func changeMode(of saved: SavedState) {
+        pendingRestore?.mode = settings.workspaceMode.rawValue
+        if isNative {
+            let shown = saved.monitors.compactMap { key, name in UInt32(key).map { ($0, name) } }
+            movesToDesktops = Dictionary(uniqueKeysWithValues: shown)
+        } else if StateStore.isSameBoot(saved.bootTime), let main = NativeSpaces.listings().first(where: { $0.display.displayID == CGMainDisplayID() }) {
+            // An app does not list its windows of another desktop, so they come here before the first read.
+            let ids = saved.windows.map(\.id).filter { id in NativeSpaces.space(of: id).map { $0 != main.display.current } == true }
+            guard !ids.isEmpty, NativeSpaces.move(ids, to: main.display.current) else { return }
+            for _ in 0..<50 where ids.contains(where: { NativeSpaces.space(of: $0) != main.display.current }) { usleep(20_000) }
+        }
     }
 
     private func restoredWorkspace(of display: UInt32, name: String, taken: [String]) -> String? {
@@ -991,7 +1024,7 @@ final class WindowManager {
 
     private func finishRestore() {
         guard let saved = pendingRestore else { return }
-        guard saved.mode == settings.workspaceMode.rawValue else { return }
+        guard hasConfig else { return }
         pendingRestore = nil
         // A swallowed terminal stays parked behind its program, when both came back; else it is a window like any other.
         for id in adopted {
@@ -1048,7 +1081,8 @@ final class WindowManager {
             monitors: Dictionary(uniqueKeysWithValues: monitors.map { (String($0.id), $0.workspace) }),
             configLayouts: workspaceLayouts,
             bootTime: StateStore.bootTime(),
-            monitorNames: Dictionary(uniqueKeysWithValues: monitors.map { (String($0.id), $0.name) }))
+            monitorNames: Dictionary(uniqueKeysWithValues: monitors.map { (String($0.id), $0.name) }),
+            desktops: givenDesktops.isEmpty ? nil : givenDesktops)
     }
 
     func saveState() {
@@ -2057,11 +2091,13 @@ final class WindowManager {
         guard isNative else { return }
         let listings = NativeSpaces.listings()
         nativeListings = listings
-        nativeBinding = NativeSpaceBinding(displays: listings.map(\.display), rules: workspaceRules.compactMapValues(\.space))
+        nativeBinding = NativeSpaceBinding(displays: listings.map(\.display), rules: NativeSpaceBinding.numbers(rules: workspaceRules.compactMapValues(\.space), given: givenDesktops))
     }
 
     private func nativeWorkspace(onDisplay id: UInt32) -> String? {
-        guard isNative, let listing = nativeListings.first(where: { $0.display.displayID == id }) else { return nil }
+        guard isNative, !nativeListings.isEmpty else { return nil }
+        // The displays share their desktops: this one has none of its own, and no workspace can show on it alone.
+        guard let listing = nativeListings.first(where: { $0.display.displayID == id }) else { return "space:display-\(id)" }
         let space = switcher.destination(on: listing.display.uuid) ?? listing.display.current
         return nativeBinding.workspace(of: space) ?? "space:\(space)"
     }
@@ -2073,45 +2109,75 @@ final class WindowManager {
 
     func nativeDesktop(of name: String, create: Bool = false) -> NativeSpaceBinding.Desktop? {
         refreshNative()
-        if nativeBinding.desktop(of: name) == nil, create, let needed = desktopNumber(of: name) { ensureDesktops(upTo: needed) }
+        if create, nativeBinding.desktop(of: name) == nil, !SpecialWorkspace.isSpecial(name), !name.hasPrefix("space:"), !nativeBinding.displays.isEmpty {
+            let number = nativeBinding.number(for: name)
+            if String(number) != name, workspaceRules[name]?.space == nil { givenDesktops[name] = number }
+            ensureDesktops(upTo: number)
+            refreshNative()
+            if nativeBinding.desktop(of: name) == nil { givenDesktops[name] = nil }
+        }
         return nativeBinding.desktop(of: name)
-    }
-
-    private func desktopNumber(of name: String) -> Int? {
-        if let space = workspaceRules[name]?.space { return space }
-        return Int(name).flatMap { $0 >= 1 ? $0 : nil }
     }
 
     @discardableResult
     private func ensureDesktops(upTo count: Int) -> Bool {
         guard isNative, NativeSpaces.canCreate else { return false }
         while nativeBinding.count < count {
-            guard let last = nativeBinding.displays.last, let made = NativeSpaces.create(on: last.uuid) else { return false }
             let before = nativeBinding.count
+            guard let last = nativeBinding.displays.last, last.spaces.count + count - before <= NativeSpaceBinding.desktopsPerDisplay else { return false }
+            _ = NativeSpaces.create(count - before, on: last)
             for _ in 0..<50 {
                 refreshNative()
                 if nativeBinding.count > before { break }
                 usleep(20_000)
             }
             guard nativeBinding.count > before else {
-                Log.write(.warn, "desktop \(made) was made, and macOS has not listed it", source: "spaces")
+                Log.write(.warn, "macOS did not make desktop \(before + 1)", source: "spaces")
                 return false
             }
-            Log.write(.info, "made desktop \(nativeBinding.count) (Space \(made))", source: "spaces")
+            Log.write(.info, "made the desktops \(before + 1) to \(nativeBinding.count)", source: "spaces")
         }
         return true
+    }
+
+    /// Makes the missing desktops of the workspaces. Numbers go first: a name takes a desktop after them.
+    func makeDesktops(for names: Set<String>) {
+        guard isNative else { return }
+        refreshNative()
+        let ordered = RelativeWorkspace.ordered(names)
+        // All the numbers in one step, so that Mission Control shows once.
+        let numbers = ordered.filter { String(nativeBinding.number(for: $0)) == $0 }.compactMap(Int.init)
+        if let highest = numbers.max() { ensureDesktops(upTo: highest) }
+        for name in ordered { _ = nativeDesktop(of: name, create: true) }
+    }
+
+    /// The change from emulated to native workspaces: each workspace with windows gets a desktop, the relayout moves the windows
+    /// there, and the workspace that was shown shows again. A window whose workspace gets no desktop joins the one it is on.
+    private func moveToDesktops() {
+        guard isNative, let shown = movesToDesktops, !nativeBinding.displays.isEmpty else { return }
+        makeDesktops(for: Set(windows.values.map(\.workspace)).union(shown.values).union(restoring?.waiting.values.map(\.workspace) ?? []))
+        movesToDesktops = nil
+        for space in workspaces.values {
+            guard let desktop = nativeBinding.desktop(of: space.name), let old = space.shownArea,
+                  let new = monitors.first(where: { $0.id == desktop.displayID })?.workArea, old != new else { continue }
+            relocateFloats(of: space.name, from: old, to: new)
+        }
+        for id in windows.keys { nativeObserve(id) }
+        // The focused display last: it wins when two workspaces share a display now.
+        let focusedDisplay = focusedMonitorID
+        for (_, name) in shown.sorted(by: { ($0.key == focusedDisplay ? 1 : 0, $0.key) < ($1.key == focusedDisplay ? 1 : 0, $1.key) }) where nativeBinding.desktop(of: name) != nil {
+            showNativeWorkspace(name)
+        }
+        Log.write(.info, "moved \(windows.count) windows to \(nativeBinding.count) desktops", source: "spaces")
     }
 
     func nativeProblem(for name: String) -> String? {
         guard isNative, !SpecialWorkspace.isSpecial(name) else { return nil }
         guard NativeSpaces.canList else { return "workspaces = \"native\" needs SkyLight, and this macOS does not give the desktops" }
         guard nativeDesktop(of: name, create: true) != nil else {
-            if desktopNumber(of: name) == nil {
-                return "workspace \(name) has no desktop: give it one with `wm.workspace(\"\(name)\", { space = N })`"
-            }
             return NativeSpaces.canCreate
-                ? "workspace \(name) has no desktop, and macOS did not make one: add it in Mission Control"
-                : "workspace \(name) has no desktop: add one in Mission Control (macOS before 27 does not let wm make desktops)"
+                ? "workspace \(name) has no desktop, and macOS did not make one (a display has at most \(NativeSpaceBinding.desktopsPerDisplay)): add it in Mission Control"
+                : "workspace \(name) has no desktop: grant Accessibility to wm, or add one in Mission Control"
         }
         return nil
     }
@@ -2172,6 +2238,7 @@ final class WindowManager {
             events.emit("workspace_changed", ["workspace": .string(name), "previous": .string(old), "monitor": .number(Double(monitorID))])
         }
         syncNativeWindows()
+        if old != name { tuckSlivers(from: old, to: name, on: monitors[index]) }
         let target = workspace(name)
         let arrived: () -> Void = { [weak self] in
             guard let self else { return }
@@ -2192,6 +2259,52 @@ final class WindowManager {
             arrived()
         } else {
             publishStatus()
+        }
+    }
+
+    /// The slide of macOS moves a whole desktop, with the columns that wait past its side edges: they would cross the screen. They
+    /// go to the edge that stays out of view, and the relayout after the slide puts them back.
+    private func tuckSlivers(from old: String, to name: String, on monitor: Monitor) {
+        guard let listing = nativeListings.first(where: { $0.display.displayID == monitor.id }),
+              let start = listing.allSpaces.firstIndex(of: listing.display.current),
+              let end = nativeBinding.desktop(of: name).flatMap({ listing.allSpaces.firstIndex(of: $0.space) }), start != end else { return }
+        tuckSlivers(from: old, to: name, forward: end > start, on: monitor)
+    }
+
+    private func tuckSlivers(from old: String, to name: String?, forward: Bool, on monitor: Monitor) {
+        let sliver = settings.scrolling.sliverWidth
+        // An edge with another monitor has no slivers.
+        let edges = layoutContext(for: monitor).sliverEdges
+        var frames: [WindowID: CGRect] = [:]
+        for (id, managed) in windows where !managed.floating && !managed.isOutOfLayout && (managed.workspace == old || managed.workspace == name) {
+            let side: Direction = (managed.workspace == old) == forward ? .left : .right
+            // The frames that wm knows of a desktop that does not show can be old.
+            guard edges.contains(side), let frame = WindowList.bounds(of: id),
+                  MonitorGeometry.waitsBeside(frame, screen: monitor.frame, sliver: sliver) else { continue }
+            frames[id] = MonitorGeometry.beside(frame, screen: monitor.frame, left: side == .left)
+        }
+        applier.send(frames, windows: windows)
+    }
+
+    /// A swipe of the user on the trackpad, which macOS draws.
+    private func desktopSwipeMoves(forward: Bool) {
+        guard isNative, !isPaused, !switcher.switching, let pointer = CGEvent(source: nil)?.location,
+              let monitor = monitor(containing: pointer) ?? focusedMonitor else { return }
+        refreshNative()
+        guard let listing = nativeListings.first(where: { $0.display.displayID == monitor.id }),
+              let index = listing.allSpaces.firstIndex(of: listing.display.current) else { return }
+        let next = index + (forward ? 1 : -1)
+        let name = listing.allSpaces.indices.contains(next) ? nativeBinding.workspace(of: listing.allSpaces[next]) : nil
+        tuckSlivers(from: monitor.workspace, to: name, forward: forward, on: monitor)
+    }
+
+    /// Also for a swipe that went back: then the desktop stays, and nothing else puts the columns in their places.
+    private func desktopSwipeEnded() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.isNative, !self.isPaused, !self.switcher.switching else { return }
+                self.relayout()
+            }
         }
     }
 
@@ -2216,9 +2329,10 @@ final class WindowManager {
             if now < until { return }
             movingUntil[id] = nil
         }
-        guard let space = NativeSpaces.space(of: id) else { return }
+        guard movesToDesktops == nil, let space = NativeSpaces.space(of: id) else { return }
         defer { placedSpace[id] = space }
-        guard let known = placedSpace[id], known != space, let managed = windows[id], !managed.sticky,
+        // A window whose workspace has no desktop (the user removed it, or macOS made none) belongs to the one it is on.
+        guard let managed = windows[id], placedSpace[id].map({ $0 != space }) == true || nativeBinding.desktop(of: managed.workspace) == nil, !managed.sticky,
               !SpecialWorkspace.isSpecial(managed.workspace), let name = nativeBinding.workspace(of: space), name != managed.workspace
         else { return }
         moveWindow(id, to: name)
@@ -2344,7 +2458,10 @@ final class WindowManager {
 
     private func parkedForRestore(_ id: WindowID, _ managed: ManagedWindow) -> Bool {
         guard isNative else { return !lastVisible.contains(id) || lastParked.contains(id) }
-        return lastParked.contains(id) || (!lastVisible.contains(id) && parksWhenHidden(managed))
+        if lastParked.contains(id) || (!lastVisible.contains(id) && parksWhenHidden(managed)) { return true }
+        // A column past the edge of its desktop would stay out of reach there.
+        guard !managed.floating, let frame = WindowList.bounds(of: id) else { return false }
+        return !monitors.contains { !MonitorGeometry.waitsBeside(frame, screen: $0.frame, sliver: settings.scrolling.sliverWidth) }
     }
 
     private func gatherWindows() {

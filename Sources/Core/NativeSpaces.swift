@@ -57,6 +57,25 @@ public struct NativeSpaceBinding: Sendable, Equatable {
 
     public var count: Int { desktops.count }
 
+    /// How many desktops macOS lets a display have.
+    public static let desktopsPerDisplay = 16
+
+    /// The numbers of the config rules, and the ones that wm gave to names, where no rule has the name or the number.
+    public static func numbers(rules: [String: Int], given: [String: Int]) -> [String: Int] {
+        var all = rules
+        for (name, number) in given.sorted(by: { $0.key < $1.key }) where all[name] == nil && !all.values.contains(number) { all[name] = number }
+        return all
+    }
+
+    /// The desktop that the workspace has or would get: workspace `"5"` is desktop 5. A name, and a number whose desktop has
+    /// another name, get the first desktop after all the others.
+    public func number(for workspace: String) -> Int {
+        if let number = numbers[workspace] { return number }
+        let limit = Self.desktopsPerDisplay * max(displays.count, 1)
+        if let number = Int(workspace), String(number) == workspace, (1...limit).contains(number), names[number] == nil { return number }
+        return max(count, names.keys.max() ?? 0) + 1
+    }
+
     public func desktop(of workspace: String) -> Desktop? {
         numbers[workspace].flatMap { number in desktops.first { $0.number == number } }
     }

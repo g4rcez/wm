@@ -57,6 +57,17 @@ public enum MonitorGeometry {
         frame.minX >= corner.x - 1
     }
 
+    /// Whether the window is past the left or the right edge of the screen, with at most the sliver on it.
+    public static func waitsBeside(_ frame: CGRect, screen: CGRect, sliver: CGFloat) -> Bool {
+        let shown = min(frame.maxX, screen.maxX) - max(frame.minX, screen.minX)
+        return shown <= min(sliver + 1, frame.width / 2)
+    }
+
+    /// The frame moved past the left or the right edge, with one point left on the screen: macOS does not take a window off it.
+    public static func beside(_ frame: CGRect, screen: CGRect, left: Bool) -> CGRect {
+        CGRect(x: left ? screen.minX - frame.width + 1 : screen.maxX - 1, y: frame.minY, width: frame.width, height: frame.height)
+    }
+
     /// The window covers a whole display, the menu bar strip included. wm never lays a window out there while the menu bar takes
     /// room, so a window found at that frame was put there by its app: it is going into fullscreen, and the flag that says so
     /// can come a moment after the frame.

@@ -439,15 +439,27 @@ Rules apply only to the windows that wm manages. Standard windows are tiled, and
 
 ### Native workspaces
 
-`wm.config { workspaces = "native" }` gives every workspace a macOS desktop (a Space) and keeps SIP on. `workspace 2` swipes to desktop 2, `window send workspace 3` moves the window to desktop 3, and a window that you drag to another desktop in Mission Control changes workspace. The method is the one of [Dinky](https://github.com/mikker/Dinky): a synthetic Dock swipe to switch, and the bridged window move of SkyLight to send. Both are private macOS interfaces and can change with a macOS update.
+`wm.config { workspaces = "native" }` gives every workspace a macOS desktop (a Space) and keeps SIP on. `workspace 2` slides to desktop 2, `window send workspace 3` moves the window to desktop 3, and a window that you drag to another desktop in Mission Control changes workspace. The method is the one of [Dinky](https://github.com/mikker/Dinky): a synthetic Dock swipe, and the bridged window move of SkyLight to send. Both are private macOS interfaces and can change with a macOS update.
 
 - **Numbering.** The desktops are numbered 1, 2, 3... across the displays, from the leftmost display, each in the order of Mission Control. Workspace `"N"` is desktop N. `wm.workspace("web", { space = 2 })` makes desktop 2 the workspace `web` (and `"2"` then names nothing).
-- **wm makes the desktop when you ask for it.** `wm workspace 5` with three desktops makes desktops 4 and 5 and switches to 5. The new desktops go at the end of the last display, so no workspace changes desktop. This needs macOS 27 or later; before it, add desktops in Mission Control (Control-Up, then +) and `wm workspace 7` with six desktops fails and says so. A name that is not a number needs a desktop number: `wm.workspace("web", { space = 5 })`. wm never removes a desktop. The `workspaces` limit (`workspaces = 6`) stops it from making more than that.
-- **Settings of macOS.** Turn off *Automatically rearrange Spaces based on most recent use* (System Settings > Desktop & Dock > Mission Control), or the numbers drift. Turn on *Displays have separate Spaces*. `wm doctor` checks both.
+- **wm makes the desktops.** `wm workspace 5` with three desktops makes desktops 4 and 5 and switches to 5. A window that a rule sends to a workspace with no desktop makes it too. The new desktops go at the end of the last display, so no workspace changes desktop. Before macOS 27, wm makes them with the + button of Mission Control, which shows for a moment and needs the Accessibility permission. wm never removes a desktop. A display has at most 16. The `workspaces` limit (`workspaces = 6`) refuses the workspace numbers above it; workspaces with a name are not counted.
+- **Names.** A workspace with a name (`web`) gets the first desktop after the others, and keeps it after a restart. So does a number whose desktop has another name. `wm.workspace("web", { space = 5 })` chooses the desktop.
+- **Settings of macOS.** Turn off *Automatically rearrange Spaces based on most recent use* (System Settings > Desktop & Dock > Mission Control). While it is on, wm numbers the desktops in the order they were made, so a workspace keeps its desktop, but Mission Control shows another order. Turn on *Displays have separate Spaces* when you use more than one display: while it is off the displays share their desktops, and only the main display has workspaces. `wm doctor` checks both.
 - **What changes.** `animations.workspaces.style` has no effect, as macOS draws the slide of the switch. `animations.enabled = false` or `animations.workspaces.enabled = false` asks the Dock for a switch with no slide instead: wm sends a swipe that jumps to the end at a very high velocity. It depends on the macOS version, so the slide may stay (or be shorter); `WM_SPACE_INSTANT_VELOCITY` (default 20000) changes the velocity, to try another value. The only sure way to have no slide is `workspaces = "emulated"`. `workspace move monitor` is not available, as a desktop stays on its display. `next` and `prev` walk the desktops of the focused display, and `empty` is the first desktop with no window.
 - **What stays.** Special workspaces, zen and sticky windows work over the desktop that is shown. A desktop that is no workspace (a full-screen app) is shown as `space:<id>`.
-- **Cursor.** The swipe goes to the display under the cursor. When the cursor is on another display, wm puts it on the target display for about 60 ms and back.
-- **Going back.** Setting `workspaces = "emulated"` and reloading brings every window to the desktop that its monitor shows.
+- **One slide.** `workspace 8` from workspace 1 slides straight to desktop 8, and the desktops between do not show. wm presses the shortcut *Switch to Desktop N* of macOS for this. It works when the shortcut is off in System Settings: wm turns it on for half a second. When macOS does not take the shortcut (desktop 17 and later, or an app such as a remote desktop that turns the shortcuts off), wm swipes past each desktop and darkens the screen until it arrives, so they do not show. A swipe goes to the display under the cursor: wm moves the cursor there for about 60 ms.
+
+#### Change from emulated to native
+
+Change `workspaces` in the config and save. Nothing else is needed, and it works the same when wm is not running at that moment:
+
+- each workspace with windows gets a desktop, and its windows move there with their layout, marks and floating places;
+- the workspace that you were on shows again;
+- a window whose workspace gets no desktop (more than 16) joins the workspace that you see, so no window is lost.
+
+With more than one display, a workspace goes to the display that has its desktop, which may not be the one that showed it before, and the `monitor` of a `wm.workspace` rule has no effect.
+
+`workspaces = "emulated"` goes back the same way: every window comes to the desktop that its monitor shows, on its workspace. The desktops stay; remove them in Mission Control. A saved [session](/docs/features#sessions) opens in both modes.
 
 ### Workspace rules
 
@@ -460,7 +472,7 @@ Rules apply only to the windows that wm manages. Standard windows are tiled, and
 | `default` | With `monitor`: the monitor starts with this workspace. |
 | `gaps`, `border`, `dim` | Settings for this workspace only. `border = false` turns the border off; `dim` turns dimming on or off. |
 | `on_empty` | A command that runs when the workspace is shown with no window: `"ghostty"`, or `{ cmd = "open -a Notes", app = "Notes", float = true }`. |
-| `space` | With `workspaces = "native"`: the number of the desktop that this workspace is (1 is the first desktop of the leftmost display). Ignored with emulated workspaces. |
+| `space` | With `workspaces = "native"`: the number of the desktop that this workspace is (1 is the first desktop of the leftmost display). Without it wm chooses one. Ignored with emulated workspaces. |
 | `persistent` | The workspace exists with no window: the menu bar lists it, and `workspace next` and `workspace prev` stop there. |
 | `launch` | Apps (names or bundle ids) that start when wm starts, if they do not run: `launch = { "Slack", "com.apple.Notes" }`. The first window of each opens here, without taking the focus. It runs once for each start of wm. |
 | `wallpaper` | A picture (an absolute path, or `~/...`) that the monitor shows while it shows this workspace. |

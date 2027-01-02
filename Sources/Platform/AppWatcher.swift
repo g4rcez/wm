@@ -115,9 +115,10 @@ public final class AppWatcher: @unchecked Sendable {
 
     /// All windows of the app with their current attributes. `nil` when the app cannot be read now (busy, just woken):
     /// that says nothing about its windows.
-    public func snapshot() async -> [WindowInfo]? {
+    /// The list of the app holds only the windows of the desktops that show. `elsewhere` are windows on other desktops to find.
+    public func snapshot(elsewhere: Set<WindowID> = []) async -> [WindowInfo]? {
         // An app that quits stops the thread: then nothing can be read, the same as a busy app.
-        await thread.run(orElse: nil) { [self] in readWindows() }
+        await thread.run(orElse: nil) { [self] in readWindows(elsewhere: elsewhere) }
     }
 
     /// Only the frames of the windows: 2 AX reads per window instead of the 8 of `snapshot`. It leaves the watcher's
@@ -225,17 +226,46 @@ public final class AppWatcher: @unchecked Sendable {
 
     // MARK: - AX helpers (watcher thread only)
 
-    private func readWindows() -> [WindowInfo]? {
+    private func find(_ wanted: Set<WindowID>) -> [AXUIElement] {
+        var left = wanted
+        var found: [AXUIElement] = []
+        let end = ProcessInfo.processInfo.systemUptime + Self.findSeconds
+        for id in UInt64(0)..<Self.findIDs where !left.isEmpty {
+            guard ProcessInfo.processInfo.systemUptime < end else { break }
+            var token = Data()
+            withUnsafeBytes(of: pid) { token.append(contentsOf: $0) }
+            withUnsafeBytes(of: UInt32(0)) { token.append(contentsOf: $0) }
+            withUnsafeBytes(of: UInt32(0x636F_636F)) { token.append(contentsOf: $0) }
+            withUnsafeBytes(of: id) { token.append(contentsOf: $0) }
+            guard let element = _AXUIElementCreateWithRemoteToken(token as CFData) else { continue }
+            AXUIElementSetMessagingTimeout(element, 1)
+            var role: CFTypeRef?
+            let result = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+            if result == .cannotComplete { break }
+            guard result == .success, role as? String == kAXWindowRole, let window = windowID(element), left.remove(window) != nil else { continue }
+            found.append(element)
+        }
+        return found
+    }
+
+    /// An app gives its elements ids from 0 up, and its windows come early.
+    private static let findIDs: UInt64 = 5000
+    private static let findSeconds: TimeInterval = 0.3
+
+    private func readWindows(elsewhere: Set<WindowID>) -> [WindowInfo]? {
         finishWrites()
         guard let app, let list: [AXUIElement] = attribute(app, kAXWindowsAttribute) else { return nil }
         var infos: [WindowInfo] = []
         var alive: Set<WindowID> = []
-        for window in list {
+        let missing = elsewhere.subtracting(elements.keys).subtracting(list.compactMap(windowID))
+        let found = missing.isEmpty ? [] : find(missing)
+        for (index, window) in (list + found).enumerated() {
             guard let id = windowID(window) else { continue }
             alive.insert(id)
             elements[id] = window
             addWriter(id, window)
-            subscribe(window, id)
+            // A found window is watched when the app lists it.
+            if index < list.count { subscribe(window, id) }
             let position: CGPoint = point(window, kAXPositionAttribute) ?? .zero
             let size: CGSize = size(window, kAXSizeAttribute) ?? .zero
             let subrole: String = attribute(window, kAXSubroleAttribute) ?? ""
@@ -261,6 +291,8 @@ public final class AppWatcher: @unchecked Sendable {
             }
             infos.append(info)
         }
+        // A window on another desktop is not listed, and its element still works.
+        for id in elements.keys where !alive.contains(id) && WindowSpace.place(of: id) == .elsewhere { alive.insert(id) }
         elements = elements.filter { alive.contains($0.key) }
         observed.formIntersection(alive)
         titled.formIntersection(alive)

@@ -189,4 +189,20 @@ struct FloatableFrameTests {
         #expect(!MonitorGeometry.coversDisplay(CGRect(x: 100, y: 100, width: 1512, height: 982), displays: displays))
         #expect(!MonitorGeometry.coversDisplay(CGRect(x: 0, y: 0, width: 1512, height: 982), displays: []))
     }
+
+    @Test func aColumnPastASideEdgeWaitsBesideTheScreen() {
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        func waits(_ x: CGFloat, _ y: CGFloat = 31) -> Bool {
+            MonitorGeometry.waitsBeside(CGRect(x: x, y: y, width: 700, height: 800), screen: screen, sliver: 8)
+        }
+        #expect(waits(1432))
+        #expect(waits(-692))
+        #expect(waits(2000))
+        #expect(waits(1439, 836))
+        #expect(!waits(0))
+        #expect(!waits(1000))
+        let column = CGRect(x: 1432, y: 74, width: 700, height: 800)
+        #expect(MonitorGeometry.beside(column, screen: screen, left: true) == CGRect(x: -699, y: 74, width: 700, height: 800))
+        #expect(MonitorGeometry.beside(column, screen: screen, left: false).minX == 1439)
+    }
 }
